@@ -1,0 +1,15 @@
+# My overrides
+- id: agent-default-model
+  config:
+    provider: acme
+    model: acme-large
+
+- insert:
+    - id: llm-pi-ai-acme
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: acme
+        api: openai-completions
+        baseURL: https://gateway.example/v1
+        models:
+          - id: acme-large

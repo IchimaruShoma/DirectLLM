@@ -413,9 +413,7 @@ public class ServerPageTests
         Assert.Equal("not installed", claude.StatusText);
         Assert.False(claude.HasLaunch);
         Assert.True(claude.ShowInstall);
-        Assert.True(claude.CanSnippet);
-        Assert.Equal("not supported", a.Card("gemini-cli").StatusText);
-        Assert.Equal("gemini-cli", a.Agents.Cards[^4].Id); // unsupported last
+        Assert.True(claude.ShowsSnippet);
         Assert.True(a.Agents.ServerOff);
         Assert.True(a.Agents.HasStripWarning);
     }

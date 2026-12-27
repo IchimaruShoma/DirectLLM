@@ -97,7 +97,7 @@ public sealed class JsonEntryPatch(string file, IReadOnlyList<string> path, stri
 
 /// <summary>A DirectLLM block in a <c>#</c>-comment text file (<see cref="MarkedBlock"/>): Grok Build's
 /// <c>config.toml</c>.</summary>
-public sealed class MarkedBlockPatch(string file, string body) : ConfigPatch(file)
+public class MarkedBlockPatch(string file, string body) : ConfigPatch(file)
 {
     public string Body { get; } = body;
 

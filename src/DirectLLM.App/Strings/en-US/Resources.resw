@@ -121,12 +121,6 @@
     <value>Merge it into the file, then choose DirectLLM (local model) in Crush&apos;s model list.</value>
     <comment>&quot;DirectLLM (local model)&quot; is the model&apos;s name in the agent&apos;s list: keep it as is.</comment>
   </data>
-  <data name="Agent_Cursor_SupportNote" xml:space="preserve">
-    <value>Its requests go through the vendor&apos;s servers, which cannot reach 127.0.0.1.</value>
-  </data>
-  <data name="Agent_GeminiCli_SupportNote" xml:space="preserve">
-    <value>It speaks only the Gemini API, which DirectLLM does not serve.</value>
-  </data>
   <data name="Agent_Grok_HowToSelect" xml:space="preserve">
     <value>Add the table at the end of the file, then start Grok with: {0}</value>
     <comment>{0}: a command line.</comment>
@@ -148,18 +142,12 @@
     <value>Merge it into the file, then choose the model {0} in opencode (/models).</value>
     <comment>{0}: a model id.</comment>
   </data>
-  <data name="Agent_RooCode_SupportNote" xml:space="preserve">
-    <value>The project was archived in May 2026.</value>
-  </data>
   <data name="Agent_Zed_HowToSelect" xml:space="preserve">
     <value>Merge it into Zed&apos;s settings, then choose directllm in the agent panel&apos;s model menu.</value>
   </data>
   <data name="Agent_Zed_Note" xml:space="preserve">
     <value>Zed asks for the API key itself (or reads {0}).</value>
     <comment>{0}: an environment variable&apos;s name.</comment>
-  </data>
-  <data name="Agents_Api_Other" xml:space="preserve">
-    <value>Not an API DirectLLM serves</value>
   </data>
   <data name="Agents_Api_Several" xml:space="preserve">
     <value>OpenAI or Anthropic API</value>
@@ -394,9 +382,6 @@
   <data name="Agents_Status_Detecting" xml:space="preserve">
     <value>detecting…</value>
   </data>
-  <data name="Agents_Status_Discontinued" xml:space="preserve">
-    <value>discontinued</value>
-  </data>
   <data name="Agents_Status_Installed" xml:space="preserve">
     <value>installed</value>
   </data>
@@ -405,9 +390,6 @@
   </data>
   <data name="Agents_Status_NotInstalled" xml:space="preserve">
     <value>not installed</value>
-  </data>
-  <data name="Agents_Status_NotSupported" xml:space="preserve">
-    <value>not supported</value>
   </data>
   <data name="Agents_Status_RestartNeeded" xml:space="preserve">
     <value>restart needed</value>
@@ -2209,9 +2191,6 @@ Result:
   <data name="Plan_AgentsUnfit" xml:space="preserve">
     <value>This model cannot serve code agents on this PC</value>
   </data>
-  <data name="Agent_Antigravity_SupportNote" xml:space="preserve">
-    <value>Its desktop app cannot use another server, and its command line speaks only the Gemini API, which DirectLLM does not offer.</value>
-  </data>
   <data name="Agent_ClaudeDesktop_HowToSelect" xml:space="preserve">
     <value>In Claude Desktop: Help &gt; Troubleshooting &gt; Enable Developer Mode; Developer &gt; Configure Third-Party Inference…; in the configuration list at the top right, Import configuration… and choose this file; then Apply Changes and Relaunch now. To go back, choose the Anthropic sign-in on its sign-in screen.</value>
   </data>
@@ -2270,7 +2249,7 @@ Result:
     <value>Open</value>
   </data>
   <data name="Agents_Others" xml:space="preserve">
-    <value>Not installed or not supported ({0})</value>
+    <value>Not installed ({0})</value>
   </data>
   <data name="Agents_RestoreButton.Content" xml:space="preserve">
     <value>Restore…</value>
@@ -2316,5 +2295,14 @@ Result:
   </data>
   <data name="Agents_Config_ApplySentenceDefault" xml:space="preserve">
     <value>The file is backed up to {0} first, and {1} is written beside it. Restore removes both and puts your own lines back; nothing else in the file changes.</value>
+  </data>
+  <data name="Agent_DeepSeekHarness_Note" xml:space="preserve">
+    <value>Developer preview. Launch opens its Web UI in the browser and keeps running in the terminal. For its desktop app, use Apply config: it adds DirectLLM to the model picker and leaves your default model as it is.</value>
+  </data>
+  <data name="Agent_DeepSeekHarness_HowToSelect" xml:space="preserve">
+    <value>Add it at the end of the file, then choose DirectLLM (local model) in the model picker.</value>
+  </data>
+  <data name="Agents_Yaml_NotAList" xml:space="preserve">
+    <value>it is not a plain YAML list that an entry can be added to.</value>
   </data>
 </root>

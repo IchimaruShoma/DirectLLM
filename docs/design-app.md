@@ -224,7 +224,7 @@ One card per agent of the catalog (section 11): those on this PC, then the rest 
 | ChatGPT desktop app (Codex)   installed · connected to DirectLLM |
 | [ Restore... ]   [ Open ]                                        |
 +------------------------------------------------------------------+
-| > Not installed or not supported (9)                             |
+| > Not installed (6)                                              |
 +------------------------------------------------------------------+
 ```
 
@@ -788,17 +788,17 @@ Each fact below was taken from the agent's own documentation or source in Decemb
 | **opencode** | `opencode` on PATH; the major version decides the schema | `OPENCODE_CONFIG_CONTENT` with `--standalone` (phase 0: 2.4.3 takes the v1 `provider` schema in it; without `--standalone` v2 talks to its background service, which does not see our variables) | A `directllm` provider in `%USERPROFILE%\.config\opencode\opencode.json(c)` (`provider` in v1, `providers` in v2) | OpenAI Chat Completions |
 | **Crush** | `crush` on PATH | `CRUSH_GLOBAL_CONFIG` and `CRUSH_GLOBAL_DATA` pointing at app-owned folders with a `crush.json`, plus `-m directllm/directllm` (phase 0, 0.105) | A marked block in `%USERPROFILE%\.config\crush\crushrc`, or `providers.directllm` in the older `crush.json` when that is the file in use | OpenAI Chat Completions |
 | **Grok Build** | `grok` on PATH, in `GROK_BIN_DIR` or `%USERPROFILE%\.grok\bin`, or npm's folder | `GROK_MODELS_BASE_URL`, `GROK_DEFAULT_MODEL`, `XAI_API_KEY`, plus `--model directllm` | A `[model.directllm]` table between DirectLLM's markers in `config.toml` of `GROK_HOME` or `%USERPROFILE%\.grok` | OpenAI Chat Completions |
+| **DeepSeek Harness** | `dsh` on PATH or in npm's folder (its desktop app puts it on the PATH from its menu) | `dsh web --patch <app-owned yml>` | A provider row between DirectLLM's markers in `cordis.patch.yml` of `DSH_HOME` or `%USERPROFILE%\.dsh` | OpenAI Chat Completions |
 | **Continue** | `cn` on PATH; the extension folder `continue.continue-*` under `%USERPROFILE%\.vscode\extensions` | `cn --config <app-owned yaml>` | Snippet for `%USERPROFILE%\.continue\config.yaml` (a merge into a YAML list is not safely reversible) | OpenAI Chat Completions |
 | **Zed** | Its uninstall registry entry or `%LOCALAPPDATA%\Programs\Zed` | None (no per-launch provider) | `language_models.openai_compatible.directllm` in `%APPDATA%\Zed\settings.json` (unpackaged app; Snippet in the packaged one, 8.9); the key through `DIRECTLLM_API_KEY` or Zed's own key store | OpenAI Chat Completions |
 | **Kilo Code** | Its extension folder; `%USERPROFILE%\.config\kilo` | None | `provider.directllm` in `%USERPROFILE%\.config\kilo\kilo.jsonc` (to verify) | OpenAI Chat Completions |
 | **Cline** | The extension folder `saoudrizwan.claude-dev-*`; `cline` on PATH | To verify: `CLINE_DIR=<app-owned>` and `cline auth -b …` | Snippet: the fields of its OpenAI Compatible provider (its file's schema is undocumented) | OpenAI Chat Completions |
 | **Claude Code for VS Code** | The extension folder `anthropic.claude-code-*` | None | Snippet: `claudeCode.environmentVariables` for VS Code's settings | Anthropic Messages |
 | **GitHub Copilot Chat** | VS Code itself | None | Snippet for `chatLanguageModels.json` (Custom Endpoint; the key sits in VS Code's secret storage) | Chat Completions, Responses or Messages |
-| Gemini CLI | - | Listed as **not supported**: it speaks only the Gemini API | | |
-| Cursor (desktop) | - | Listed as **not supported**: its requests go through the vendor's servers, which cannot reach 127.0.0.1 | | |
-| Roo Code | - | Listed as **discontinued** (archived 2026-05); its fork Zoo Code gets a snippet in Roo's import format, to verify | | |
 
-The first five are tier 1 (D1): they get Launch, and they are the release's test matrix. The order of work follows what is installed on the development machine (2026-12-13: Claude Code 2.1.346, Codex 0.174.0, opencode 2.4.3, Crush 0.105.0, the Claude Code extension for VS Code), then Grok Build.
+An agent that cannot use this server is not on the page: a card whose only content is "not supported" helps nobody. That leaves out Gemini CLI and Antigravity's command line (Gemini API only), Antigravity's desktop app (takes no other server), Cursor (the vendor's servers call the model) and Roo Code (archived 2026-05).
+
+The first six are tier 1 (D1): they get Launch, and they are the release's test matrix. The order of work follows what is installed on the development machine (2026-12-13: Claude Code 2.1.346, Codex 0.174.0, opencode 2.4.3, Crush 0.105.0, the Claude Code extension for VS Code), then Grok Build.
 
 ### 11.2 Launch
 
@@ -817,6 +817,7 @@ Launch builds a `LaunchPlan` (executable, arguments, variables, working folder, 
 | opencode | `OPENCODE_CONFIG_CONTENT` with the provider (`npm: "@ai-sdk/openai-compatible"`, `options.baseURL`, `options.apiKey`, the model with `tool_call` and `limit`), `model`, and `"agent": {"title": {"disable": true}}` (kept when the other agents' background requests were turned back on: the title request has no output limit and no reasoning effort, so a thinking model thinks about it for minutes before the first main request; S6), merged over the user's configuration for that process; command `opencode --standalone` (`opencode run --standalone -m directllm/directllm` non-interactively). Phase 0: v2.4.3 accepts the v1 `provider` schema here; `--standalone` is needed because v2 otherwise sends the run to its background service |
 | Crush | `CRUSH_GLOBAL_CONFIG=<app data>\agents\crush` holding an app-owned `crush.json` (`providers.directllm`: `type: "openai-compat"`, `base_url`, `api_key`, `models` with `context_window` and `default_max_tokens`; `models.large` and `models.small`), `CRUSH_GLOBAL_DATA=<app data>\agents\crush-data`, `CRUSH_DISABLE_METRICS=1`, `CRUSH_DISABLE_PROVIDER_AUTO_UPDATE=1`; command `crush -m directllm/directllm`. Note: Crush still reads skills from the user's profile (`~/.claude/skills` among others) |
 | Grok Build | `GROK_MODELS_BASE_URL` (with `/v1`), `GROK_DEFAULT_MODEL` (the alias), `XAI_API_KEY` (its last fallback, which also keeps it from starting the browser sign-in); command `grok --model directllm`. From its documentation, not yet run (section 15) |
+| DeepSeek Harness | `dsh web --patch <app data>\agents\deepseek-harness.yml`, with `DIRECTLLM_API_KEY`. The overlay ranks above every file of the user. It inserts a row of `@deepseek-ai/dsh-llm-pi-ai/provider` (setting `providers` instead would replace the user's own), sets `agent-default-model`, and sets `auxiliary-model`: left on automatic, session titles go to DeepSeek's servers whenever the user has a key or an account there. From its source at a27af8b2 (2026-12-26), not yet run |
 | Continue (`cn`) | `cn --config <app data>\agents\continue.yaml`, an app-owned file with one model (`provider: openai`, `apiBase`, `capabilities: [tool_use]`, `contextLength`) |
 
 App-owned files live in `%LOCALAPPDATA%\DirectLLM\agents\`, except where the agent only reads its own folder (Codex's profile file); they are rewritten at each launch and listed under the card's Details.
@@ -835,7 +836,7 @@ A persistent configuration is one `ConfigPatch` per agent, of three kinds:
 |---|---|---|---|
 | `OwnedFile` | Creates a file that is ours alone, named `directllm.*`, in the agent's folder | Deletes it (when its bytes are still ours; else asks) | Codex |
 | `JsonEntry` | Sets one property named `directllm` (or one array item with `"id": "directllm"`) at a fixed path of a JSON or JSONC file, creating the parents and the file when missing | Removes that property or item, and the parents it created if they are empty again | opencode, Zed, Kilo Code, Crush's `crush.json` |
-| `MarkedBlock` | Appends a block between `# >>> DirectLLM >>>` and `# <<< DirectLLM <<<` to a line-comment text file | Removes the block and the blank line before it | Crush's `crushrc`, Grok's `config.toml` |
+| `MarkedBlock` | Appends a block between `# >>> DirectLLM >>>` and `# <<< DirectLLM <<<` to a line-comment text file | Removes the block and the blank line before it | Crush's `crushrc`, Grok's `config.toml`, DeepSeek Harness's `cordis.patch.yml` (refused unless it is a plain unindented YAML list) |
 
 Rules, the same for all three:
 
@@ -877,7 +878,6 @@ A vendor's desktop app is an `AgentDefinition` of its own in its agent's `Deskto
 |---|---|---|
 | **ChatGPT desktop (Codex)**, Store ID `9PLM9XGG6VKS`, package family `OpenAI.Codex_2p2nqsd0c76g0` | `TomlDefault` in `CODEX_HOME` or `~/.codex/config.toml`, and the catalog `directllm-models.json` beside it | Run against 26.1218: with no account signed in, a message sent in the app was answered by the local model |
 | **Claude Desktop** | The user imports a JSON file (the gateway keys of Anthropic's documentation). The app never writes into Claude Desktop's configuration library: a key there is encrypted per user | From the documentation; not run. Not documented: whether it accepts `http://127.0.0.1` |
-| **Antigravity** | Not supported: the desktop app takes no other server; its command line speaks the Gemini API | |
 
 **`TomlDefault`** (`CodexDefaultPatch`) is the one exception to rule 2 of 11.4: it sets the default model, because the app has no other way to select one.
 
@@ -1010,7 +1010,7 @@ Defaults are chosen; each line says what changes if the answer is different.
 
 | # | Question | Default taken here |
 |---|---|---|
-| D1 | Which agents are tier 1 (Launch, tested each release)? | **Decided:** Claude Code, Codex, opencode, Crush and Grok (xAI Grok Build). Qwen Code and Aider are dropped from the catalog. Others get Apply config or Snippet |
+| D1 | Which agents are tier 1 (Launch, tested each release)? | **Decided:** Claude Code, Codex, opencode, Crush, Grok (xAI Grok Build) and DeepSeek Harness. Qwen Code and Aider are dropped from the catalog. Others get Apply config or Snippet |
 | D2 | May the app write Claude Code's global `settings.json` `env` block? It sends every Claude Code session on the PC, the VS Code extension included, to the local model until reverted | No: Launch and Snippet only. Yes would add an `env` patch behind a stronger warning |
 | D3 | Serving beyond loopback (agents in WSL 2 without mirrored networking, another PC)? | **Decided:** a "Network access (listen on ::)" switch on the Server page, off by default (127.0.0.1). On, the server binds `::` (dual stack), an API key is required (generated if none is set, and it cannot be cleared while the switch is on), the page lists the LAN URLs and warns about the firewall prompt. Agents on this PC keep 127.0.0.1 |
 | D4 | Is the server on from the first launch? | No: off until the first click on Start or Launch, then remembered. Yes would make a fresh install listen on 3556 at once |

@@ -8,8 +8,8 @@ namespace DirectLLM.App.Agents;
 
 /// <summary>The agents the app knows (docs/design-app.md 11.1), as code: a remote list that says which programs to
 /// start and which files to write would be a way to run code on every user's PC. Tier 1 (Launch, tested each release):
-/// Claude Code, Codex, opencode, Crush and Grok Build. The others get Apply config or a snippet, or are listed as not
-/// supported.</summary>
+/// Claude Code, Codex, opencode, Crush, Grok Build and DeepSeek Harness. The others get Apply config or a snippet. An agent
+/// that cannot use this server is not listed.</summary>
 public static class AgentCatalog
 {
     /// <summary>The model name every launch and configuration uses (11.3): the server answers any name with the
@@ -444,6 +444,79 @@ public static class AgentCatalog
             Loc.Format("Agent_Grok_HowToSelect", "grok -m directllm")),
     };
 
+    // ---- DeepSeek Harness ----
+
+    /// <summary>The home layer of DeepSeek Harness: patches for every profile, its Web UI's and its desktop app's.
+    /// The profiles' own files, which its settings page writes, are left alone.</summary>
+    public static string HarnessFile(IAgentEnvironment env) => Path.Combine(Home(env, "DSH_HOME", ".dsh"), "cordis.patch.yml");
+
+    /// <summary>A patch that adds our provider as a row of its own, so the user's own providers stay (a patch that sets
+    /// <c>providers</c> would replace them all). <paramref name="credential"/> is the YAML that carries the key.</summary>
+    private static string HarnessProvider(AgentEndpoint e, string id, params string[] credential) => string.Join("\n",
+    [
+        "- insert:",
+        $"    - id: {id}",
+        "      name: '@deepseek-ai/dsh-llm-pi-ai/provider'",
+        "      config:",
+        "        provider: directllm",
+        "        displayName: DirectLLM",
+        "        api: openai-completions",
+        $"        baseURL: \"{e.OpenAiBase}\"",
+        .. credential.Select(l => "        " + l),
+        "        streamIdleTimeoutMs: 600000",
+        "        models:",
+        $"          - id: {e.Model}",
+        "            name: DirectLLM (local model)",
+        $"            contextWindow: {N(e.ContextWindow)}",
+        $"            maxTokens: {N(e.OutputLimit)}",
+        $"            input: [{(e.Images ? "text, image" : "text")}]",
+    ]);
+
+    /// <summary>The persistent entry: one more model in the picker, the default untouched. The key goes in a header,
+    /// because <c>apiKeyEnv</c> only names a variable or a stored credential.</summary>
+    public static string HarnessConfig(AgentEndpoint e) =>
+        HarnessProvider(e, HarnessListPatch.RowId, "headers:", $"  Authorization: \"Bearer {e.Key}\"");
+
+    /// <summary>The overlay of one launch (<c>--patch</c>, which ranks above every file of the user): the provider, and
+    /// the model for new sessions. The auxiliary model is set too: left on automatic, session titles would go to
+    /// DeepSeek's servers whenever the user has a DeepSeek key or account.</summary>
+    public static string HarnessLaunchPatch(AgentEndpoint e) => string.Join("\n",
+        "# Written by DirectLLM at each launch.",
+        HarnessProvider(e, "llm-pi-ai-directllm-launch", "apiKeyEnv: DIRECTLLM_API_KEY"),
+        "- id: agent-default-model",
+        "  config:",
+        "    provider: directllm",
+        $"    model: {e.Model}",
+        "- id: auxiliary-model",
+        "  config:",
+        $"    model: {{ provider: directllm, model: {e.Model} }}",
+        "");
+
+    private static AgentDefinition DeepSeekHarness => new()
+    {
+        Id = "deepseek-harness",
+        Name = "DeepSeek Harness",
+        Api = AgentApi.OpenAiChat,
+        Executables = ["dsh"],
+        KnownFolders = NpmFolders,
+        UserAgents = ["deepseek-harness"],
+        Url = "https://github.com/deepseek-ai/deepseek-harness",
+        Notes = [Loc.Get("Agent_DeepSeekHarness_Note")],
+        Launch = c =>
+        {
+            string overlay = Path.Combine(c.AppAgentsDir, "deepseek-harness.yml");
+            return new LaunchPlan
+            {
+                Command = "dsh",
+                Arguments = ["web", "--patch", overlay],
+                Variables = new Dictionary<string, string> { ["DIRECTLLM_API_KEY"] = c.Endpoint.Key },
+                Files = [new LaunchFile(overlay, HarnessLaunchPatch(c.Endpoint))],
+            };
+        },
+        Patch = c => new HarnessListPatch(HarnessFile(c.Environment), HarnessConfig(c.Endpoint)),
+        Snippet = c => new AgentSnippet(HarnessFile(c.Environment), HarnessConfig(c.Endpoint), Loc.Get("Agent_DeepSeekHarness_HowToSelect")),
+    };
+
     // ---- Editors and extensions: snippets ----
 
     private static AgentDefinition ClaudeCodeVsCode => new()
@@ -561,41 +634,11 @@ public static class AgentCatalog
             Loc.Get("Agent_Copilot_HowToSelect")),
     };
 
-    // ---- Not supported ----
-
-    private static AgentDefinition GeminiCli => new()
-    {
-        Id = "gemini-cli", Name = "Gemini CLI", Api = AgentApi.Other, Support = AgentSupport.NotSupported,
-        SupportNote = Loc.Get("Agent_GeminiCli_SupportNote"),
-        Url = "https://github.com/google-gemini/gemini-cli",
-    };
-
-    private static AgentDefinition Antigravity => new()
-    {
-        Id = "antigravity", Name = "Antigravity", Api = AgentApi.Other, Support = AgentSupport.NotSupported,
-        SupportNote = Loc.Get("Agent_Antigravity_SupportNote"),
-        Url = "https://antigravity.google",
-    };
-
-    private static AgentDefinition Cursor => new()
-    {
-        Id = "cursor", Name = "Cursor", Api = AgentApi.Other, Support = AgentSupport.NotSupported,
-        SupportNote = Loc.Get("Agent_Cursor_SupportNote"),
-        Url = "https://cursor.com",
-    };
-
-    private static AgentDefinition RooCode => new()
-    {
-        Id = "roo-code", Name = "Roo Code", Api = AgentApi.Other, Support = AgentSupport.Discontinued,
-        SupportNote = Loc.Get("Agent_RooCode_SupportNote"),
-    };
-
     /// <summary>Every agent, tier 1 first.</summary>
     public static IReadOnlyList<AgentDefinition> All { get; } =
     [
-        ClaudeCode, Codex, Opencode, Crush, Grok,
+        ClaudeCode, Codex, Opencode, Crush, Grok, DeepSeekHarness,
         ClaudeCodeVsCode, Zed, KiloCode, Continue, Cline, Copilot,
-        GeminiCli, Antigravity, Cursor, RooCode,
     ];
 
     public static AgentDefinition? Find(string id) => All.FirstOrDefault(a => a.Id == id);

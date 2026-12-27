@@ -42,6 +42,7 @@ public class AgentConfigTests
             ("opencode", "opencode", "1.14.0", ".jsonc"), ("opencode", "opencode2", "2.4.3", ".jsonc"), ("crush", "crush", "0.105.0", ".json"),
             ("kilo-code", "kilo-code", "1.0.0", ".jsonc"), ("zed", "zed", "1.0.0", ".json"), ("grok", "grok", "1.0.106", ".toml"),
             ("codex", "codex", "0.174.0", ".toml"), ("codex-desktop", "codex-desktop", "26.1218.6710", ".toml"),
+            ("deepseek-harness", "deepseek-harness", "0.3.0", ".yml"),
         })
         {
             string dir = Path.Combine(GoldenDir(), folder);
@@ -91,6 +92,16 @@ public class AgentConfigTests
             Assert.Equal(before, reverted); // byte for byte, a file without a final line break too
         }
     }
+
+    /// <summary>A patch file our items would break is refused: the harness does not start with an invalid one.</summary>
+    [Theory]
+    [InlineData("[]\n")]
+    [InlineData("  - id: x\n    disabled: true\n")]
+    [InlineData("a: 1\n")]
+    [InlineData("- id: x\n...\n")]
+    [InlineData("- insert:\n    - id: llm-pi-ai-directllm\n")]
+    public void AHarnessFileThatIsNoPlainListIsRefused(string before) =>
+        Assert.Throws<FormatException>(() => PatchFor("deepseek-harness", "0.3.0").Apply(before));
 
     [Theory]
     [InlineData("empty-object.before.json")]

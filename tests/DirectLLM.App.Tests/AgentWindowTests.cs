@@ -83,7 +83,7 @@ public class AgentWindowTests
         foreach (string? key in new[] { null, "sk-local-0123456789" })
         {
             var e = new AgentEndpoint { Port = 3556, ApiKey = key, Window = w, Tools = true };
-            foreach (AgentDefinition agent in AgentCatalog.All.Where(a => a.Support == AgentSupport.Supported))
+            foreach (AgentDefinition agent in AgentCatalog.All)
             {
                 string text = Everything(agent, e);
                 Assert.False(Says(text, context), $"{agent.Name} is told the whole context {context}:\n{text}");

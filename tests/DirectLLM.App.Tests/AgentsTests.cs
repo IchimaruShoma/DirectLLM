@@ -1,4 +1,5 @@
 using DirectLLM.App.Agents;
+using DirectLLM.App.Agents.Config;
 using DirectLLM.Hosting;
 
 namespace DirectLLM.App.Tests;
@@ -10,25 +11,17 @@ public class AgentsTests
     private static readonly AgentEndpoint Endpoint = new() { Port = 3556, Window = AgentWindow.For(65_536), Tools = true };
 
     [Fact]
-    public void TheCatalogHasUniqueIdsAndEverySupportedAgentHasASnippet()
+    public void TheCatalogHasUniqueIdsAndEveryAgentHasASnippet()
     {
         Assert.Equal(AgentCatalog.All.Count, AgentCatalog.All.Select(a => a.Id).Distinct().Count());
         using var env = new FakeAgentEnvironment();
         foreach (AgentDefinition a in AgentCatalog.All)
         {
-            if (a.Support == AgentSupport.Supported)
-            {
-                AgentSnippet s = a.Snippet!(new AgentContext(Endpoint, env, new AgentDetection(true, "x", "9.9.9"), env.Root));
-                Assert.False(string.IsNullOrWhiteSpace(s.Text), a.Id);
-                Assert.Contains("directllm", s.Text, StringComparison.OrdinalIgnoreCase);
-            }
-            else
-            {
-                Assert.NotNull(a.SupportNote);
-                Assert.Null(a.Snippet);
-            }
+            AgentSnippet s = a.Snippet!(new AgentContext(Endpoint, env, new AgentDetection(true, "x", "9.9.9"), env.Root));
+            Assert.False(string.IsNullOrWhiteSpace(s.Text), a.Id);
+            Assert.Contains("directllm", s.Text, StringComparison.OrdinalIgnoreCase);
         }
-        Assert.Equal(["claude-code", "codex", "opencode", "crush", "grok"],
+        Assert.Equal(["claude-code", "codex", "opencode", "crush", "grok", "deepseek-harness"],
             AgentCatalog.All.Where(a => a.Launch is not null).Select(a => a.Id).ToArray());
     }
 
@@ -60,6 +53,7 @@ public class AgentsTests
     [InlineData("claude-cli/2.1.346 (external, cli)", "Claude Code")]
     [InlineData("codex_cli_rs/0.174.0 (Windows 10.0.26320; x86_64)", "Codex")]
     [InlineData("opencode/2.4.3 ai-sdk/5", "opencode")]
+    [InlineData("deepseek-harness/0.3.0 (+https://github.com/deepseek-ai/deepseek-harness)", "DeepSeek Harness")]
     [InlineData("curl/8.9.1", "curl/8.9.1")]
     [InlineData(null, "unknown")]
     public void ClientNamesComeFromTheUserAgent(string? userAgent, string expected) =>
@@ -130,7 +124,6 @@ public class AgentsTests
         Assert.Equal("2.1.346", ext.Version);
         Assert.True((await detector.DetectAsync(AgentCatalog.Find("zed")!)).Installed);
         Assert.False((await detector.DetectAsync(AgentCatalog.Find("crush")!)).Installed);
-        Assert.False((await detector.DetectAsync(AgentCatalog.Find("cursor")!)).Installed);
     }
 
     // ---- Launch plans ----
@@ -230,6 +223,21 @@ public class AgentsTests
         Assert.Equal("http://127.0.0.1:3556/v1", grok.Variables["GROK_MODELS_BASE_URL"]);
         Assert.Equal("directllm", grok.Variables["GROK_DEFAULT_MODEL"]);
         Assert.Equal("k3y", grok.Variables["XAI_API_KEY"]);
+    }
+
+    /// <summary>One launch of DeepSeek Harness: an overlay of ours, the key in a variable, nothing sent to another
+    /// provider by default.</summary>
+    [Fact]
+    public void DeepSeekHarnessGetsAnOverlayForOneLaunch()
+    {
+        LaunchPlan plan = Plan("deepseek-harness", Endpoint with { ApiKey = "k3y" });
+        LaunchFile overlay = Assert.Single(plan.Files);
+        Assert.Equal(["web", "--patch", overlay.Path], plan.Arguments);
+        Assert.Equal("k3y", plan.Variables["DIRECTLLM_API_KEY"]);
+        Assert.DoesNotContain("k3y", overlay.Content);
+        Assert.Contains("- id: agent-default-model\n  config:\n    provider: directllm\n    model: directllm\n", overlay.Content);
+        Assert.Contains("- id: auxiliary-model\n  config:\n    model: { provider: directllm, model: directllm }\n", overlay.Content);
+        Assert.DoesNotContain(HarnessListPatch.RowId + "\n", overlay.Content); // may stand beside the applied row
     }
 
     [Fact]

@@ -1,0 +1,21 @@
+# nothing here yet
+
+# >>> DirectLLM >>>
+- insert:
+    - id: llm-pi-ai-directllm
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: directllm
+        displayName: DirectLLM
+        api: openai-completions
+        baseURL: "http://127.0.0.1:3556/v1"
+        headers:
+          Authorization: "Bearer directllm"
+        streamIdleTimeoutMs: 600000
+        models:
+          - id: directllm
+            name: DirectLLM (local model)
+            contextWindow: 61440
+            maxTokens: 8192
+            input: [text]
+# <<< DirectLLM <<<

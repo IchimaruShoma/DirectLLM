@@ -12,21 +12,6 @@ public enum AgentApi
 
     /// <summary>Several (GitHub Copilot Chat's custom endpoint).</summary>
     Several,
-
-    /// <summary>One the server does not offer (Gemini).</summary>
-    Other,
-}
-
-/// <summary>Whether the app can connect an agent at all.</summary>
-public enum AgentSupport
-{
-    Supported,
-
-    /// <summary>Listed with the reason and no snippet (Gemini CLI, Cursor).</summary>
-    NotSupported,
-
-    /// <summary>The project ended (Roo Code).</summary>
-    Discontinued,
 }
 
 /// <summary>What the builders of an agent read: the endpoint, the machine (paths), what detection found, and the
@@ -43,10 +28,6 @@ public sealed record AgentDefinition
     public required string Id { get; init; }
     public required string Name { get; init; }
     public required AgentApi Api { get; init; }
-    public AgentSupport Support { get; init; } = AgentSupport.Supported;
-
-    /// <summary>Why it is not supported or discontinued.</summary>
-    public string? SupportNote { get; init; }
 
     /// <summary>Executable names to find on the PATH (with PATHEXT) and in <see cref="KnownFolders"/>.</summary>
     public IReadOnlyList<string> Executables { get; init; } = [];
@@ -104,7 +85,7 @@ public sealed record AgentDefinition
     /// <summary>The persistent configuration, or null when the app cannot write it safely (Snippet only).</summary>
     public Func<AgentContext, ConfigPatch?>? Patch { get; init; }
 
-    /// <summary>The snippet (every supported agent has one).</summary>
+    /// <summary>The snippet (every agent has one).</summary>
     public Func<AgentContext, AgentSnippet>? Snippet { get; init; }
 
     /// <summary>A warning before a launch: the user's own configuration overrides what the launch sets.</summary>
@@ -115,7 +96,6 @@ public sealed record AgentDefinition
         AgentApi.AnthropicMessages => "Anthropic Messages API",
         AgentApi.OpenAiResponses => "OpenAI Responses API",
         AgentApi.OpenAiChat => "OpenAI Chat Completions API",
-        AgentApi.Several => Loc.Get("Agents_Api_Several"),
-        _ => Loc.Get("Agents_Api_Other"),
+        _ => Loc.Get("Agents_Api_Several"),
     };
 }

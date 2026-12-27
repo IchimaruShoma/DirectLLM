@@ -24,7 +24,7 @@ public sealed partial class AgentCardViewModel : ObservableObject
         _owner = owner;
         Definition = definition;
         Detection = AgentDetection.None;
-        IsDetecting = definition.Support == AgentSupport.Supported;
+        IsDetecting = true;
         Desktop = definition.Desktop is { } d ? new AgentCardViewModel(owner, d) { IsDesktop = true } : null;
         Refresh();
     }
@@ -60,9 +60,6 @@ public sealed partial class AgentCardViewModel : ObservableObject
     public partial string StatusText { get; private set; } = "";
 
     public bool IsInstalled => Detection.Installed;
-    public bool IsSupported => Definition.Support == AgentSupport.Supported;
-    public bool IsUnsupported => !IsSupported;
-    public string? SupportNote => Definition.SupportNote;
 
     /// <summary>Launch is offered (installed, a tier-1 agent, and its version has a launch).</summary>
     [ObservableProperty]
@@ -88,13 +85,12 @@ public sealed partial class AgentCardViewModel : ObservableObject
 
     public bool CanRevert => Config != ConfigState.None;
     public bool CanUpdate => Config == ConfigState.OutOfDate;
-    public bool CanSnippet => IsSupported;
 
     /// <summary>With Launch as the card's one main action, the others are in its More menu; without it they are
     /// buttons.</summary>
     public bool ShowsApply => CanApply && !HasLaunch;
 
-    public bool ShowsSnippet => CanSnippet && !HasLaunch;
+    public bool ShowsSnippet => !HasLaunch;
 
     /// <summary>A configuration to import can be saved (Claude Desktop).</summary>
     public bool CanExport => Definition.Export is not null;
@@ -115,7 +111,7 @@ public sealed partial class AgentCardViewModel : ObservableObject
     /// <summary>This agent was launched with a larger window than the model now gives (docs/design-agent-context.md
     /// 5.4).</summary>
     public bool NeedsRestart => _owner.IsStale(Id);
-    public bool ShowInstall => IsSupported && !IsInstalled && !IsDetecting && Definition.Url is not null;
+    public bool ShowInstall => !IsInstalled && !IsDetecting && Definition.Url is not null;
 
     public string NotesText => string.Join("\n", (RoomText is { } room ? [room] : Array.Empty<string>()).Concat(Definition.Notes).Concat(
         Definition.NeedsTools && _owner.TakesTools == false ? [Loc.Get("Agents_NeedsTools")] : []));
@@ -127,7 +123,7 @@ public sealed partial class AgentCardViewModel : ObservableObject
     {
         get
         {
-            if (!IsSupported || Definition.BasePromptTokens is not { } own || _owner.Window is not { } w)
+            if (Definition.BasePromptTokens is not { } own || _owner.Window is not { } w)
             {
                 return null;
             }
@@ -166,7 +162,7 @@ public sealed partial class AgentCardViewModel : ObservableObject
     public void Refresh()
     {
         AgentContext c = _owner.ContextFor(this);
-        ConfigPatch? patch = IsInstalled || IsSupported ? _owner.PatchFor(this, c) : null;
+        ConfigPatch? patch = _owner.PatchFor(this, c);
         Config = patch is null ? ConfigState.None : _owner.Store.State(Id, patch);
         LaunchPlan? plan = IsInstalled ? Definition.Launch?.Invoke(c) : null;
         HasLaunch = plan is not null;
@@ -180,10 +176,6 @@ public sealed partial class AgentCardViewModel : ObservableObject
         if (IsDetecting)
         {
             parts.Add(Loc.Get("Agents_Status_Detecting"));
-        }
-        else if (!IsSupported)
-        {
-            parts.Add(Definition.Support == AgentSupport.Discontinued ? Loc.Get("Agents_Status_Discontinued") : Loc.Get("Agents_Status_NotSupported"));
         }
         else if (IsInstalled)
         {
@@ -557,7 +549,7 @@ public sealed partial class AgentsViewModel : ObservableObject
     private Task RescanAsync()
     {
         ForgetDetections?.Invoke();
-        foreach (AgentCardViewModel card in AllCards.Where(c => c.IsSupported))
+        foreach (AgentCardViewModel card in AllCards)
         {
             card.Detecting();
         }
@@ -568,7 +560,7 @@ public sealed partial class AgentsViewModel : ObservableObject
     private async Task DetectAllAsync()
     {
         // At the same time, but shown one after the other as they finish.
-        await foreach (Task<(AgentCardViewModel Card, AgentDetection Found)> done in Task.WhenEach([.. AllCards.Where(c => c.IsSupported).Select(DetectAsync)]))
+        await foreach (Task<(AgentCardViewModel Card, AgentDetection Found)> done in Task.WhenEach([.. AllCards.Select(DetectAsync)]))
         {
             (AgentCardViewModel card, AgentDetection found) = await done;
             _ui.Post(() =>
@@ -601,10 +593,10 @@ public sealed partial class AgentsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Agents on this PC first, then the others in catalog order, the unsupported ones last.</summary>
+    /// <summary>Agents on this PC first, then the others, each in catalog order.</summary>
     private void Sort()
     {
-        AgentCardViewModel[] sorted = [.. Cards.OrderBy(c => c.IsFound ? 0 : c.IsSupported ? 1 : 2)
+        AgentCardViewModel[] sorted = [.. Cards.OrderBy(c => c.IsFound ? 0 : 1)
             .ThenBy(c => AgentCatalog.All.ToList().FindIndex(a => a.Id == c.Id))];
         for (int i = 0; i < sorted.Length; i++)
         {

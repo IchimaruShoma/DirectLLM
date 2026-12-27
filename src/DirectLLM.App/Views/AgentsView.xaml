@@ -32,11 +32,10 @@
                         <TextBlock Text="{x:Bind ApiText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     </controls:WrapPanel>
-                    <TextBlock Text="{x:Bind SupportNote}" Style="{StaticResource Hint}" Visibility="{x:Bind IsUnsupported}" />
                     <TextBlock Text="{x:Bind NotesText, Mode=OneWay}" Style="{StaticResource Hint}" Visibility="{x:Bind HasNotes, Mode=OneWay}" />
                     <TextBlock Text="{x:Bind LaunchHint, Mode=OneWay}" Style="{StaticResource Hint}" Visibility="{x:Bind HasLaunchHint, Mode=OneWay}" />
                     <!-- One main action (Launch, in the folder beside it); the rest is in More. -->
-                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6" Visibility="{x:Bind IsSupported}">
+                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
                         <Button x:Uid="Agents_LaunchButton" Command="{x:Bind LaunchCommand}" IsEnabled="{x:Bind CanLaunch, Mode=OneWay}" Visibility="{x:Bind HasLaunch, Mode=OneWay}"
                                 Style="{StaticResource AccentButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="6">

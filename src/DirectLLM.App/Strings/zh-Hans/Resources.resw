@@ -105,12 +105,6 @@
   <data name="Agent_Crush_HowToSelect" xml:space="preserve">
     <value>将其合并到该文件中，然后在 Crush 的模型列表中选择 DirectLLM (local model)。</value>
   </data>
-  <data name="Agent_Cursor_SupportNote" xml:space="preserve">
-    <value>它的请求经由厂商的服务器转发，无法访问 127.0.0.1。</value>
-  </data>
-  <data name="Agent_GeminiCli_SupportNote" xml:space="preserve">
-    <value>它只支持 Gemini API，而 DirectLLM 不提供该 API。</value>
-  </data>
   <data name="Agent_Grok_HowToSelect" xml:space="preserve">
     <value>将该表添加到文件末尾，然后用以下命令启动 Grok：{0}</value>
   </data>
@@ -129,17 +123,11 @@
   <data name="Agent_Opencode_HowToSelect" xml:space="preserve">
     <value>将其合并到该文件中，然后在 opencode 中选择模型 {0}（/models）。</value>
   </data>
-  <data name="Agent_RooCode_SupportNote" xml:space="preserve">
-    <value>该项目已于 2026 年 5 月归档。</value>
-  </data>
   <data name="Agent_Zed_HowToSelect" xml:space="preserve">
     <value>将其合并到 Zed 的设置中，然后在 Agent 面板的模型菜单中选择 directllm。</value>
   </data>
   <data name="Agent_Zed_Note" xml:space="preserve">
     <value>Zed 会自行询问 API 密钥（或读取 {0}）。</value>
-  </data>
-  <data name="Agents_Api_Other" xml:space="preserve">
-    <value>DirectLLM 不提供此 API</value>
   </data>
   <data name="Agents_Api_Several" xml:space="preserve">
     <value>OpenAI 或 Anthropic API</value>
@@ -350,9 +338,6 @@
   <data name="Agents_Status_Detecting" xml:space="preserve">
     <value>正在检测…</value>
   </data>
-  <data name="Agents_Status_Discontinued" xml:space="preserve">
-    <value>已停止开发</value>
-  </data>
   <data name="Agents_Status_Installed" xml:space="preserve">
     <value>已安装</value>
   </data>
@@ -361,9 +346,6 @@
   </data>
   <data name="Agents_Status_NotInstalled" xml:space="preserve">
     <value>未安装</value>
-  </data>
-  <data name="Agents_Status_NotSupported" xml:space="preserve">
-    <value>不支持</value>
   </data>
   <data name="Agents_Status_RestartNeeded" xml:space="preserve">
     <value>需要重新启动</value>
@@ -2056,9 +2038,6 @@
   <data name="Plan_AgentsUnfit" xml:space="preserve">
     <value>此模型在这台电脑上无法为编程 Agent 服务</value>
   </data>
-  <data name="Agent_Antigravity_SupportNote" xml:space="preserve">
-    <value>它的桌面版不能改用其他服务器；命令行版只支持 Gemini API，而 DirectLLM 不提供该 API。</value>
-  </data>
   <data name="Agent_ClaudeDesktop_HowToSelect" xml:space="preserve">
     <value>在 Claude Desktop 中：Help &gt; Troubleshooting &gt; Enable Developer Mode；Developer &gt; Configure Third-Party Inference…；在右上角的配置列表中选择 Import configuration… 并选中此文件；然后依次点击 Apply Changes 和 Relaunch now。要切换回来，请在它的登录界面选择用 Anthropic 账户登录。</value>
   </data>
@@ -2117,7 +2096,7 @@
     <value>打开</value>
   </data>
   <data name="Agents_Others" xml:space="preserve">
-    <value>未安装或不支持（{0}）</value>
+    <value>未安装（{0}）</value>
   </data>
   <data name="Agents_RestoreButton.Content" xml:space="preserve">
     <value>恢复原设置…</value>
@@ -2163,5 +2142,14 @@
   </data>
   <data name="Agents_Config_ApplySentenceDefault" xml:space="preserve">
     <value>会先将文件备份到 {0}，并在它旁边写入 {1}。“恢复原设置”会移除这些内容并放回你原来的行；文件中的其他内容不受影响。</value>
+  </data>
+  <data name="Agent_DeepSeekHarness_Note" xml:space="preserve">
+    <value>开发者预览版。“启动”会在浏览器中打开它的网页界面，并在终端中保持运行。要用于它的桌面版，请使用“应用配置”：会在模型列表中加入 DirectLLM，不改变你的默认模型。</value>
+  </data>
+  <data name="Agent_DeepSeekHarness_HowToSelect" xml:space="preserve">
+    <value>将其添加到文件末尾，然后在模型列表中选择 DirectLLM (local model)。</value>
+  </data>
+  <data name="Agents_Yaml_NotAList" xml:space="preserve">
+    <value>它不是可以直接追加条目的普通 YAML 列表。</value>
   </data>
 </root>

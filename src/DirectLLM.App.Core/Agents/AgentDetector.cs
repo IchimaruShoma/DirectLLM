@@ -70,10 +70,6 @@ public sealed partial class AgentDetector(IAgentEnvironment env)
 
     public async Task<AgentDetection> DetectAsync(AgentDefinition agent, CancellationToken ct = default)
     {
-        if (agent.Support != AgentSupport.Supported)
-        {
-            return AgentDetection.None;
-        }
         foreach (string name in agent.Executables)
         {
             if (FindExecutable(name, agent.KnownFolders(env)) is { } exe)
