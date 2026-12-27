@@ -71,8 +71,6 @@ DirectLLM.Runtime.EngineOptions.ImageTokens.get -> DirectLLM.Vision.ImageTokenLi
 DirectLLM.Runtime.EngineOptions.ImageTokens.init -> void
 DirectLLM.Runtime.EngineOptions.LoadProgress.get -> System.IProgress<DirectLLM.Runtime.LoadProgress!>?
 DirectLLM.Runtime.EngineOptions.LoadProgress.init -> void
-DirectLLM.Runtime.EngineOptions.Log.get -> System.Action<string!>?
-DirectLLM.Runtime.EngineOptions.Log.init -> void
 DirectLLM.Runtime.EngineOptions.Mmproj.get -> string?
 DirectLLM.Runtime.EngineOptions.Mmproj.init -> void
 DirectLLM.Runtime.EngineOptions.PrefixCacheBytes.get -> long?
@@ -387,3 +385,9 @@ static DirectLLM.Vision.ImageTokenLimits.operator ==(DirectLLM.Vision.ImageToken
 ~override DirectLLM.Runtime.ContextSize.Equals(object obj) -> bool
 ~override DirectLLM.Runtime.TokenPiece.Equals(object obj) -> bool
 ~override DirectLLM.Runtime.TokenPiece.ToString() -> string
+DirectLLM.Runtime.EngineOptions.CacheDirectory.get -> string?
+DirectLLM.Runtime.EngineOptions.CacheDirectory.init -> void
+DirectLLM.Runtime.EngineOptions.Logger.get -> Microsoft.Extensions.Logging.ILogger?
+DirectLLM.Runtime.EngineOptions.Logger.init -> void
+DirectLLM.Runtime.EngineOptions.PreloadHotExperts.get -> bool
+DirectLLM.Runtime.EngineOptions.PreloadHotExperts.init -> void
