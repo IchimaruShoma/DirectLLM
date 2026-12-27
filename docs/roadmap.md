@@ -101,6 +101,7 @@ Decisions and evidence: [`decisions.md`](decisions.md#matrix-units-directml-meta
 Design: [`design-app.md`](design-app.md). Store items are under [Release](#release).
 
 - **The server-centred window and the agent integration**: the Server page (live status, request log, Network access) and the Agents page (detection, Launch, Snippet, Apply config and Revert) are built ([`design-app.md`](design-app.md#15-as-built)). Left: running Grok and the persistent configurations (opencode 2, Crush, Kilo Code, Grok) against the server; the packaged app's breakaway launch (task 6.2).
+- **Desktop apps of the agents** ([`design-app.md`](design-app.md#118-desktop-apps)): the ChatGPT app's Codex is built and run. Left: importing the file into Claude Desktop, and whether it takes an `http://127.0.0.1` address; the detection of Claude Desktop's package on a PC that has it; a Codex `profile` in the user's file, which may override the default that Connect writes (no warning yet).
 - Tools: measure tool-call reliability per catalog model and decide whether small models get tools off by default; grammar-constrained tool arguments (a forced call forces only its opening); the prompt cost of the tool definitions per family.
 - An AVX2/FMA check at launch with a message (today the load fails with the CPU reason).
 - A guard after a crash during a load, so the same model does not load silently next time.

@@ -14,6 +14,10 @@ public enum PatchKind
 
     /// <summary>A block between DirectLLM markers in a <c>#</c>-comment text file.</summary>
     MarkedBlock,
+
+    /// <summary>The default model and provider of a TOML file, the user's own kept as comments (the ChatGPT desktop
+    /// app).</summary>
+    TomlDefault,
 }
 
 /// <summary>An agent's persistent configuration: one named entry in one file. <see cref="Apply"/> and
@@ -38,6 +42,10 @@ public abstract class ConfigPatch(string file)
 
     /// <summary>How many objects on the path <see cref="Apply"/> created for <paramref name="before"/>.</summary>
     public virtual int CreatedParents(string? before) => 0;
+
+    /// <summary>A file of ours beside <see cref="File"/> that the entry points to: written before it, deleted on
+    /// revert.</summary>
+    public virtual LaunchFile? Companion => null;
 
     /// <summary>What the entry is, for the dialog: "the directllm entry in providers".</summary>
     public abstract string What { get; }

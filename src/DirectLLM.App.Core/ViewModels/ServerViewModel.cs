@@ -157,6 +157,19 @@ public sealed partial class ServerViewModel : ObservableObject
         }
     }
 
+    /// <summary>Asked before the user's Stop: false keeps the server running (a program that is connected to it for good
+    /// would stop working).</summary>
+    public Func<Task<bool>>? ConfirmStop { get; set; }
+
+    /// <summary>Stop as the user asks for it: with <see cref="ConfirmStop"/>'s question first.</summary>
+    public async Task RequestStopAsync()
+    {
+        if (ConfirmStop is null || await ConfirmStop())
+        {
+            await StopAsync();
+        }
+    }
+
     [RelayCommand]
     private Task ToggleAsync() => IsRunning ? StopAsync() : StartAsync();
 

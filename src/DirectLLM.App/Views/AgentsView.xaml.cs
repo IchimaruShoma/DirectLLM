@@ -15,8 +15,9 @@ public sealed partial class AgentsView : UserControl
 
     public AgentsViewModel Agents { get; }
 
-    /// <summary>Launch's menu: the recent folders, then Browse.</summary>
-    private void LaunchMenu_Opening(object sender, object e)
+    /// <summary>The folder button's menu: the recent folders, then Browse. It sets where Launch opens the agent and
+    /// launches nothing.</summary>
+    private void FolderMenu_Opening(object sender, object e)
     {
         var menu = (MenuFlyout)sender;
         if (menu.Target?.DataContext is not AgentCardViewModel card)
@@ -26,7 +27,7 @@ public sealed partial class AgentsView : UserControl
         menu.Items.Clear();
         foreach (string folder in card.RecentFolders)
         {
-            var item = new MenuFlyoutItem { Text = folder, Command = card.LaunchInCommand, CommandParameter = folder };
+            var item = new MenuFlyoutItem { Text = folder, Command = card.UseFolderCommand, CommandParameter = folder };
             menu.Items.Add(item);
         }
         if (card.RecentFolders.Count > 0)

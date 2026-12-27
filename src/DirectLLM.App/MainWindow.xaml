@@ -143,7 +143,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Header: the page's title, and on Server and Chat the model in use and its state. -->
+                <!-- Header: the page's title, and on Chat the model in use and its state. -->
                 <Grid x:Name="Header" ColumnSpacing="12" Padding="24,10,16,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />

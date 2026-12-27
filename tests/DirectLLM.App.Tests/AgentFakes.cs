@@ -52,6 +52,11 @@ internal sealed class FakeAgentEnvironment : IAgentEnvironment, IDisposable
 
     public string? ReadText(string path) => File.Exists(path) ? File.ReadAllText(path) : null;
 
+    /// <summary>Installed app packages by family.</summary>
+    public Dictionary<string, AppPackage> Packages { get; } = [];
+
+    public AppPackage? FindPackage(string family) => Packages.GetValueOrDefault(family);
+
     public async Task<string?> RunAsync(string exe, string arguments, TimeSpan timeout, CancellationToken ct = default)
     {
         Runs.Add($"{Path.GetFileName(exe)} {arguments}");

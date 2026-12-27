@@ -1,0 +1,6 @@
+# My settings
+  model_provider = "other" # why
+model="m"
+
+[projects.'C:\x']
+trust_level = "trusted"

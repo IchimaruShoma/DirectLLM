@@ -1,0 +1,26 @@
+# DirectLLM: these lines make the local model Codex's default. Restore in DirectLLM removes them.
+model = "directllm" # DirectLLM
+model_provider = "directllm" # DirectLLM
+model_context_window = 61440 # DirectLLM
+model_catalog_json = "C:/home/.codex/directllm-models.json" # DirectLLM
+# DirectLLM keeps: model = "gpt-6.1-sol"
+model_reasoning_effort = "low"
+notify = [
+  "a # not a comment",
+  "[model_providers.directllm]",
+]
+openai_base_url = "http://127.0.0.1:9/v1" # mine
+
+[windows]
+sandbox = "unelevated"
+
+[model_providers.other]
+name = "other"
+model = "not a top-level key"
+
+[model_providers.directllm] # DirectLLM
+name = "DirectLLM"
+base_url = "http://127.0.0.1:3556/v1"
+wire_api = "responses"
+experimental_bearer_token = "directllm"
+stream_idle_timeout_ms = 600000

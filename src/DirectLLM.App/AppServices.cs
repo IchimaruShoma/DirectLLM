@@ -51,6 +51,7 @@ public sealed class AppServices : IAsyncDisposable
             ClipboardService.Instance, Ui, Path.Combine(Paths.DataDir, "agents"))
         {
             Packaged = StartupRegistration.IsPackaged,
+            ForgetDetections = detector.Forget,
         };
         Agents.NavigateRequested += page => Shell.Page = page;
         Dashboard.EndpointChanged = Agents.OfferUpdateAllAsync;
@@ -90,6 +91,7 @@ public sealed class AppServices : IAsyncDisposable
         ["codex"] = new(true, null, "0.174.0", "demo"),
         ["opencode"] = new(true, null, "2.4.3", "demo"),
         ["crush"] = new(true, null, "0.105.0", "demo"),
+        ["codex-desktop"] = new(true, null, "26.1218.6710", "demo"),
         ["claude-code-vscode"] = new(true, null, "2.1.346", "VS Code extension"),
     };
 

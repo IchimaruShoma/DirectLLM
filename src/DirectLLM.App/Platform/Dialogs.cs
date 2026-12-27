@@ -98,6 +98,35 @@ public sealed class Dialogs(Func<Window> windowOf) : IDialogs
         return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
+    public async Task<DialogAnswer> ChooseAsync(string title, string message, string primary, string secondary)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = primary,
+            SecondaryButtonText = secondary,
+            CloseButtonText = Loc.Get("Dialog_Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        return await ShowAsync(dialog) switch
+        {
+            ContentDialogResult.Primary => DialogAnswer.Primary,
+            ContentDialogResult.Secondary => DialogAnswer.Secondary,
+            _ => DialogAnswer.Cancel,
+        };
+    }
+
+    public async Task<string?> PickSaveFileAsync(string suggestedName)
+    {
+        string extension = Path.GetExtension(suggestedName);
+        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedName) };
+        picker.FileTypeChoices.Add(extension.TrimStart('.').ToUpperInvariant(), [extension]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
+        Windows.Storage.StorageFile? file = await picker.PickSaveFileAsync();
+        return file?.Path;
+    }
+
     public async Task<string?> PromptAsync(string title, string initial)
     {
         var box = new TextBox { Text = initial, SelectionStart = 0, SelectionLength = initial.Length, MinWidth = 320 };

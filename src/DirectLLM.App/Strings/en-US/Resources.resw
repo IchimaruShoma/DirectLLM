@@ -244,9 +244,6 @@
   <data name="Agents_CopyCommand" xml:space="preserve">
     <value>Copy the command</value>
   </data>
-  <data name="Agents_DetailsButton.Content" xml:space="preserve">
-    <value>Details</value>
-  </data>
   <data name="Agents_DetailsFoundAt" xml:space="preserve">
     <value>Found at {0}
 
@@ -266,7 +263,7 @@
     <value>Dismiss</value>
   </data>
   <data name="Agents_Explanation.Text" xml:space="preserve">
-    <value>Launch opens the agent in a new terminal pointed at this server and changes none of its files. Apply config writes DirectLLM&apos;s entry into the agent&apos;s configuration, after a preview; Revert removes it.</value>
+    <value>Launch opens the agent in a new terminal, in the folder beside the button, pointed at this server; it changes none of the agent's files. A desktop app cannot be started that way: connect it, after a preview, and restore it when you are done.</value>
   </data>
   <data name="Agents_HowToInstallLink.Content" xml:space="preserve">
     <value>How to install</value>
@@ -1969,7 +1966,7 @@ Result:
     <value>Choose a model to start</value>
   </data>
   <data name="Shell_DetailUnloaded" xml:space="preserve">
-    <value>Loads when you send a message</value>
+    <value>Loads on the first request</value>
   </data>
   <data name="Shell_FileNotFound" xml:space="preserve">
     <value>file not found</value>
@@ -2211,5 +2208,113 @@ Result:
   </data>
   <data name="Plan_AgentsUnfit" xml:space="preserve">
     <value>This model cannot serve code agents on this PC</value>
+  </data>
+  <data name="Agent_Antigravity_SupportNote" xml:space="preserve">
+    <value>Its desktop app cannot use another server, and its command line speaks only the Gemini API, which DirectLLM does not offer.</value>
+  </data>
+  <data name="Agent_ClaudeDesktop_HowToSelect" xml:space="preserve">
+    <value>In Claude Desktop: Help &gt; Troubleshooting &gt; Enable Developer Mode; Developer &gt; Configure Third-Party Inference…; in the configuration list at the top right, Import configuration… and choose this file; then Apply Changes and Relaunch now. To go back, choose the Anthropic sign-in on its sign-in screen.</value>
+  </data>
+  <data name="Agent_ClaudeDesktop_Note" xml:space="preserve">
+    <value>You import the configuration in Claude Desktop yourself. It assumes a window of 200K tokens for a model it does not know, so a long conversation can exceed the local model's context.</value>
+  </data>
+  <data name="Agent_CodexDesktop_ApplyWarning" xml:space="preserve">
+    <value>This changes Codex's default model: Codex in a terminal and in editors reads the same file and switches too. Restart the ChatGPT app afterwards. It works only while DirectLLM's server runs.</value>
+  </data>
+  <data name="Agent_CodexDesktop_HowToSelect" xml:space="preserve">
+    <value>Put the lines before the first [table] of the file and the [model_providers.directllm] table at its end, replacing your own model and model_provider lines, then restart the app. Without the file directllm-models.json, leave out model_catalog_json.</value>
+  </data>
+  <data name="Agent_CodexDesktop_Name" xml:space="preserve">
+    <value>ChatGPT desktop app (Codex)</value>
+  </data>
+  <data name="Agent_CodexDesktop_Note" xml:space="preserve">
+    <value>Connects the app's Codex, not its ordinary chats. Codex in a terminal shares the setting. Restart the app after connecting or restoring.</value>
+  </data>
+  <data name="Agents_ApplyItem.Text" xml:space="preserve">
+    <value>Apply config…</value>
+  </data>
+  <data name="Agents_ChooseFolder" xml:space="preserve">
+    <value>Choose a folder…</value>
+  </data>
+  <data name="Agents_Config_ApplyRefusedToml" xml:space="preserve">
+    <value>{0} cannot be changed safely: {1} Nothing was written; copy the snippet instead.</value>
+  </data>
+  <data name="Agents_ConnectButton.Content" xml:space="preserve">
+    <value>Connect to DirectLLM…</value>
+  </data>
+  <data name="Agents_Connected" xml:space="preserve">
+    <value>{0} is connected ({1}). Restart it if it is open.</value>
+  </data>
+  <data name="Agents_DetailsItem.Text" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="Agents_ExportButton.Content" xml:space="preserve">
+    <value>Save config to import…</value>
+  </data>
+  <data name="Agents_ExportIntro" xml:space="preserve">
+    <value>Saved to {0}. {1}</value>
+  </data>
+  <data name="Agents_ExportTitle" xml:space="preserve">
+    <value>Import the configuration in {0}</value>
+  </data>
+  <data name="Agents_FolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Folder to launch in</value>
+  </data>
+  <data name="Agents_Looking.Text" xml:space="preserve">
+    <value>Looking for agents on this PC…</value>
+  </data>
+  <data name="Agents_MoreButton.Content" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="Agents_OpenButton.Content" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Agents_Others" xml:space="preserve">
+    <value>Not installed or not supported ({0})</value>
+  </data>
+  <data name="Agents_RestoreButton.Content" xml:space="preserve">
+    <value>Restore…</value>
+  </data>
+  <data name="Agents_Restored" xml:space="preserve">
+    <value>{0} has its own settings back ({1}). Restart it if it is open.</value>
+  </data>
+  <data name="Agents_SnippetItem.Text" xml:space="preserve">
+    <value>Snippet</value>
+  </data>
+  <data name="Agents_Status_Connected" xml:space="preserve">
+    <value>connected to DirectLLM</value>
+  </data>
+  <data name="Agents_Status_ConnectedModified" xml:space="preserve">
+    <value>connected, edited by you</value>
+  </data>
+  <data name="Agents_Status_ConnectedOutOfDate" xml:space="preserve">
+    <value>connected, settings out of date</value>
+  </data>
+  <data name="Agents_StopConnected" xml:space="preserve">
+    <value>{0} is connected to this server and cannot answer while the server is off. Restore gives it its own settings back; restart it afterwards.</value>
+  </data>
+  <data name="Agents_StopConnectedTitle" xml:space="preserve">
+    <value>Restore {0} first?</value>
+  </data>
+  <data name="Agents_StopKeep" xml:space="preserve">
+    <value>Stop without restoring</value>
+  </data>
+  <data name="Agents_StopRestore" xml:space="preserve">
+    <value>Restore and stop</value>
+  </data>
+  <data name="Agents_Toml_BadLine" xml:space="preserve">
+    <value>line {0} is not valid TOML.</value>
+  </data>
+  <data name="Agents_Toml_MultiLine" xml:space="preserve">
+    <value>the value of {0} takes several lines.</value>
+  </data>
+  <data name="Agents_Toml_ProviderTaken" xml:space="preserve">
+    <value>it already has a provider {0} that DirectLLM did not write.</value>
+  </data>
+  <data name="Agents_What_CodexDefault" xml:space="preserve">
+    <value>the lines {0} and the table {1}</value>
+  </data>
+  <data name="Agents_Config_ApplySentenceDefault" xml:space="preserve">
+    <value>The file is backed up to {0} first, and {1} is written beside it. Restore removes both and puts your own lines back; nothing else in the file changes.</value>
   </data>
 </root>

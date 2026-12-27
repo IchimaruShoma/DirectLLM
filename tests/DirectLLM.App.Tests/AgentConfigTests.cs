@@ -29,7 +29,7 @@ public class AgentConfigTests
     private static ConfigPatch PatchFor(string agent, string version = "1.0.0", AgentEndpoint? endpoint = null)
     {
         using var env = new FakeAgentEnvironment();
-        AgentDefinition def = AgentCatalog.Find(agent)!;
+        AgentDefinition def = AgentCatalog.Find(agent) ?? AgentCatalog.All.Single(a => a.Desktop?.Id == agent).Desktop!;
         var context = new AgentContext(endpoint ?? Endpoint, env, new AgentDetection(true, "x", version), Path.Combine(env.Root, "agents"));
         return def.Patch!(context)!;
     }
@@ -41,7 +41,7 @@ public class AgentConfigTests
         {
             ("opencode", "opencode", "1.14.0", ".jsonc"), ("opencode", "opencode2", "2.4.3", ".jsonc"), ("crush", "crush", "0.105.0", ".json"),
             ("kilo-code", "kilo-code", "1.0.0", ".jsonc"), ("zed", "zed", "1.0.0", ".json"), ("grok", "grok", "1.0.106", ".toml"),
-            ("codex", "codex", "0.174.0", ".toml"),
+            ("codex", "codex", "0.174.0", ".toml"), ("codex-desktop", "codex-desktop", "26.1218.6710", ".toml"),
         })
         {
             string dir = Path.Combine(GoldenDir(), folder);
@@ -64,7 +64,15 @@ public class AgentConfigTests
         string? before = beforeFile.StartsWith("missing", StringComparison.Ordinal) ? null : File.ReadAllText(Path.Combine(dir, beforeFile));
         string afterFile = Path.Combine(dir, beforeFile.Replace(".before.", ".after.").Replace("missing.", "missing.after."));
 
+        // The catalog's path is under this run's temporary folder.
         string after = patch.Apply(before);
+        if (patch.Companion is { } companion)
+        {
+            string folder2 = Path.GetDirectoryName(companion.Path)!.Replace('\\', '/');
+            patch = Relocated((CodexDefaultPatch)patch);
+            after = after.Replace(folder2, "C:/home/.codex");
+            Assert.Equal(after, patch.Apply(before));
+        }
         if (Environment.GetEnvironmentVariable("DLLM_UPDATE_GOLDEN") == "1")
         {
             File.WriteAllText(afterFile, after);
@@ -330,5 +338,185 @@ public class AgentConfigTests
         Assert.DoesNotContain("secret-key", preview.DiffText);
         Assert.Contains("••••••••1234", preview.DiffText);
         Assert.Contains("secret-key-1234", preview.After); // the file gets the key in clear
+    }
+
+    // ---- Codex's default (the ChatGPT desktop app) ----
+
+    private static CodexDefaultPatch Relocated(CodexDefaultPatch p, AgentEndpoint? endpoint = null)
+    {
+        AgentEndpoint e = endpoint ?? Endpoint;
+        return new CodexDefaultPatch(p.File,
+            [("model", "\"directllm\""), ("model_provider", "\"directllm\""), ("model_context_window", e.ContextWindow.ToString()),
+                ("model_catalog_json", "\"C:/home/.codex/directllm-models.json\"")],
+            "directllm",
+            ["name = \"DirectLLM\"", $"base_url = \"{e.OpenAiBase}\"", "wire_api = \"responses\"", $"experimental_bearer_token = \"{e.Key}\"",
+                "stream_idle_timeout_ms = 600000"],
+            p.Companion!);
+    }
+
+    private static CodexDefaultPatch CodexDefault => Relocated((CodexDefaultPatch)PatchFor("codex-desktop"));
+
+    private const string UserConfig = "model = \"gpt-6.1-sol\"\nmodel_reasoning_effort = \"low\"\n\n[windows]\nsandbox = \"unelevated\"\n";
+
+    /// <summary>What the desktop app was seen to do (26.1218): a key put above ours and tables appended. Restore takes our
+    /// lines out from between them, and they do not count as an edit of ours.</summary>
+    [Fact]
+    public void CodexDefaultSurvivesTheDesktopAppRewritingTheFile()
+    {
+        string notify = "notify = [ \"C:\\\\x.exe\", \"turn-ended\" ]\n";
+        string tables = "\n[plugins.\"browser@openai-bundled\"]\nenabled = true\n\n[desktop]\nmode = \"STEPS\"\n";
+        string ours = CodexDefault.Apply(UserConfig);
+        string rewritten = ours.Replace("model = \"directllm\"", notify + "model = \"directllm\"") + tables;
+        Assert.Equal(CodexDefault.Entry(ours), CodexDefault.Entry(rewritten));
+        Assert.Equal(notify + UserConfig + tables, CodexDefault.Revert(rewritten, createdFile: false));
+
+        // Written again for another port: the app's lines stay, ours are there once.
+        AgentEndpoint moved = Endpoint with { Port = 4000 };
+        string updated = Relocated(CodexDefault, moved).Apply(rewritten);
+        Assert.Contains("http://127.0.0.1:4000/v1", updated);
+        Assert.DoesNotContain(":3556", updated);
+        Assert.Equal(notify + UserConfig + tables, CodexDefault.Revert(updated, createdFile: false));
+    }
+
+    [Fact]
+    public void CodexDefaultKeepsTablesApartWhenTheUsersFileHadNoFinalLineBreak()
+    {
+        string user = UserConfig.TrimEnd('\n');
+        string rewritten = CodexDefault.Apply(user) + "[desktop]\nmode = \"x\"\n";
+        Assert.Equal(user + "\n[desktop]\nmode = \"x\"\n", CodexDefault.Revert(rewritten, createdFile: false));
+    }
+
+    /// <summary>A model picked in the app replaces ours: it shows as an edit, and Restore leaves the key once.</summary>
+    [Fact]
+    public void CodexDefaultRestoreNeverLeavesAKeyTwice()
+    {
+        string ours = CodexDefault.Apply(UserConfig);
+        string picked = ours.Replace("model = \"directllm\" # DirectLLM", "model = \"gpt-7\"");
+        Assert.NotEqual(CodexDefault.Entry(ours), CodexDefault.Entry(picked));
+        Assert.Equal(UserConfig, CodexDefault.Revert(picked, createdFile: false));
+        // With no line of the user's to come back, the picked model stays.
+        string none = CodexDefault.Apply("").Replace("model = \"directllm\" # DirectLLM", "model = \"gpt-7\"");
+        Assert.Equal("model = \"gpt-7\"\n", CodexDefault.Revert(none, createdFile: false));
+    }
+
+    [Theory]
+    [InlineData("[model_providers.directllm]\nname = \"mine\"\n")]
+    [InlineData("[model_providers.\"directllm\"]\nname = \"mine\"\n")]
+    [InlineData("model_providers = { directllm = { name = \"mine\" } }\n")]
+    [InlineData("model_providers.directllm.name = \"mine\"\n")]
+    [InlineData("model = \"\"\"\na\"\"\"\n")]
+    [InlineData("notify = [ \"a\"\n")]
+    [InlineData("model = \"a\n")]
+    [InlineData("just words\n")]
+    public void CodexDefaultRefusesWhatItCannotUndo(string before) =>
+        Assert.Throws<FormatException>(() => CodexDefault.Apply(before));
+
+    [Fact]
+    public void TheStoreWritesAndRemovesTheCatalogBesideCodexsFile()
+    {
+        using var dir = new TempDir();
+        string file = Path.Combine(dir.Path, "config.toml");
+        var companion = new LaunchFile(Path.Combine(dir.Path, "directllm-models.json"), AgentCatalog.CodexModels(Endpoint));
+        var patch = new CodexDefaultPatch(file, [("model", "\"directllm\"")], "directllm", ["name = \"DirectLLM\""], companion);
+        File.WriteAllText(file, UserConfig);
+        var store = new AppliedConfigStore(Path.Combine(dir.Path, "agents"), new ManualClock(DateTimeOffset.UnixEpoch));
+        store.Apply(store.PreviewApply("codex-desktop", "x", patch, s => s, false), Endpoint);
+        Assert.Equal(ConfigState.Applied, store.State("codex-desktop", patch));
+        Assert.Contains("\"slug\": \"directllm\"", File.ReadAllText(companion.Path));
+
+        File.Delete(companion.Path); // Codex would not start without it: Update writes it again
+        Assert.Equal(ConfigState.OutOfDate, store.State("codex-desktop", patch));
+        File.AppendAllText(file, "broken = [");
+        Assert.Equal(ConfigState.Modified, store.State("codex-desktop", patch)); // unreadable: the record stays
+        File.WriteAllText(file, File.ReadAllText(file).Replace("broken = [", ""));
+        store.Apply(store.PreviewApply("codex-desktop", "x", patch, s => s, false), Endpoint);
+
+        store.Revert(store.PreviewRevert("codex-desktop", "x", patch, s => s)!);
+        Assert.Equal(UserConfig, File.ReadAllText(file));
+        Assert.False(File.Exists(companion.Path));
+        Assert.Equal(ConfigState.None, store.State("codex-desktop", patch));
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("# note\n")]
+    public void CodexDefaultLeavesNoKeyBehindWhenItsTableWasSplit(string inserted)
+    {
+        string split = CodexDefault.Apply(UserConfig).Replace("wire_api", inserted + "wire_api") + "\n# about x\n[x]\na = 1\n";
+        string restored = CodexDefault.Revert(split, createdFile: false)!;
+        Assert.DoesNotContain("wire_api", restored);
+        Assert.DoesNotContain("experimental_bearer_token", restored);
+        Assert.EndsWith("\n# about x\n[x]\na = 1\n", restored);
+        Assert.Equal(1, CodexDefault.Apply(split).Split("wire_api").Length - 1);
+    }
+
+    /// <summary>In a file without our marks every line is the user's, one that says what ours would say too.</summary>
+    [Theory]
+    [InlineData("# DirectLLM: my own note\nmodel = \"directllm\"\nmodel_provider = \"directllm\"\nmodel_context_window = 61440\n\n[x]\na = 1\n")]
+    [InlineData("[foo]\nmodel_providers = 1\n")]
+    public void CodexDefaultGivesBackLinesThatLookLikeOurs(string before) =>
+        Assert.Equal(before, CodexDefault.Revert(CodexDefault.Apply(before), createdFile: false));
+
+    [Theory]
+    [InlineData("[model_providers]\ndirectllm = { name = \"mine\" }\n")]
+    [InlineData("[model_providers]\ndirectllm.name = \"mine\"\n")]
+    [InlineData("[model_providers.directllm.http_headers]\nx = \"y\"\n")]
+    public void CodexDefaultRefusesAProviderWrittenAnotherWay(string before) =>
+        Assert.Throws<FormatException>(() => CodexDefault.Apply(before));
+
+    /// <summary>Something rewrote the file without its comments: it still points here, so Restore stays and works.</summary>
+    [Fact]
+    public void CodexDefaultIsFoundAndRemovedWithoutItsMarks()
+    {
+        string bare = CodexDefault.Apply("[x]\na = 1\n").Replace(" # DirectLLM", "").Replace("61440", "30720");
+        Assert.NotNull(CodexDefault.Entry(bare));
+        Assert.Equal("[x]\na = 1\n", CodexDefault.Revert(bare, createdFile: false));
+    }
+
+    private static (AppliedConfigStore Store, CodexDefaultPatch Patch, string File) DefaultStore(TempDir dir)
+    {
+        string file = Path.Combine(dir.Path, "config.toml");
+        File.WriteAllText(file, UserConfig);
+        var patch = new CodexDefaultPatch(file, [("model", "\"directllm\""), ("model_provider", "\"directllm\"")], "directllm",
+            ["name = \"DirectLLM\""], new LaunchFile(Path.Combine(dir.Path, "directllm-models.json"), "{}"));
+        return (new AppliedConfigStore(Path.Combine(dir.Path, "agents"), new ManualClock(DateTimeOffset.UnixEpoch)), patch, file);
+    }
+
+    /// <summary>The backup is from before the first write: once someone else wrote to the file, giving it back would lose
+    /// that, so only the entry can be removed.</summary>
+    [Fact]
+    public void TheBackupIsNotOfferedOnceOthersWroteToTheFile()
+    {
+        using var dir = new TempDir();
+        (AppliedConfigStore store, CodexDefaultPatch patch, string file) = DefaultStore(dir);
+        void Write() => store.Apply(store.PreviewApply("codex-desktop", "x", patch, s => s, false), Endpoint);
+        Write();
+        Write(); // Update with nothing in between: the backup is still the whole file
+        Assert.True(store.PreviewRevert("codex-desktop", "x", patch, s => s)!.CanRestoreBackup);
+        File.AppendAllText(file, "\n[mcp_servers.mine]\ncommand = \"x\"\n");
+        Write();
+        ConfigPreview revert = store.PreviewRevert("codex-desktop", "x", patch, s => s)!;
+        Assert.False(revert.CanRestoreBackup);
+        store.Revert(revert);
+        Assert.Equal(UserConfig + "\n[mcp_servers.mine]\ncommand = \"x\"\n", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void AFileThatIsLockedOrEmptyForAMomentKeepsItsRecord()
+    {
+        using var dir = new TempDir();
+        (AppliedConfigStore store, CodexDefaultPatch patch, string file) = DefaultStore(dir);
+        store.Apply(store.PreviewApply("codex-desktop", "x", patch, s => s, false), Endpoint);
+        string written = File.ReadAllText(file);
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(ConfigState.Modified, store.State("codex-desktop", patch));
+            Assert.False(store.PreviewRevert("codex-desktop", "x", patch, s => s)!.CanApply);
+            Assert.False(store.PreviewApply("codex-desktop", "x", patch, s => s, false).CanApply);
+        }
+        File.WriteAllText(file, "");
+        Assert.Equal(ConfigState.None, store.State("codex-desktop", patch));
+        File.WriteAllText(file, written);
+        Assert.Equal(ConfigState.Applied, store.State("codex-desktop", patch));
     }
 }

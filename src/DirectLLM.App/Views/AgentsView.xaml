@@ -18,6 +18,81 @@
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <ItemsPanelTemplate x:Key="CardsPanel">
+            <StackPanel Spacing="10" />
+        </ItemsPanelTemplate>
+        <DataTemplate x:Key="AgentCard" x:DataType="vm:AgentCardViewModel">
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="6">
+                    <controls:WrapPanel HorizontalSpacing="10" VerticalSpacing="2">
+                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <ProgressRing Width="12" Height="12" IsActive="{x:Bind IsDetecting, Mode=OneWay}" Visibility="{x:Bind IsDetecting, Mode=OneWay}" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind ApiText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </controls:WrapPanel>
+                    <TextBlock Text="{x:Bind SupportNote}" Style="{StaticResource Hint}" Visibility="{x:Bind IsUnsupported}" />
+                    <TextBlock Text="{x:Bind NotesText, Mode=OneWay}" Style="{StaticResource Hint}" Visibility="{x:Bind HasNotes, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind LaunchHint, Mode=OneWay}" Style="{StaticResource Hint}" Visibility="{x:Bind HasLaunchHint, Mode=OneWay}" />
+                    <!-- One main action (Launch, in the folder beside it); the rest is in More. -->
+                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6" Visibility="{x:Bind IsSupported}">
+                        <Button x:Uid="Agents_LaunchButton" Command="{x:Bind LaunchCommand}" IsEnabled="{x:Bind CanLaunch, Mode=OneWay}" Visibility="{x:Bind HasLaunch, Mode=OneWay}"
+                                Style="{StaticResource AccentButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE756;" FontSize="12" />
+                                <TextBlock x:Uid="Agents_LaunchText" />
+                            </StackPanel>
+                        </Button>
+                        <DropDownButton x:Uid="Agents_FolderButton" Visibility="{x:Bind HasLaunch, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind LaunchFolderTip, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE8B7;" FontSize="12" />
+                                <TextBlock Text="{x:Bind LaunchFolderText, Mode=OneWay}" TextTrimming="CharacterEllipsis" MaxWidth="240" />
+                            </StackPanel>
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="FolderMenu_Opening" />
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <Button x:Uid="Agents_ApplyButton" Command="{x:Bind ApplyCommand}" Visibility="{x:Bind ShowsApply, Mode=OneWay}" />
+                        <Button x:Uid="Agents_UpdateButton" Command="{x:Bind UpdateCommand}" Visibility="{x:Bind CanUpdate, Mode=OneWay}" IsEnabled="{x:Bind CanTell, Mode=OneWay}" />
+                        <Button x:Uid="Agents_RevertButton" Command="{x:Bind RevertCommand}" Visibility="{x:Bind CanRevert, Mode=OneWay}" />
+                        <Button x:Uid="Agents_SnippetButton" Command="{x:Bind SnippetCommand}" Visibility="{x:Bind ShowsSnippet, Mode=OneWay}" IsEnabled="{x:Bind CanTell, Mode=OneWay}" />
+                        <DropDownButton x:Uid="Agents_MoreButton" Visibility="{x:Bind HasLaunch, Mode=OneWay}">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                    <MenuFlyoutItem x:Uid="Agents_ApplyItem" Command="{x:Bind ApplyCommand}" Visibility="{x:Bind CanApply, Mode=OneWay}" />
+                                    <MenuFlyoutItem x:Uid="Agents_SnippetItem" Command="{x:Bind SnippetCommand}" IsEnabled="{x:Bind CanTell, Mode=OneWay}" />
+                                    <MenuFlyoutItem x:Uid="Agents_DetailsItem" Command="{x:Bind DetailsCommand}" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <HyperlinkButton x:Uid="Agents_HowToInstallLink" Command="{x:Bind HowToInstallCommand}" Visibility="{x:Bind ShowInstall, Mode=OneWay}" />
+                    </controls:WrapPanel>
+                    <!-- The vendor's desktop app: connected and restored by the user, never by Launch. -->
+                    <StackPanel Spacing="6" Visibility="{x:Bind HasDesktop}" Margin="0,4,0,0" Padding="0,8,0,0"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                        <controls:WrapPanel HorizontalSpacing="10" VerticalSpacing="2">
+                            <TextBlock Text="{x:Bind Desktop.Name}" VerticalAlignment="Center" />
+                            <ProgressRing Width="12" Height="12" IsActive="{x:Bind Desktop.IsDetecting, Mode=OneWay, FallbackValue=False}"
+                                          Visibility="{x:Bind Desktop.IsDetecting, Mode=OneWay, FallbackValue=Collapsed}" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind Desktop.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </controls:WrapPanel>
+                        <TextBlock Text="{x:Bind Desktop.NotesText, Mode=OneWay}" Style="{StaticResource Hint}" />
+                        <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                            <Button x:Uid="Agents_ConnectButton" Command="{x:Bind Desktop.ApplyCommand}" Visibility="{x:Bind Desktop.CanApply, Mode=OneWay, FallbackValue=Collapsed}" />
+                            <Button x:Uid="Agents_UpdateButton" Command="{x:Bind Desktop.UpdateCommand}" Visibility="{x:Bind Desktop.CanUpdate, Mode=OneWay, FallbackValue=Collapsed}"
+                                    IsEnabled="{x:Bind Desktop.CanTell, Mode=OneWay, FallbackValue=False}" />
+                            <Button x:Uid="Agents_RestoreButton" Command="{x:Bind Desktop.RevertCommand}" Visibility="{x:Bind Desktop.CanRevert, Mode=OneWay, FallbackValue=Collapsed}" />
+                            <Button x:Uid="Agents_ExportButton" Command="{x:Bind Desktop.ExportCommand}" Visibility="{x:Bind Desktop.CanExport, FallbackValue=Collapsed}"
+                                    IsEnabled="{x:Bind Desktop.CanTell, Mode=OneWay, FallbackValue=False}" />
+                            <Button x:Uid="Agents_OpenButton" Command="{x:Bind Desktop.OpenCommand}" Visibility="{x:Bind Desktop.IsInstalled, Mode=OneWay, FallbackValue=Collapsed}" />
+                            <HyperlinkButton x:Uid="Agents_HowToInstallLink" Command="{x:Bind Desktop.HowToInstallCommand}" Visibility="{x:Bind Desktop.ShowInstall, Mode=OneWay, FallbackValue=Collapsed}" />
+                        </controls:WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -61,49 +136,15 @@
             <InfoBar Severity="Error" IsOpen="{x:Bind Agents.HasError, Mode=OneWay}" Visibility="{x:Bind Agents.HasError, Mode=OneWay}" IsClosable="False" Message="{x:Bind Agents.Error, Mode=OneWay, FallbackValue=''}" />
             <InfoBar Severity="Success" IsOpen="{x:Bind Agents.HasMessage, Mode=OneWay}" Visibility="{x:Bind Agents.HasMessage, Mode=OneWay}" IsClosable="False" Message="{x:Bind Agents.Message, Mode=OneWay, FallbackValue=''}" />
 
-            <ItemsControl ItemsSource="{x:Bind Agents.Cards}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Spacing="10" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:AgentCardViewModel">
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel Spacing="6">
-                                <controls:WrapPanel HorizontalSpacing="10" VerticalSpacing="2">
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                                    <ProgressRing Width="12" Height="12" IsActive="{x:Bind IsDetecting, Mode=OneWay}" Visibility="{x:Bind IsDetecting, Mode=OneWay}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Text="{x:Bind ApiText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
-                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                </controls:WrapPanel>
-                                <TextBlock Text="{x:Bind SupportNote}" Style="{StaticResource Hint}" Visibility="{x:Bind IsUnsupported}" />
-                                <TextBlock Text="{x:Bind NotesText, Mode=OneWay}" Style="{StaticResource Hint}" Visibility="{x:Bind HasNotes, Mode=OneWay}" />
-                                <TextBlock Text="{x:Bind LaunchHint, Mode=OneWay}" Style="{StaticResource Hint}" Visibility="{x:Bind HasLaunchHint, Mode=OneWay}" />
-                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6" Visibility="{x:Bind IsSupported}">
-                                    <SplitButton x:Uid="Agents_LaunchButton" Command="{x:Bind LaunchCommand}" IsEnabled="{x:Bind CanLaunch, Mode=OneWay}" Visibility="{x:Bind HasLaunch, Mode=OneWay}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <FontIcon Glyph="&#xE756;" FontSize="12" />
-                                            <TextBlock x:Uid="Agents_LaunchText" />
-                                        </StackPanel>
-                                        <SplitButton.Flyout>
-                                            <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="LaunchMenu_Opening" />
-                                        </SplitButton.Flyout>
-                                    </SplitButton>
-                                    <Button x:Uid="Agents_ApplyButton" Command="{x:Bind ApplyCommand}" Visibility="{x:Bind CanApply, Mode=OneWay}" />
-                                    <Button x:Uid="Agents_UpdateButton" Command="{x:Bind UpdateCommand}" Visibility="{x:Bind CanUpdate, Mode=OneWay}" IsEnabled="{x:Bind CanTell, Mode=OneWay}" />
-                                    <Button x:Uid="Agents_RevertButton" Command="{x:Bind RevertCommand}" Visibility="{x:Bind CanRevert, Mode=OneWay}" />
-                                    <Button x:Uid="Agents_SnippetButton" Command="{x:Bind SnippetCommand}" Visibility="{x:Bind CanSnippet}" IsEnabled="{x:Bind CanTell, Mode=OneWay}" />
-                                    <Button x:Uid="Agents_DetailsButton" Command="{x:Bind DetailsCommand}" Visibility="{x:Bind HasLaunch, Mode=OneWay}" />
-                                    <HyperlinkButton x:Uid="Agents_HowToInstallLink" Command="{x:Bind HowToInstallCommand}" Visibility="{x:Bind ShowInstall, Mode=OneWay}" />
-                                </controls:WrapPanel>
-                            </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{x:Bind Agents.IsLooking, Mode=OneWay}">
+                <ProgressRing Width="16" Height="16" IsActive="{x:Bind Agents.IsLooking, Mode=OneWay}" />
+                <TextBlock x:Uid="Agents_Looking" Style="{StaticResource Hint}" VerticalAlignment="Center" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{x:Bind Agents.FoundCards}" ItemsPanel="{StaticResource CardsPanel}" ItemTemplate="{StaticResource AgentCard}" />
+            <Expander Header="{x:Bind Agents.OthersTitle, Mode=OneWay}" IsExpanded="{x:Bind Agents.OthersExpanded, Mode=TwoWay}" Visibility="{x:Bind Agents.HasOthers, Mode=OneWay}"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <ItemsControl ItemsSource="{x:Bind Agents.OtherCards}" ItemsPanel="{StaticResource CardsPanel}" ItemTemplate="{StaticResource AgentCard}" />
+            </Expander>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

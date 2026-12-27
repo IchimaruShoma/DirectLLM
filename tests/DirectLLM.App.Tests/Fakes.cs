@@ -240,6 +240,20 @@ internal sealed class FakeDialogs : IDialogs
 
     public Task<string?> PromptAsync(string title, string initial) => Task.FromResult(Prompt);
 
+    /// <summary>The answer to questions with three buttons.</summary>
+    public DialogAnswer Answer { get; set; } = DialogAnswer.Primary;
+
+    public Task<DialogAnswer> ChooseAsync(string title, string message, string primary, string secondary)
+    {
+        Confirms.Add(title);
+        return Task.FromResult(Answer);
+    }
+
+    /// <summary>Where a new file is saved.</summary>
+    public string? SavedFile { get; set; }
+
+    public Task<string?> PickSaveFileAsync(string suggestedName) => Task.FromResult(SavedFile);
+
     public string? PickedFolder { get; set; }
 
     public Task<string?> PickFolderAsync() => Task.FromResult(PickedFolder);

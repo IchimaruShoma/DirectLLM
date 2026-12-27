@@ -184,7 +184,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Shows <see cref="ShellViewModel.Page"/>: the side pane marks it, the conversations show on the Chat
-    /// page only, and the model menu on the Server and Chat pages.</summary>
+    /// page only, and the model menu there too (the Server page has the model on a card of its own).</summary>
     private void ShowPage()
     {
         AppPage page = Shell.Page;
@@ -199,7 +199,7 @@ public sealed partial class MainWindow : Window
                 : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         }
         ChatPane.Visibility = page == AppPage.Chat ? Visibility.Visible : Visibility.Collapsed;
-        bool modelMenu = page is AppPage.Server or AppPage.Chat;
+        bool modelMenu = page is AppPage.Chat;
         ModelButton.Visibility = ModelState.Visibility = modelMenu ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = page switch
         {

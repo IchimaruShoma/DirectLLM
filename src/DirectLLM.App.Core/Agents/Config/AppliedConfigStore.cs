@@ -23,6 +23,9 @@ public sealed record AppliedConfig
     /// <summary>The backup of the file before the first write; null: the file did not exist.</summary>
     [JsonPropertyName("backup")] public string? Backup { get; init; }
 
+    /// <summary>Nobody but the app changed the file since the backup: giving its bytes back loses nothing.</summary>
+    [JsonPropertyName("backupIsWhole")] public bool BackupIsWhole { get; init; }
+
     [JsonPropertyName("createdParents")] public int CreatedParents { get; init; }
     [JsonPropertyName("port")] public int Port { get; init; }
     [JsonPropertyName("hasKey")] public bool HasKey { get; init; }
@@ -122,8 +125,20 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
         {
             return ConfigState.None;
         }
-        string? text = ReadText(record.File, out _);
-        string? entry = current.Entry(text);
+        string? text, entry;
+        try
+        {
+            text = ReadText(record.File, out _);
+            entry = current.Entry(text);
+        }
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+        {
+            return ConfigState.Modified; // unreadable right now: keep the record, so Revert is still there afterwards
+        }
+        if (current.Kind == PatchKind.TomlDefault && string.IsNullOrWhiteSpace(text))
+        {
+            return ConfigState.None; // the desktop app may be rewriting it at this moment: keep the record
+        }
         if (entry is null)
         {
             Save([.. Load().Where(r => r.Agent != agent)]);
@@ -134,26 +149,35 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
             return ConfigState.Modified;
         }
         string? wouldBe;
+        bool companion;
         try
         {
             wouldBe = current.Entry(current.Apply(text));
+            companion = current.Companion is not { } c || ReadText(CompanionOf(record, c), out _) == c.Content;
         }
-        catch (FormatException)
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
             return ConfigState.Applied;
         }
-        return wouldBe == record.Entry ? ConfigState.Applied : ConfigState.OutOfDate;
+        return wouldBe == record.Entry && companion ? ConfigState.Applied : ConfigState.OutOfDate;
     }
 
     /// <summary>The preview of writing <paramref name="patch"/>. <paramref name="mask"/> hides the key in the diff;
     /// <paramref name="hasKey"/> adds the note that the key is written in clear.</summary>
     public ConfigPreview PreviewApply(string agent, string agentName, ConfigPatch patch, Func<string, string> mask, bool hasKey)
     {
-        string? before = ReadText(patch.File, out bool readOnly);
-        var preview = new ConfigPreview
+        var preview = new ConfigPreview { Agent = agent, AgentName = agentName, File = patch.File, Patch = patch };
+        string? before;
+        bool readOnly;
+        try
         {
-            Agent = agent, AgentName = agentName, File = patch.File, Patch = patch, Before = before, BeforeHash = Hash(patch.File),
-        };
+            before = ReadText(patch.File, out readOnly);
+            preview = preview with { Before = before, BeforeHash = Hash(patch.File) };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return preview with { Refusal = e.Message };
+        }
         if (readOnly)
         {
             return preview with { Refusal = Loc.Format("Agents_Config_ApplyReadOnly", patch.File) };
@@ -165,9 +189,12 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
         }
         catch (FormatException e)
         {
-            return preview with { Refusal = patch.Kind == PatchKind.JsonEntry
-                ? Loc.Format("Agents_Config_ApplyUnreadableJson", patch.File, e.Message)
-                : Loc.Format("Agents_Config_ApplyUnreadableText", patch.File, e.Message) };
+            return preview with { Refusal = patch.Kind switch
+            {
+                PatchKind.JsonEntry => Loc.Format("Agents_Config_ApplyUnreadableJson", patch.File, e.Message),
+                PatchKind.TomlDefault => Loc.Format("Agents_Config_ApplyRefusedToml", patch.File, e.Message),
+                _ => Loc.Format("Agents_Config_ApplyUnreadableText", patch.File, e.Message),
+            } };
         }
         AppliedConfig? record = Find(agent);
         string? warning = null;
@@ -182,12 +209,14 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
             string clear = Loc.Get("Agents_Config_KeyInClear");
             warning = warning is null ? clear : Loc.Format("Agents_TwoSentences", warning, clear);
         }
-                return preview with
+        return preview with
         {
             After = after,
             Diff = LineDiff.Compute(mask(before ?? ""), mask(after)),
             Warning = warning,
-            Sentence = before is null
+            Sentence = patch is { Kind: PatchKind.TomlDefault, Companion: { } companion } && before is not null
+                ? Loc.Format("Agents_Config_ApplySentenceDefault", BackupsDir, Path.GetFileName(companion.Path))
+                : before is null
                 ? Loc.Format("Agents_Config_ApplySentenceNewFile", patch.What)
                 : Loc.Format("Agents_Config_ApplySentence", BackupsDir, patch.What),
         };
@@ -208,6 +237,10 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
         AppliedConfig? old = Find(preview.Agent);
         bool continuing = old is not null && string.Equals(old.File, preview.File, StringComparison.OrdinalIgnoreCase);
         string? backup = preview.Before is null ? null : BackUp(preview.Agent, preview.File);
+        if (preview.Patch.Companion is { } companion)
+        {
+            AtomicFile.WriteAllText(companion.Path, companion.Content);
+        }
         Write(preview.File, preview.After, HasBom(preview.File));
         var record = new AppliedConfig
         {
@@ -218,6 +251,7 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
             // The first write's backup and hash stay: Revert and Restore go back to the file before DirectLLM.
             HashBefore = continuing ? old!.HashBefore : preview.BeforeHash,
             Backup = continuing ? old!.Backup : backup,
+            BackupIsWhole = !continuing || (old!.BackupIsWhole && old.HashAfter == preview.BeforeHash),
             CreatedParents = continuing ? old!.CreatedParents : preview.Patch.CreatedParents(preview.Before),
             HashAfter = Hash(preview.File)!,
             Port = endpoint.Port,
@@ -238,11 +272,18 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
         {
             return null;
         }
-        string? before = ReadText(record.File, out bool readOnly);
-        var preview = new ConfigPreview
+        var preview = new ConfigPreview { Agent = agent, AgentName = agentName, File = record.File, Patch = patch, IsRevert = true };
+        string? before;
+        bool readOnly;
+        try
         {
-            Agent = agent, AgentName = agentName, File = record.File, Patch = patch, Before = before, BeforeHash = Hash(record.File), IsRevert = true,
-        };
+            before = ReadText(record.File, out readOnly);
+            preview = preview with { Before = before, BeforeHash = Hash(record.File) };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return preview with { Refusal = e.Message };
+        }
         if (before is null)
         {
             return preview with { Refusal = Loc.Get("Agents_Config_RevertGone") };
@@ -267,7 +308,7 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
             After = after,
             Diff = LineDiff.Compute(mask(before), mask(after ?? "")),
             Warning = edited ? Loc.Get("Agents_Config_RevertEdited") : null,
-            CanRestoreBackup = untouched && record.Backup is not null && File.Exists(record.Backup),
+            CanRestoreBackup = untouched && record.BackupIsWhole && record.Backup is not null && File.Exists(record.Backup),
             Sentence = after is null
                 ? Loc.Get("Agents_Config_RevertSentenceDelete")
                 : Loc.Format("Agents_Config_RevertSentence", patch.What, BackupsDir),
@@ -296,8 +337,16 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
             BackUp(preview.Agent, record.File);
             Write(record.File, preview.After, HasBom(record.File));
         }
+        if (preview.Patch.Companion is { } companion)
+        {
+            File.Delete(CompanionOf(record, companion)); // after the file that points to it
+        }
         Save([.. Load().Where(r => r.Agent != preview.Agent)]);
     }
+
+    /// <summary>The companion beside the file it was written for (the agent's folder may have moved since).</summary>
+    private static string CompanionOf(AppliedConfig record, LaunchFile companion) =>
+        Path.Combine(Path.GetDirectoryName(record.File)!, Path.GetFileName(companion.Path));
 
     /// <summary>Copies <paramref name="file"/> to <c>backups\&lt;agent&gt;\&lt;yyyyMMdd-HHmmss&gt;-&lt;name&gt;</c> and keeps
     /// the last <see cref="BackupsPerFile"/> of that file.</summary>
@@ -316,7 +365,7 @@ public sealed class AppliedConfigStore(string agentsDir, IClock clock)
         AppliedConfig? record = Find(agent);
         foreach (string old in Directory.GetFiles(dir, "*-" + name).Order(StringComparer.Ordinal).Reverse().Skip(BackupsPerFile))
         {
-            if (!string.Equals(old, record?.Backup, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(old, record?.Backup, StringComparison.OrdinalIgnoreCase) && !string.Equals(old, path, StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(old);
             }

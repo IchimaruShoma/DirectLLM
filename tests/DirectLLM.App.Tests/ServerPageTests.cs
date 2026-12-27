@@ -415,7 +415,7 @@ public class ServerPageTests
         Assert.True(claude.ShowInstall);
         Assert.True(claude.CanSnippet);
         Assert.Equal("not supported", a.Card("gemini-cli").StatusText);
-        Assert.Equal("gemini-cli", a.Agents.Cards[^3].Id); // unsupported last
+        Assert.Equal("gemini-cli", a.Agents.Cards[^4].Id); // unsupported last
         Assert.True(a.Agents.ServerOff);
         Assert.True(a.Agents.HasStripWarning);
     }
@@ -463,14 +463,14 @@ public class ServerPageTests
         await a.Agents.EnsureDetectedAsync();
         string folder = Directory.CreateDirectory(Path.Combine(a.S.Dir.Path, "p")).FullName;
         a.Launcher.Fail = new System.ComponentModel.Win32Exception("The system cannot find the file specified");
-        await a.Card("codex").LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(a.Card("codex"), folder);
         Assert.StartsWith("codex -m directllm -c ", a.S.Clipboard.Text);
         Assert.Empty(a.S.Shell.Settings.AgentFolders);
 
         a.Launcher.Fail = null;
         File.Delete(exe);
         a.Found.Remove("codex");
-        await a.Card("codex").LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(a.Card("codex"), folder);
         Assert.Equal("Codex is no longer installed.", a.Agents.Error);
         Assert.False(a.Card("codex").IsInstalled);
     }
@@ -552,6 +552,159 @@ public class ServerPageTests
         Assert.NotNull(packaged.PatchFor(crush, packaged.ContextFor(crush)));
     }
 
+    // ---- The desktop apps and the page's layout ----
+
+    [Fact]
+    public async Task AgentsNotOnThisPcAreFoldedAndTheFolderIsShownBeforeLaunch()
+    {
+        using var a = new AgentsSetup();
+        Assert.True(a.Agents.IsLooking);
+        a.Found["codex"] = new AgentDetection(true, a.Env.Touch(Path.Combine(a.Env.Bin, "codex.exe")), "0.174.0", "command");
+        a.Found["claude-desktop"] = new AgentDetection(true, "claude", null, "package");
+        await a.Agents.EnsureDetectedAsync();
+        Assert.False(a.Agents.IsLooking);
+        Assert.Equal(["claude-code", "codex"], a.Agents.FoundCards.Select(c => c.Id)); // Claude Code for its desktop app
+        Assert.Equal(a.Agents.Cards.Count - 2, a.Agents.OtherCards.Count);
+        Assert.False(a.Agents.OthersExpanded);
+
+        AgentCardViewModel codex = a.Card("codex");
+        Assert.Null(codex.LaunchFolder);
+        Assert.Equal("Choose a folder…", codex.LaunchFolderText);
+        string folder = Directory.CreateDirectory(Path.Combine(a.S.Dir.Path, "project")).FullName;
+        codex.UseFolderCommand.Execute(folder);
+        Assert.Empty(a.Launcher.Launches); // choosing a folder launches nothing
+        Assert.Equal(("project", folder), (codex.LaunchFolderText, codex.LaunchFolderTip));
+        await codex.LaunchCommand.ExecuteAsync(null);
+        Assert.Equal(folder, a.Launcher.Launches.Single().Folder);
+    }
+
+    [Fact]
+    public async Task RescanForgetsVersionsAndSaysItIsDetecting()
+    {
+        using var a = new AgentsSetup();
+        var gate = new TaskCompletionSource<AgentDetection>();
+        int forgotten = 0;
+        AgentDetection found = new(true, "codex.exe", "0.174.0", "command");
+        Task<AgentDetection> next = Task.FromResult(found);
+        var agents = new AgentsViewModel((d, _) => d.Id == "codex" ? next : Task.FromResult(AgentDetection.None), a.Env, a.Launcher,
+            new AppliedConfigStore(Path.Combine(a.S.Dir.Path, "agents"), a.S.Clock), a.S.Dashboard, a.S.Dialogs, a.S.Clipboard,
+            ImmediateDispatcher.Instance, a.S.Dir.Path) { ForgetDetections = () => forgotten++ };
+        await agents.EnsureDetectedAsync();
+        AgentCardViewModel codex = agents.Cards.Single(c => c.Id == "codex");
+        next = gate.Task;
+        Task rescan = agents.RescanCommand.ExecuteAsync(null);
+        Assert.Equal(1, forgotten);
+        Assert.True(codex.IsDetecting);
+        Assert.Equal("detecting…", codex.StatusText);
+        Assert.Contains(codex, agents.FoundCards); // the card stays where it is
+        gate.SetResult(found with { Version = "0.180.0" });
+        await rescan;
+        Assert.Equal("0.180.0 · installed", codex.StatusText);
+    }
+
+    [Fact]
+    public async Task TheChatGptAppIsConnectedAndRestoredApartFromLaunch()
+    {
+        using var a = new AgentsSetup();
+        a.Found["codex"] = new AgentDetection(true, a.Env.Touch(Path.Combine(a.Env.Bin, "codex.exe")), "0.174.0", "command");
+        a.Found["codex-desktop"] = new AgentDetection(true, @"shell:AppsFolder\x!App", "26.1218.6710", "package");
+        string file = AgentCatalog.CodexConfigFile(a.Env);
+        const string own = "model = \"gpt-6.1-sol\"\n";
+        a.Env.Touch(file, own);
+        await a.Agents.EnsureDetectedAsync();
+        AgentCardViewModel codex = a.Card("codex"), app = codex.Desktop!;
+        await a.Agents.LaunchAsync(codex, a.S.Dir.Path);
+        Assert.Equal(own, File.ReadAllText(file)); // Launch changes no default
+
+        await app.ApplyCommand.ExecuteAsync(null);
+        Assert.Contains("Codex in a terminal", a.S.Dialogs.Previews.Last().Warning);
+        Assert.Contains("model = \"directllm\"", File.ReadAllText(file));
+        Assert.Equal("26.1218.6710 · installed · connected to DirectLLM", app.StatusText);
+        Assert.Equal(ConfigState.None, codex.Config); // the profile file is another configuration
+
+        // A port change offers to update it like any other.
+        await a.S.ServerView.SetPortAsync(4000);
+        await a.Agents.OfferUpdateAllAsync();
+        Assert.Contains(":4000/v1", File.ReadAllText(file));
+
+        app.OpenCommand.Execute(null);
+        Assert.Equal("codex://threads/new?path=" + Uri.EscapeDataString(a.S.Dir.Path), a.S.Dialogs.OpenedFiles.Last());
+        await app.RevertCommand.ExecuteAsync(null);
+        Assert.Equal(own, File.ReadAllText(file));
+        Assert.Equal(ConfigState.None, app.Config);
+    }
+
+    [Theory]
+    [InlineData(DialogAnswer.Cancel)]
+    [InlineData(DialogAnswer.Secondary)]
+    [InlineData(DialogAnswer.Primary)]
+    public async Task StoppingTheServerAsksAboutAConnectedDesktopApp(DialogAnswer answer)
+    {
+        using var a = new AgentsSetup();
+        a.S.ServerView.ConfirmStop = a.Agents.ConfirmServerStopAsync;
+        a.Found["codex-desktop"] = new AgentDetection(true, "x", "26.1", "package");
+        string file = AgentCatalog.CodexConfigFile(a.Env);
+        a.Env.Touch(file, "model = \"mine\"\n");
+        await a.Agents.EnsureDetectedAsync();
+        await a.S.ServerView.StartAsync();
+        await a.S.Dashboard.ToggleCommand.ExecuteAsync(null);
+        Assert.False(a.S.Server.IsRunning); // nothing connected: nothing asked
+        Assert.Empty(a.S.Dialogs.Confirms);
+
+        await a.S.ServerView.StartAsync();
+        await a.Card("codex").Desktop!.ApplyCommand.ExecuteAsync(null);
+        a.S.Dialogs.Answer = answer;
+        var tray = new TrayViewModel(a.S.Shell, a.S.ServerView, new FakeStartup(false)) { Agents = a.Agents };
+        await tray.RunAsync(tray.Menu.Single(i => i.Action == TrayAction.StopServer));
+        Assert.Single(a.S.Dialogs.Confirms);
+        Assert.Equal(answer == DialogAnswer.Cancel, a.S.Server.IsRunning);
+        Assert.Equal(answer == DialogAnswer.Primary, File.ReadAllText(file) == "model = \"mine\"\n");
+    }
+
+    /// <summary>A restore that cannot be written keeps the server on and shows the page that says why.</summary>
+    [Fact]
+    public async Task ARestoreThatFailsKeepsTheServerRunning()
+    {
+        using var a = new AgentsSetup();
+        a.S.ServerView.ConfirmStop = a.Agents.ConfirmServerStopAsync;
+        string file = AgentCatalog.CodexConfigFile(a.Env);
+        a.Found["codex-desktop"] = new AgentDetection(true, "x", "26.1", "package");
+        a.Env.Touch(file, "model = \"mine\"\n");
+        await a.Agents.EnsureDetectedAsync();
+        await a.S.ServerView.StartAsync();
+        await a.Card("codex").Desktop!.ApplyCommand.ExecuteAsync(null);
+        AppPage? shown = null;
+        a.Agents.NavigateRequested += p => shown = p;
+        File.SetAttributes(file, FileAttributes.ReadOnly);
+        try
+        {
+            await a.S.ServerView.RequestStopAsync();
+        }
+        finally
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+        Assert.True(a.S.Server.IsRunning);
+        Assert.Equal(AppPage.Agents, shown);
+        Assert.Contains("read-only", a.Agents.Error);
+    }
+
+    [Fact]
+    public async Task ClaudeDesktopGetsAFileToImport()
+    {
+        using var a = new AgentsSetup();
+        await a.Agents.EnsureDetectedAsync();
+        AgentCardViewModel app = a.Card("claude-code").Desktop!;
+        Assert.True(app.CanExport);
+        Assert.False(app.CanApply);
+        await app.ExportCommand.ExecuteAsync(null);
+        Assert.Empty(a.S.Dialogs.Texts); // cancelled
+        a.S.Dialogs.SavedFile = Path.Combine(a.S.Dir.Path, "c.json");
+        await app.ExportCommand.ExecuteAsync(null);
+        Assert.Contains("inferenceGatewayBaseUrl", File.ReadAllText(a.S.Dialogs.SavedFile));
+        Assert.Contains("Import configuration", a.S.Dialogs.Texts.Single().Caption);
+    }
+
     // ---- Honest injection (docs/design-agent-context.md 5) ----
 
     [Fact]
@@ -566,7 +719,7 @@ public class ServerPageTests
         Assert.False(claude.CanLaunch);
         Assert.False(claude.CanTell);
         Assert.Equal(Localization.Loc.Get("Agents_NeedsModel"), claude.LaunchHint);
-        await claude.LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(claude, folder);
         await claude.SnippetCommand.ExecuteAsync(null);
         Assert.Empty(a.Launcher.Launches);
         Assert.Empty(a.S.Dialogs.Texts);
@@ -579,7 +732,7 @@ public class ServerPageTests
         Assert.Null(a.Agents.Window);
         Assert.Contains("planning the context", a.Agents.StripText);
         Assert.True(claude.CanLaunch); // waits rather than refuses
-        Task launch = claude.LaunchInCommand.ExecuteAsync(folder);
+        Task launch = a.Agents.LaunchAsync(claude, folder);
         Assert.False(launch.IsCompleted);
         Assert.Empty(a.Launcher.Launches);
         a.S.Host.PlanGate.SetResult();
@@ -603,7 +756,7 @@ public class ServerPageTests
         Assert.Contains("not a GGUF file", codex.LaunchHint);
         Assert.True(a.Agents.HasPlanProblem);
         Assert.DoesNotContain("planning the context", a.Agents.StripText);
-        await codex.LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(codex, folder);
         await codex.ApplyCommand.ExecuteAsync(null);
         await codex.SnippetCommand.ExecuteAsync(null);
         Assert.Empty(a.Launcher.Launches);
@@ -625,7 +778,7 @@ public class ServerPageTests
         using var a = new AgentsSetup(planned: 32_768);
         string folder = await a.FolderAsync("claude-code", "claude.exe", "2.1.346");
         Assert.Null(a.S.Shell.ActivePromise);
-        await a.Card("claude-code").LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(a.Card("claude-code"), folder);
         Assert.Equal("30720", a.Launcher.Launches.Single().Plan.Variables["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]);
         Assert.Equal(32_768, a.S.Shell.ActivePromise!.Context);
         Assert.Contains("ctx 32768 promised to agents", a.S.Dashboard.ModelDetail);
@@ -649,7 +802,7 @@ public class ServerPageTests
     {
         using var a = new AgentsSetup(planned: 32_768);
         string folder = await a.FolderAsync("claude-code", "claude.exe", "2.1.346");
-        await a.Card("claude-code").LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(a.Card("claude-code"), folder);
         a.S.Host.Plan = PlanWith(16_384);
         a.S.Host.FailLoad = "out of video memory";
         await Assert.ThrowsAsync<ModelUnavailableException>(() => a.S.Host.LoadAsync());
@@ -746,7 +899,7 @@ public class ServerPageTests
         Assert.Equal(40_960, a.S.Dashboard.Context); // the planner's clamp, not 65536
         Assert.Equal(0, a.S.Host.Loads); // not loaded: Use only saves
         string folder = await a.FolderAsync("codex", "codex.exe", "0.174.0");
-        await a.Card("codex").LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(a.Card("codex"), folder);
         Assert.EndsWith("-c model_context_window=38400", a.Launcher.Launches.Single().Plan.CommandLine);
     }
 
@@ -758,7 +911,7 @@ public class ServerPageTests
         a.Found["codex"] = new AgentDetection(true, a.Env.Touch(Path.Combine(a.Env.Bin, "codex.exe")), "0.174.0", "command");
         await a.Agents.RescanCommand.ExecuteAsync(null);
         AgentCardViewModel claude = a.Card("claude-code"), codex = a.Card("codex");
-        await claude.LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(claude, folder);
         await codex.ApplyCommand.ExecuteAsync(null);
         Assert.Equal(61_440, a.Agents.Store.Find("codex")!.Window); // the manifest records the window
         var tray = new TrayViewModel(a.S.Shell, a.S.ServerView, new FakeStartup(false)) { Agents = a.Agents };
@@ -779,7 +932,7 @@ public class ServerPageTests
         Assert.False(stale.Enabled);
 
         // Launching it again tells it the new window and clears the line.
-        await claude.LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(claude, folder);
         Assert.Equal("15360", a.Launcher.Launches[^1].Plan.Variables["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]);
         Assert.False(a.Agents.HasStale);
         Assert.False(claude.NeedsRestart);
@@ -796,7 +949,7 @@ public class ServerPageTests
         Assert.False(a.Agents.HasStale);
 
         // A smaller context saved in the settings while the model is not loaded is planned at once.
-        await claude.LaunchInCommand.ExecuteAsync(folder);
+        await a.Agents.LaunchAsync(claude, folder);
         Assert.Equal("7168", a.Launcher.Launches[^1].Plan.Variables["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]);
         a.S.Shell.Settings.Load = a.S.Shell.Settings.Load with { Context = "4096" };
         a.S.Shell.Save();

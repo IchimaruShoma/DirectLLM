@@ -61,6 +61,22 @@ public sealed record AgentDefinition
     /// <summary>A desktop program's executable at a fixed path (Zed, VS Code).</summary>
     public Func<IAgentEnvironment, IEnumerable<string>> ProgramFiles { get; init; } = _ => [];
 
+    /// <summary>Families of the app package it installs as (Microsoft Store apps).</summary>
+    public IReadOnlyList<string> PackageFamilies { get; init; } = [];
+
+    /// <summary>The vendor's desktop app for this agent, a definition of its own shown on the same card
+    /// (docs/design-app.md 11.8). It has no Launch: a desktop app cannot be told a model for one run.</summary>
+    public AgentDefinition? Desktop { get; init; }
+
+    /// <summary>The link that opens the desktop app in a folder, or null when it has none.</summary>
+    public Func<string, string>? OpenLink { get; init; }
+
+    /// <summary>A configuration file the user imports in the program itself; null when it takes none.</summary>
+    public Func<AgentContext, LaunchFile>? Export { get; init; }
+
+    /// <summary>What applying the configuration changes beyond the file (shown in the preview), or null.</summary>
+    public string? ApplyWarning { get; init; }
+
     /// <summary>Prefixes of the <c>User-Agent</c> its requests carry (the request log's client column).</summary>
     public IReadOnlyList<string> UserAgents { get; init; } = [];
 

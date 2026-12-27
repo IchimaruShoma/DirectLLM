@@ -213,9 +213,6 @@
   <data name="Agents_CopyCommand" xml:space="preserve">
     <value>コマンドをコピー</value>
   </data>
-  <data name="Agents_DetailsButton.Content" xml:space="preserve">
-    <value>詳細</value>
-  </data>
   <data name="Agents_DetailsFoundAt" xml:space="preserve">
     <value>検出場所：{0}
 
@@ -234,7 +231,7 @@
     <value>閉じる</value>
   </data>
   <data name="Agents_Explanation.Text" xml:space="preserve">
-    <value>「起動」は、このサーバーに接続したエージェントを新しいターミナルで開きます。エージェントのファイルは変更しません。「構成を適用」はプレビューの後、DirectLLM のエントリをエージェントの構成に書き込みます。「元に戻す」で削除できます。</value>
+    <value>「起動」は、このサーバーに接続したエージェントを、ボタンの横のフォルダーで新しいターミナルに開きます。エージェントのファイルは変更しません。デスクトップ アプリはこの方法では起動できないため、プレビューの後に接続し、使い終わったら元に戻します。</value>
   </data>
   <data name="Agents_HowToInstallLink.Content" xml:space="preserve">
     <value>インストール方法</value>
@@ -1835,7 +1832,7 @@
     <value>モデルを選択して開始</value>
   </data>
   <data name="Shell_DetailUnloaded" xml:space="preserve">
-    <value>メッセージの送信時に読み込みます</value>
+    <value>最初のリクエストで読み込みます</value>
   </data>
   <data name="Shell_FileNotFound" xml:space="preserve">
     <value>ファイルが見つかりません</value>
@@ -2058,5 +2055,113 @@
   </data>
   <data name="Plan_AgentsUnfit" xml:space="preserve">
     <value>このモデルはこの PC ではコード エージェントに使えません</value>
+  </data>
+  <data name="Agent_Antigravity_SupportNote" xml:space="preserve">
+    <value>デスクトップ版はほかのサーバーを使えません。コマンドライン版が対応するのは、DirectLLM が提供していない Gemini API だけです。</value>
+  </data>
+  <data name="Agent_ClaudeDesktop_HowToSelect" xml:space="preserve">
+    <value>Claude Desktop で、Help &gt; Troubleshooting &gt; Enable Developer Mode、続いて Developer &gt; Configure Third-Party Inference… を開き、右上の構成一覧から Import configuration… でこのファイルを選びます。その後 Apply Changes、Relaunch now の順にクリックします。元に戻すには、サインイン画面で Anthropic のサインインを選びます。</value>
+  </data>
+  <data name="Agent_ClaudeDesktop_Note" xml:space="preserve">
+    <value>構成は Claude Desktop で自分でインポートします。知らないモデルのコンテキストは 200K トークンとみなされるため、長い会話はローカル モデルのコンテキストを超えることがあります。</value>
+  </data>
+  <data name="Agent_CodexDesktop_ApplyWarning" xml:space="preserve">
+    <value>Codex の既定のモデルが変わります。ターミナルやエディターの Codex も同じファイルを読むため、一緒に切り替わります。適用後は ChatGPT アプリを再起動してください。使えるのは DirectLLM のサーバーの実行中だけです。</value>
+  </data>
+  <data name="Agent_CodexDesktop_HowToSelect" xml:space="preserve">
+    <value>先頭の数行はファイルの最初の [テーブル] より前に置いて、既存の model と model_provider の行と置き換え、[model_providers.directllm] テーブルは末尾に置いてから、アプリを再起動します。directllm-models.json がない場合は model_catalog_json の行を省いてください。</value>
+  </data>
+  <data name="Agent_CodexDesktop_Name" xml:space="preserve">
+    <value>ChatGPT デスクトップ版 Codex</value>
+  </data>
+  <data name="Agent_CodexDesktop_Note" xml:space="preserve">
+    <value>接続するのはアプリ内の Codex で、通常のチャットは対象外です。ターミナルの Codex も同じ設定を使います。接続または復元の後はアプリを再起動してください。</value>
+  </data>
+  <data name="Agents_ApplyItem.Text" xml:space="preserve">
+    <value>構成を適用…</value>
+  </data>
+  <data name="Agents_ChooseFolder" xml:space="preserve">
+    <value>フォルダーを選択…</value>
+  </data>
+  <data name="Agents_Config_ApplyRefusedToml" xml:space="preserve">
+    <value>{0} を安全に変更できません: {1}何も書き込んでいません。代わりにスニペットをコピーしてください。</value>
+  </data>
+  <data name="Agents_ConnectButton.Content" xml:space="preserve">
+    <value>DirectLLM に接続…</value>
+  </data>
+  <data name="Agents_Connected" xml:space="preserve">
+    <value>{0} を接続しました（{1}）。起動中の場合は再起動してください。</value>
+  </data>
+  <data name="Agents_DetailsItem.Text" xml:space="preserve">
+    <value>詳細</value>
+  </data>
+  <data name="Agents_ExportButton.Content" xml:space="preserve">
+    <value>インポート用の構成を保存…</value>
+  </data>
+  <data name="Agents_ExportIntro" xml:space="preserve">
+    <value>{0} に保存しました。{1}</value>
+  </data>
+  <data name="Agents_ExportTitle" xml:space="preserve">
+    <value>{0} で構成をインポート</value>
+  </data>
+  <data name="Agents_FolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>起動するフォルダー</value>
+  </data>
+  <data name="Agents_Looking.Text" xml:space="preserve">
+    <value>この PC のエージェントを探しています…</value>
+  </data>
+  <data name="Agents_MoreButton.Content" xml:space="preserve">
+    <value>その他</value>
+  </data>
+  <data name="Agents_OpenButton.Content" xml:space="preserve">
+    <value>開く</value>
+  </data>
+  <data name="Agents_Others" xml:space="preserve">
+    <value>未インストールまたは非対応（{0}）</value>
+  </data>
+  <data name="Agents_RestoreButton.Content" xml:space="preserve">
+    <value>元の設定に戻す…</value>
+  </data>
+  <data name="Agents_Restored" xml:space="preserve">
+    <value>{0} を元の設定に戻しました（{1}）。起動中の場合は再起動してください。</value>
+  </data>
+  <data name="Agents_SnippetItem.Text" xml:space="preserve">
+    <value>スニペット</value>
+  </data>
+  <data name="Agents_Status_Connected" xml:space="preserve">
+    <value>DirectLLM に接続済み</value>
+  </data>
+  <data name="Agents_Status_ConnectedModified" xml:space="preserve">
+    <value>接続済み（設定は編集されています）</value>
+  </data>
+  <data name="Agents_Status_ConnectedOutOfDate" xml:space="preserve">
+    <value>接続済み（設定が古くなっています）</value>
+  </data>
+  <data name="Agents_StopConnected" xml:space="preserve">
+    <value>{0} はこのサーバーに接続されており、サーバーの停止中は応答できません。「復元」を選ぶと元の設定に戻ります。その後アプリを再起動してください。</value>
+  </data>
+  <data name="Agents_StopConnectedTitle" xml:space="preserve">
+    <value>先に {0} を元に戻しますか？</value>
+  </data>
+  <data name="Agents_StopKeep" xml:space="preserve">
+    <value>戻さずに停止</value>
+  </data>
+  <data name="Agents_StopRestore" xml:space="preserve">
+    <value>元に戻して停止</value>
+  </data>
+  <data name="Agents_Toml_BadLine" xml:space="preserve">
+    <value>{0} 行目が正しい TOML ではありません。</value>
+  </data>
+  <data name="Agents_Toml_MultiLine" xml:space="preserve">
+    <value>{0} の値が複数行にわたっています。</value>
+  </data>
+  <data name="Agents_Toml_ProviderTaken" xml:space="preserve">
+    <value>DirectLLM が書き込んだものではないプロバイダー {0} が既にあります。</value>
+  </data>
+  <data name="Agents_What_CodexDefault" xml:space="preserve">
+    <value>{0} の行とテーブル {1}</value>
+  </data>
+  <data name="Agents_Config_ApplySentenceDefault" xml:space="preserve">
+    <value>先にファイルを {0} にバックアップし、同じフォルダーに {1} を書き込みます。「元の設定に戻す」を使うと両方が取り除かれ、元の行が戻ります。ファイルのほかの内容は変わりません。</value>
   </data>
 </root>

@@ -211,7 +211,7 @@ public sealed class TrayViewModel
                 await _server.StartAsync();
                 break;
             case TrayAction.StopServer:
-                await _server.StopAsync();
+                await _server.RequestStopAsync();
                 break;
             case TrayAction.CopyEndpoint:
                 _server.CopyEndpointCommand.Execute(null);

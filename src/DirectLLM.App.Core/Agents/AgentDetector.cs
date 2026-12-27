@@ -29,10 +29,17 @@ public interface IAgentEnvironment
     /// <summary>A file's text, or null when it cannot be read.</summary>
     string? ReadText(string path);
 
+    /// <summary>The installed app package of <paramref name="family"/> for this user, or null.</summary>
+    AppPackage? FindPackage(string family);
+
     /// <summary>Runs <paramref name="exe"/> with <paramref name="arguments"/> and returns its standard output, or null
     /// when it fails, or does not end within <paramref name="timeout"/> (it is then killed).</summary>
     Task<string?> RunAsync(string exe, string arguments, TimeSpan timeout, CancellationToken ct = default);
 }
+
+/// <summary>An installed app package: its version and its app in the shell's Applications folder
+/// (<c>shell:AppsFolder\...</c>), which Explorer opens.</summary>
+public sealed record AppPackage(string Version, string ShellPath);
 
 /// <summary>What detection found: installed or not, where, which version, and how it was found.</summary>
 public sealed record AgentDetection(bool Installed, string? Executable = null, string? Version = null, string? FoundAs = null)
@@ -81,6 +88,13 @@ public sealed partial class AgentDetector(IAgentEnvironment env)
             if (env.Directories(folder, ext + "-*").Select(Path.GetFileName).OrderDescending(StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } found)
             {
                 return new AgentDetection(true, null, VersionIn(found![(ext.Length + 1)..]), "VS Code extension");
+            }
+        }
+        foreach (string family in agent.PackageFamilies)
+        {
+            if (env.FindPackage(family) is { } package)
+            {
+                return new AgentDetection(true, package.ShellPath, package.Version, "package");
             }
         }
         foreach (string file in agent.ProgramFiles(env))

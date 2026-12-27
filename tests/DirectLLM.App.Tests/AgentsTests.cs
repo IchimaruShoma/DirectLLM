@@ -32,6 +32,30 @@ public class AgentsTests
             AgentCatalog.All.Where(a => a.Launch is not null).Select(a => a.Id).ToArray());
     }
 
+    [Fact]
+    public async Task DesktopAppsHaveNoLaunchAndAreFoundAsPackages()
+    {
+        using var env = new FakeAgentEnvironment();
+        AgentDefinition[] desktops = [.. AgentCatalog.All.Where(a => a.Desktop is not null).Select(a => a.Desktop!)];
+        Assert.Equal(["claude-desktop", "codex-desktop"], desktops.Select(d => d.Id));
+        Assert.All(desktops, d => Assert.Null(d.Launch));
+        Assert.All(desktops, d => Assert.DoesNotContain(AgentCatalog.All, a => a.Id == d.Id));
+        var detector = new AgentDetector(env);
+        Assert.False((await detector.DetectAsync(desktops[1])).Installed);
+        env.Packages["OpenAI.Codex_2p2nqsd0c76g0"] = new AppPackage("26.1218.6710", @"shell:AppsFolder\x!App");
+        AgentDetection d = await detector.DetectAsync(desktops[1]);
+        Assert.Equal(("26.1218.6710", @"shell:AppsFolder\x!App"), (d.Version, d.Executable));
+    }
+
+    [Fact]
+    public void ClaudeDesktopsConfigurationHasItsKeysAtTheTopLevel()
+    {
+        System.Text.Json.Nodes.JsonNode j = System.Text.Json.Nodes.JsonNode.Parse(AgentCatalog.ClaudeDesktopConfig(Endpoint))!;
+        Assert.Equal("gateway", (string?)j["inferenceProvider"]);
+        Assert.Equal("http://127.0.0.1:3556", (string?)j["inferenceGatewayBaseUrl"]); // no /v1
+        Assert.Equal("directllm", (string?)j["inferenceModels"]![0]!["name"]);
+    }
+
     [Theory]
     [InlineData("claude-cli/2.1.346 (external, cli)", "Claude Code")]
     [InlineData("codex_cli_rs/0.174.0 (Windows 10.0.26320; x86_64)", "Codex")]

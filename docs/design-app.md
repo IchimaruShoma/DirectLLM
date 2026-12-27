@@ -75,7 +75,7 @@ A side pane on the left with four pages and Settings at the bottom (the Agents a
 
 - The window opens on **Server** on every launch. `ShellViewModel.Page` (`AppPage`: `Server`, `Agents`, `Chat`, `Models`, `Settings`) holds the selection; `--page NAME` selects one at start (screenshots, tests), and the older `--settings`, `--catalog`, `--add-model`, `--send` keep working by selecting their page.
 - A small dot beside **Server** in the pane shows the server state on every page: grey off, blue listening, green serving a request, red failed to start.
-- The model menu (3.5) is in the header of the Server page and of the Chat page: one control, one view model.
+- The model menu (3.5) is in the header of the Chat page. The Server page has the model on a card of its own and does not repeat it in the header; its **Change model…** opens the Models page.
 - First run, no model in use: the Server page puts a **Get a model** card where the model card is: the top recommendation with Download (the same item the Models page shows, from `LandingViewModel`), and **More models** leading to the Models page. The Start button works before a model exists; requests then answer 503 `no_model` (6.4).
 - The pane keeps the plain buttons and the `ListView` of the current window instead of a `NavigationView`: the conversation list needs its grouping and context menus, and the pane has five fixed entries.
 
@@ -180,7 +180,7 @@ The home page. Four cards, top to bottom; the page scrolls, the request log take
 
 **Server card.** One large switch with the state in words: "Server is off", "Starting…", "Server is running", or the failure ("Port 3556 is in use") with **Change port** beside it. Start and Stop are `ServerViewModel.StartAsync` and `StopAsync` as built; the choice is remembered (`serverOn`), so the server is back after a restart or a sign-in start. Stopping while requests run asks first ("2 requests are running. Stop anyway?"); stopping cancels them (as `HostedServer.StopCoreAsync` does).
 
-**Model card.** The model in use with its state, the placement line and the context from `LoadSummary` once loaded, Load now or Unload, and Change… (the model menu of 3.5, then the plan dialog). Two capability badges, read from the GGUF without loading (`tools`: the chat template takes tool definitions; `images`: an mmproj is known for the model), because agents need the first. While loading, the bar and the load's last line show here as well as in the status bar.
+**Model card.** The model in use with its state, the placement line and the context from `LoadSummary` once loaded, Load now or Unload, and Change model… (the Models page). Two capability badges, read from the GGUF without loading (`tools`: the chat template takes tool definitions; `images`: an mmproj is known for the model), because agents need the first. While loading, the bar and the load's last line show here as well as in the status bar.
 
 A line under the card appears when the loaded or planned context is below 32,768 tokens: "Code agents need a larger context (32K or more). **Use 64K**" sets `load.context` to `65536` and offers the reload, after showing the plan's new speed estimate (the plan dialog with the changed context). The threshold and the suggestion are constants of `AgentCatalog` (11.1).
 
@@ -204,7 +204,7 @@ Error states of the page:
 
 ### 3.9 Agents page
 
-One card per agent of the catalog (section 11), installed ones first. Above the cards, one strip repeats what an agent needs from the server: running or not, the model, its context, and whether the model takes tools; each missing item is a warning with its fix (Start, Use 64K, Change model…).
+One card per agent of the catalog (section 11): those on this PC, then the rest folded under one heading. Above the cards, one strip repeats what an agent needs from the server: running or not, the model, its context, and whether the model takes tools; each missing item is a warning with its fix (Start, Use 64K, Change model…).
 
 ```
 +------------------------------------------------------------------+
@@ -212,24 +212,29 @@ One card per agent of the catalog (section 11), installed ones first. Above the 
 +------------------------------------------------------------------+
 | Claude Code            2.1.346 · installed                       |
 | Anthropic Messages API                                           |
-| [ Launch v ]   [ Apply config... ]   [ Snippet ]                 |
-|   Launch in:  C:\src\myproject   (recent folders, Browse...)     |
+| [ Launch ]   [ myproject v ]   [ More v ]                        |
+| ---------------------------------------------------------------- |
+| Claude Desktop         not installed                             |
+| [ Save config to import... ]   How to install                    |
 +------------------------------------------------------------------+
 | Codex                  0.174.0 · installed · config applied      |
 | OpenAI Responses API                                             |
-| [ Launch v ]   [ Revert config ]     [ Snippet ]                 |
+| [ Launch ]   [ myproject v ]   [ Revert config ]   [ More v ]    |
+| ---------------------------------------------------------------- |
+| ChatGPT desktop app (Codex)   installed · connected to DirectLLM |
+| [ Restore... ]   [ Open ]                                        |
 +------------------------------------------------------------------+
-| Crush                  not installed                             |
-| OpenAI Chat Completions API                                      |
-| [ Snippet ]   [ How to install ]                                 |
+| > Not installed or not supported (9)                             |
 +------------------------------------------------------------------+
 ```
 
-- **Launch** starts the agent in a new terminal window, in a folder, with the endpoint, the key and the model injected into that process only (11.2). The button's menu lists the last ten folders and **Browse…**; a plain click uses the last folder, and asks the first time. When the server is off, Launch starts it first. Launch changes no file the user owns; what it will run is under the card's **Details** (the command line and the variables, the key masked).
+- **Launch** starts the agent in a new terminal window, in a folder, with the endpoint, the key and the model injected into that process only (11.2). It is the card's one accent button; the button beside it shows the folder it opens in, and its menu (the last ten folders and **Browse…**) only sets that folder. With no folder yet, Launch asks for one. When the server is off, Launch starts it first. Launch changes no file the user owns; what it will run is under **More > Details** (the command line and the variables, the key masked).
 - **Apply config…** writes the agent's persistent configuration so the agent reaches DirectLLM when started from anywhere (11.4). It opens a preview dialog: the file's path, a diff of before and after, where the backup goes, and what Revert will do. **Revert config** removes the entry again. The card says "config applied", or "config out of date" with **Update** when the port, the key or the context changed since.
+- **More** holds Apply config…, Snippet and Details on a card with Launch; a card without Launch shows Apply config… and Snippet as buttons. Update and Revert are buttons whenever they apply.
+- **The desktop app** of an agent has a part of its own on the agent's card (11.8).
 - **Snippet** shows the same configuration as text to copy, with the path of the file it belongs in; it is the only action for agents that are not installed and for those whose configuration the app cannot write safely (11.6).
 - A card shows a compatibility note where one applies, from the catalog: "Needs a model with tools", "Unofficial: the vendor does not support other models", "Its background requests share the one model; expect a pause when they overlap" (12).
-- **Rescan** runs detection again; detection also runs when the page opens, off the UI thread, and never blocks the page (cards fill in as results arrive).
+- **Rescan** runs detection again, versions included; the cards say "detecting…" and keep their place meanwhile; detection also runs when the page opens, off the UI thread, and never blocks the page (cards fill in as results arrive).
 
 Error states: the executable disappeared between detection and Launch (the card returns to "not installed"); the terminal could not start (the error with the command line to copy); the configuration file does not parse or changed on disk while the preview was open (nothing is written; Snippet is offered); a Revert whose entry the user has since edited (the diff shows what will be removed and asks).
 
@@ -846,7 +851,7 @@ Rules, the same for all three:
 
 - **Backup.** Before the first write to a file, and before each later write, the file's bytes are copied to `%LOCALAPPDATA%\DirectLLM\agents\backups\<agent>\<yyyyMMdd-HHmmss>-<file name>`; the last five per file are kept. A file that did not exist is recorded as "absent".
 - **Manifest.** `%LOCALAPPDATA%\DirectLLM\agents\applied.json` has one record per applied configuration: agent, file, patch kind, the entry's text as written, the file's hash before and after, the backup's path, and the endpoint values it was written for (port, whether a key, context, alias). The card's states come from it: applied (the entry is in the file as written and the values are current), out of date (the values changed: **Update** re-runs the preview with the new values), modified (the entry is there but differs: the user edited it), gone (the user removed it: the record is dropped).
-- **Revert** removes the entry (the inverse patch), so edits the user made elsewhere in the file since stay. It shows the same preview dialog. When the file still has the exact bytes the app wrote, **Restore the backup** is offered beside it, and gives back the original byte for byte (which matters only for whitespace).
+- **Revert** removes the entry (the inverse patch), so edits the user made elsewhere in the file since stay. It shows the same preview dialog. When the file still has the exact bytes the app wrote, and nobody else wrote to it between two of the app's own writes, **Restore the backup** is offered beside it, and gives back the original byte for byte (which matters only for whitespace).
 - **Uninstall.** The packaged app's data folder goes with the package, manifest and backups included, and entries in agents' files stay behind, pointing at a server that is gone. The entry is inert (an extra provider nobody selects) and its name says where it came from; Settings has **Remove all agent configurations**, and the user guide says to use it before uninstalling.
 - **A port or key change** on the Server page lists the applied configurations it makes stale and offers **Update all** (one preview per file).
 
@@ -860,9 +865,29 @@ Every agent has a snippet: the text to paste, the file it belongs in, and one li
 
 - **An executable**: the PATH first, then the definition's known folders (`%USERPROFILE%\.local\bin`, `%LOCALAPPDATA%\Microsoft\WinGet\Links`, `%APPDATA%\npm`, the vendor's install folder). The version is `<exe> --version` with a 5 s timeout, run once per session and cached; an agent whose version call fails is still "installed", without a version.
 - **A VS Code extension**: a folder `<id>-<version>` under `%USERPROFILE%\.vscode\extensions`. `code --list-extensions` is not run: it starts a Node process per call.
-- **A desktop program**: its uninstall registry entry or install folder. A configuration folder alone does not count: it outlives an uninstall.
+- **A desktop program**: its app package (`PackageManager`, by family name) or its executable in its install folder. A configuration folder alone does not count: it outlives an uninstall.
 
 Detection reads names, versions and, for the override check of 11.2, the agent's settings file. It sends nothing anywhere and writes nothing.
+
+### 11.8 Desktop apps
+
+A vendor's desktop app is an `AgentDefinition` of its own in its agent's `Desktop`, shown on that agent's card, with the same patch, manifest and update machinery. It has no Launch: a desktop app cannot be told a model for one run, and changing the agent's default as a side effect of Launch would switch every other use of the agent without saying so. So the user connects it and restores it, each behind the preview.
+
+| App | How it is connected | State |
+|---|---|---|
+| **ChatGPT desktop (Codex)**, Store ID `9PLM9XGG6VKS`, package family `OpenAI.Codex_2p2nqsd0c76g0` | `TomlDefault` in `CODEX_HOME` or `~/.codex/config.toml`, and the catalog `directllm-models.json` beside it | Run against 26.1218: with no account signed in, a message sent in the app was answered by the local model |
+| **Claude Desktop** | The user imports a JSON file (the gateway keys of Anthropic's documentation). The app never writes into Claude Desktop's configuration library: a key there is encrypted per user | From the documentation; not run. Not documented: whether it accepts `http://127.0.0.1` |
+| **Antigravity** | Not supported: the desktop app takes no other server; its command line speaks the Gemini API | |
+
+**`TomlDefault`** (`CodexDefaultPatch`) is the one exception to rule 2 of 11.4: it sets the default model, because the app has no other way to select one.
+
+- Four top-level keys (`model`, `model_provider`, `model_context_window`, `model_catalog_json`) go first in the file, the user's own lines of those keys become `# DirectLLM keeps: ` comments where they stand, and `[model_providers.directllm]` goes last. `TomlLines` finds the statements without parsing values, so every other byte is kept.
+- The app rewrites the file at each start: it was seen to put `notify` between our lines and to append `[plugins.*]`, `[marketplaces.*]` and `[mcp_servers.*]`. A marked block would swallow those, so each line of ours carries a mark of its own and Restore removes those lines alone. Restoring a file nobody changed gives the original bytes.
+- A `[model_providers.directllm]` that is not ours, a value over several lines or a file that is not TOML is refused. In a file without our marks every line counts as the user's. Without the marks (a rewrite that drops comments) our table and a default that names it are still recognised, so Restore stays available.
+- Without the catalog Codex takes the unknown model for its newest own one: the picker shows that name, and the request carries that model's tools.
+- `model_reasoning_effort` stays the user's: the catalog's entry has no levels.
+
+**Stopping the server** (Server page, tray, Quit) while such an app is connected asks: restore and stop, stop without restoring, or cancel.
 
 ## 12. What agents need from the server
 

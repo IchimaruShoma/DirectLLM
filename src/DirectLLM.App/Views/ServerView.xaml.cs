@@ -34,6 +34,10 @@ public sealed partial class ServerView : UserControl
     public static Brush StatusBrush(bool failed) =>
         (Brush)Application.Current.Resources[failed ? "SystemFillColorCriticalBrush" : "TextFillColorPrimaryBrush"];
 
+    /// <summary>Start is the page's main action; Stop is not.</summary>
+    public Style ToggleStyle(bool running) =>
+        (Style)Application.Current.Resources[running ? "DefaultButtonStyle" : "AccentButtonStyle"];
+
     public Visibility NoRows(bool hasRows) => hasRows ? Visibility.Collapsed : Visibility.Visible;
 
     private bool? _wide;

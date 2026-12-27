@@ -213,9 +213,6 @@
   <data name="Agents_CopyCommand" xml:space="preserve">
     <value>复制命令</value>
   </data>
-  <data name="Agents_DetailsButton.Content" xml:space="preserve">
-    <value>详细信息</value>
-  </data>
   <data name="Agents_DetailsFoundAt" xml:space="preserve">
     <value>位置：{0}
 
@@ -234,7 +231,7 @@
     <value>忽略</value>
   </data>
   <data name="Agents_Explanation.Text" xml:space="preserve">
-    <value>“启动”会在新终端中打开 Agent 并连接到此服务器，不会改动它的任何文件。“应用配置”会在预览后把 DirectLLM 的条目写入 Agent 的配置；“还原”则将其移除。</value>
+    <value>“启动”会在新终端中打开 Agent 并连接到此服务器，工作文件夹显示在按钮旁边；不会改动 Agent 的任何文件。桌面版无法这样启动：请在预览后接入，用完再恢复。</value>
   </data>
   <data name="Agents_HowToInstallLink.Content" xml:space="preserve">
     <value>如何安装</value>
@@ -1835,7 +1832,7 @@
     <value>选择一个模型以开始</value>
   </data>
   <data name="Shell_DetailUnloaded" xml:space="preserve">
-    <value>发送消息时加载</value>
+    <value>收到第一个请求时加载</value>
   </data>
   <data name="Shell_FileNotFound" xml:space="preserve">
     <value>找不到文件</value>
@@ -2058,5 +2055,113 @@
   </data>
   <data name="Plan_AgentsUnfit" xml:space="preserve">
     <value>此模型在这台电脑上无法为编程 Agent 服务</value>
+  </data>
+  <data name="Agent_Antigravity_SupportNote" xml:space="preserve">
+    <value>它的桌面版不能改用其他服务器；命令行版只支持 Gemini API，而 DirectLLM 不提供该 API。</value>
+  </data>
+  <data name="Agent_ClaudeDesktop_HowToSelect" xml:space="preserve">
+    <value>在 Claude Desktop 中：Help &gt; Troubleshooting &gt; Enable Developer Mode；Developer &gt; Configure Third-Party Inference…；在右上角的配置列表中选择 Import configuration… 并选中此文件；然后依次点击 Apply Changes 和 Relaunch now。要切换回来，请在它的登录界面选择用 Anthropic 账户登录。</value>
+  </data>
+  <data name="Agent_ClaudeDesktop_Note" xml:space="preserve">
+    <value>配置需要你在 Claude Desktop 中自行导入。对于不认识的模型，它会假定上下文有 200K token，因此长对话可能超出本地模型的上下文。</value>
+  </data>
+  <data name="Agent_CodexDesktop_ApplyWarning" xml:space="preserve">
+    <value>这会更改 Codex 的默认模型：终端和编辑器中的 Codex 读取同一个文件，也会一起切换。完成后请重启 ChatGPT 应用。只有 DirectLLM 的服务器运行时才能使用。</value>
+  </data>
+  <data name="Agent_CodexDesktop_HowToSelect" xml:space="preserve">
+    <value>把前几行放在文件中第一个 [表] 之前，替换你原有的 model 和 model_provider 行；把 [model_providers.directllm] 表放在文件末尾；然后重启应用。如果没有 directllm-models.json 文件，请去掉 model_catalog_json 行。</value>
+  </data>
+  <data name="Agent_CodexDesktop_Name" xml:space="preserve">
+    <value>ChatGPT 桌面版 Codex</value>
+  </data>
+  <data name="Agent_CodexDesktop_Note" xml:space="preserve">
+    <value>接入的是应用中的 Codex，不包括普通聊天。终端中的 Codex 共用此设置。接入或恢复后请重启该应用。</value>
+  </data>
+  <data name="Agents_ApplyItem.Text" xml:space="preserve">
+    <value>应用配置…</value>
+  </data>
+  <data name="Agents_ChooseFolder" xml:space="preserve">
+    <value>选择文件夹…</value>
+  </data>
+  <data name="Agents_Config_ApplyRefusedToml" xml:space="preserve">
+    <value>无法安全地修改 {0}：{1}未写入任何内容，请改为复制代码片段。</value>
+  </data>
+  <data name="Agents_ConnectButton.Content" xml:space="preserve">
+    <value>接入 DirectLLM…</value>
+  </data>
+  <data name="Agents_Connected" xml:space="preserve">
+    <value>{0} 已接入（{1}）。如果它正在运行，请重启。</value>
+  </data>
+  <data name="Agents_DetailsItem.Text" xml:space="preserve">
+    <value>详细信息</value>
+  </data>
+  <data name="Agents_ExportButton.Content" xml:space="preserve">
+    <value>保存配置供导入…</value>
+  </data>
+  <data name="Agents_ExportIntro" xml:space="preserve">
+    <value>已保存到 {0}。{1}</value>
+  </data>
+  <data name="Agents_ExportTitle" xml:space="preserve">
+    <value>在 {0} 中导入配置</value>
+  </data>
+  <data name="Agents_FolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>启动时所用的文件夹</value>
+  </data>
+  <data name="Agents_Looking.Text" xml:space="preserve">
+    <value>正在查找这台电脑上的 Agent…</value>
+  </data>
+  <data name="Agents_MoreButton.Content" xml:space="preserve">
+    <value>更多</value>
+  </data>
+  <data name="Agents_OpenButton.Content" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="Agents_Others" xml:space="preserve">
+    <value>未安装或不支持（{0}）</value>
+  </data>
+  <data name="Agents_RestoreButton.Content" xml:space="preserve">
+    <value>恢复原设置…</value>
+  </data>
+  <data name="Agents_Restored" xml:space="preserve">
+    <value>{0} 已恢复原来的设置（{1}）。如果它正在运行，请重启。</value>
+  </data>
+  <data name="Agents_SnippetItem.Text" xml:space="preserve">
+    <value>代码片段</value>
+  </data>
+  <data name="Agents_Status_Connected" xml:space="preserve">
+    <value>已接入 DirectLLM</value>
+  </data>
+  <data name="Agents_Status_ConnectedModified" xml:space="preserve">
+    <value>已接入，设置被你修改过</value>
+  </data>
+  <data name="Agents_Status_ConnectedOutOfDate" xml:space="preserve">
+    <value>已接入，设置已过时</value>
+  </data>
+  <data name="Agents_StopConnected" xml:space="preserve">
+    <value>{0} 已接入此服务器，服务器关闭后将无法回答。“恢复”会还原它自己的设置，之后请重启该应用。</value>
+  </data>
+  <data name="Agents_StopConnectedTitle" xml:space="preserve">
+    <value>先恢复 {0} 吗？</value>
+  </data>
+  <data name="Agents_StopKeep" xml:space="preserve">
+    <value>不恢复，直接停止</value>
+  </data>
+  <data name="Agents_StopRestore" xml:space="preserve">
+    <value>恢复并停止</value>
+  </data>
+  <data name="Agents_Toml_BadLine" xml:space="preserve">
+    <value>第 {0} 行不是有效的 TOML。</value>
+  </data>
+  <data name="Agents_Toml_MultiLine" xml:space="preserve">
+    <value>{0} 的值占了多行。</value>
+  </data>
+  <data name="Agents_Toml_ProviderTaken" xml:space="preserve">
+    <value>其中已有不是由 DirectLLM 写入的提供方 {0}。</value>
+  </data>
+  <data name="Agents_What_CodexDefault" xml:space="preserve">
+    <value>{0} 这几行以及表 {1}</value>
+  </data>
+  <data name="Agents_Config_ApplySentenceDefault" xml:space="preserve">
+    <value>会先将文件备份到 {0}，并在它旁边写入 {1}。“恢复原设置”会移除这些内容并放回你原来的行；文件中的其他内容不受影响。</value>
   </data>
 </root>

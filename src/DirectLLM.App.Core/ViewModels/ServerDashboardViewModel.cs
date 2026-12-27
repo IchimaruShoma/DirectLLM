@@ -507,7 +507,7 @@ public sealed partial class ServerDashboardViewModel : ObservableObject
             {
                 return;
             }
-            await _server.StopAsync();
+            await _server.RequestStopAsync();
         }
         else
         {

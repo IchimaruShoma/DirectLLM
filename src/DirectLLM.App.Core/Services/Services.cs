@@ -93,6 +93,12 @@ public interface IDialogs
     /// <summary>A yes/no question; true when the user chose <paramref name="primary"/>.</summary>
     Task<bool> ConfirmAsync(string title, string message, string primary);
 
+    /// <summary>A question with two answers besides Cancel.</summary>
+    Task<DialogAnswer> ChooseAsync(string title, string message, string primary, string secondary);
+
+    /// <summary>Where to save a new file, or null when cancelled. The extension is <paramref name="suggestedName"/>'s.</summary>
+    Task<string?> PickSaveFileAsync(string suggestedName);
+
     /// <summary>A new name for something, or null when cancelled.</summary>
     Task<string?> PromptAsync(string title, string initial);
 
@@ -121,6 +127,14 @@ public interface IDialogs
     /// <summary>The configuration preview (docs/design-app.md 11.4): the file, the diff, the backup and Revert's
     /// sentence; Apply (or Revert, or Restore the backup) only when the preview allows it.</summary>
     Task<ConfigChoice> ShowConfigPreviewAsync(Agents.Config.ConfigPreview preview);
+}
+
+/// <summary>The answer to <see cref="IDialogs.ChooseAsync"/>.</summary>
+public enum DialogAnswer
+{
+    Cancel,
+    Primary,
+    Secondary,
 }
 
 /// <summary>Windows notifications (docs/design-app.md 6.3): app notifications where the system supports

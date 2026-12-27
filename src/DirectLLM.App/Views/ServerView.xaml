@@ -70,7 +70,7 @@
                                 <TextBlock Text="{x:Bind Dashboard.Server.StatusText, Mode=OneWay}" Style="{StaticResource Hint}" />
                             </StackPanel>
                             <Button Grid.Column="2" Content="{x:Bind Dashboard.ToggleText, Mode=OneWay}" Command="{x:Bind Dashboard.ToggleCommand}"
-                                    Style="{StaticResource AccentButtonStyle}" MinWidth="96" VerticalAlignment="Center" x:Uid="Server_ToggleButton" />
+                                    Style="{x:Bind ToggleStyle(Dashboard.Server.IsRunning), Mode=OneWay}" MinWidth="96" VerticalAlignment="Center" x:Uid="Server_ToggleButton" />
                         </Grid>
                         <InfoBar x:Uid="Server_ErrorBar" Severity="Error" IsOpen="{x:Bind Dashboard.HasServerError, Mode=OneWay}" IsClosable="False">
                             <InfoBar.ActionButton>

@@ -102,6 +102,33 @@ public static class AgentCatalog
         Snippet = c => new AgentSnippet(ClaudeSettingsFile(c.Environment),
             Json(new JsonObject { ["env"] = new JsonObject(ClaudeVariables(c.Endpoint).Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))) }),
             Loc.Get("Agent_ClaudeCode_HowToSelect")),
+        Desktop = ClaudeDesktop,
+    };
+
+    /// <summary>The configuration Claude Desktop imports (Configure Third-Party Inference, Import configuration): the
+    /// gateway keys of its documentation at the top level. The base URL has no <c>/v1</c>. The app writes it to a file
+    /// the user picks and never into Claude Desktop's own library, whose keys are encrypted.</summary>
+    public static string ClaudeDesktopConfig(AgentEndpoint e) => Json(new JsonObject
+    {
+        ["inferenceProvider"] = "gateway",
+        ["inferenceGatewayBaseUrl"] = e.AnthropicBase,
+        ["inferenceGatewayApiKey"] = e.Key,
+        ["inferenceGatewayAuthScheme"] = "bearer",
+        ["inferenceModels"] = new JsonArray(new JsonObject { ["name"] = e.Model, ["labelOverride"] = "DirectLLM (local model)" }),
+        ["modelDiscoveryEnabled"] = false,
+    });
+
+    private static AgentDefinition ClaudeDesktop => new()
+    {
+        Id = "claude-desktop",
+        Name = "Claude Desktop",
+        Api = AgentApi.AnthropicMessages,
+        PackageFamilies = ["Claude_pzs8sxrjxfjjc"],
+        ProgramFiles = env => [Path.Combine(env.LocalAppData, "AnthropicClaude", "claude.exe")],
+        Url = "https://claude.ai/download",
+        Notes = [Loc.Get("Agent_ClaudeDesktop_Note")],
+        Export = c => new LaunchFile("directllm-claude-desktop.json", ClaudeDesktopConfig(c.Endpoint)),
+        Snippet = c => new AgentSnippet("directllm-claude-desktop.json", ClaudeDesktopConfig(c.Endpoint), Loc.Get("Agent_ClaudeDesktop_HowToSelect")),
     };
 
     // ---- Codex ----
@@ -156,6 +183,74 @@ public static class AgentCatalog
         Patch = c => c.Detection.AtLeast(CodexProfiles) ? new OwnedFilePatch(CodexProfileFile(c.Environment), CodexProfile(c.Endpoint)) : null,
         Snippet = c => new AgentSnippet(CodexProfileFile(c.Environment), CodexProfile(c.Endpoint),
             Loc.Format("Agent_Codex_HowToSelect", "codex --profile directllm")),
+        Desktop = CodexDesktop,
+    };
+
+    public static string CodexConfigFile(IAgentEnvironment env) => Path.Combine(Home(env, "CODEX_HOME", ".codex"), "config.toml");
+
+    /// <summary>The model catalog our <c>config.toml</c> keys point to. Without it Codex takes an unknown model for its
+    /// own newest one: the picker shows that name and the request carries tools the local model was not made for.</summary>
+    public static string CodexModels(AgentEndpoint e) => Json(new JsonObject
+    {
+        ["models"] = new JsonArray(new JsonObject
+        {
+            ["slug"] = e.Model,
+            ["display_name"] = "DirectLLM (local model)",
+            ["description"] = "The model loaded in DirectLLM on this PC.",
+            ["supported_reasoning_levels"] = new JsonArray(),
+            ["visibility"] = "list",
+            ["supported_in_api"] = true,
+            ["priority"] = 0,
+            ["shell_type"] = "unified_exec",
+            ["support_verbosity"] = false,
+            ["truncation_policy"] = new JsonObject { ["mode"] = "tokens", ["limit"] = 10000 },
+            ["experimental_supported_tools"] = new JsonArray(),
+            ["context_window"] = e.ContextWindow,
+            ["max_context_window"] = e.ContextWindow,
+            ["input_modalities"] = e.Images ? new JsonArray("text", "image") : new JsonArray("text"),
+            ["base_instructions"] = "You are Codex, a coding agent. You and the user share one workspace on this PC. Read the code before you change it, " +
+                "make the smallest change that does the job, check your work by running it where you can, and report briefly what you did.",
+        }),
+    });
+
+    private static CodexDefaultPatch CodexDefault(AgentContext c)
+    {
+        string file = CodexConfigFile(c.Environment);
+        var models = new LaunchFile(Path.Combine(Path.GetDirectoryName(file)!, "directllm-models.json"), CodexModels(c.Endpoint));
+        return new CodexDefaultPatch(file,
+            [
+                ("model", $"\"{c.Endpoint.Model}\""),
+                ("model_provider", "\"directllm\""),
+                ("model_context_window", N(c.Endpoint.ContextWindow)),
+                ("model_catalog_json", $"\"{models.Path.Replace('\\', '/')}\""),
+            ],
+            "directllm",
+            [
+                "name = \"DirectLLM\"",
+                $"base_url = \"{c.Endpoint.OpenAiBase}\"",
+                "wire_api = \"responses\"",
+                $"experimental_bearer_token = \"{c.Endpoint.Key}\"",
+                "stream_idle_timeout_ms = 600000",
+            ], models);
+    }
+
+    /// <summary>The ChatGPT app of the Microsoft Store, which holds Codex (its package is still named so). It reads
+    /// <c>config.toml</c> at its start and has no option for one run, so it is connected by changing Codex's default,
+    /// which Codex in a terminal shares.</summary>
+    private static AgentDefinition CodexDesktop => new()
+    {
+        Id = "codex-desktop",
+        Name = Loc.Get("Agent_CodexDesktop_Name"),
+        // Its first request with the app's own tools and plugins on (26.1218).
+        BasePromptTokens = 16900,
+        Api = AgentApi.OpenAiResponses,
+        PackageFamilies = ["OpenAI.Codex_2p2nqsd0c76g0"],
+        Url = "ms-windows-store://pdp/?ProductId=9PLM9XGG6VKS",
+        Notes = [Loc.Get("Agent_CodexDesktop_Note")],
+        ApplyWarning = Loc.Get("Agent_CodexDesktop_ApplyWarning"),
+        OpenLink = folder => "codex://threads/new?path=" + Uri.EscapeDataString(folder),
+        Patch = CodexDefault,
+        Snippet = c => new AgentSnippet(CodexConfigFile(c.Environment), CodexDefault(c).Apply(null)[(CodexDefaultPatch.Intro.Length + 1)..], Loc.Get("Agent_CodexDesktop_HowToSelect")),
     };
 
     // ---- opencode (and Kilo Code, its fork) ----
@@ -475,6 +570,13 @@ public static class AgentCatalog
         Url = "https://github.com/google-gemini/gemini-cli",
     };
 
+    private static AgentDefinition Antigravity => new()
+    {
+        Id = "antigravity", Name = "Antigravity", Api = AgentApi.Other, Support = AgentSupport.NotSupported,
+        SupportNote = Loc.Get("Agent_Antigravity_SupportNote"),
+        Url = "https://antigravity.google",
+    };
+
     private static AgentDefinition Cursor => new()
     {
         Id = "cursor", Name = "Cursor", Api = AgentApi.Other, Support = AgentSupport.NotSupported,
@@ -493,7 +595,7 @@ public static class AgentCatalog
     [
         ClaudeCode, Codex, Opencode, Crush, Grok,
         ClaudeCodeVsCode, Zed, KiloCode, Continue, Cline, Copilot,
-        GeminiCli, Cursor, RooCode,
+        GeminiCli, Antigravity, Cursor, RooCode,
     ];
 
     public static AgentDefinition? Find(string id) => All.FirstOrDefault(a => a.Id == id);

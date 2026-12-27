@@ -43,6 +43,26 @@ public sealed class AgentEnvironment : IAgentEnvironment
         }
     }
 
+    public AppPackage? FindPackage(string family)
+    {
+        try
+        {
+            foreach (Windows.ApplicationModel.Package package in new Windows.Management.Deployment.PackageManager().FindPackagesForUser("", family))
+            {
+                if (package.GetAppListEntries() is [{ } app, ..])
+                {
+                    Windows.ApplicationModel.PackageVersion v = package.Id.Version;
+                    return new AppPackage($"{v.Major}.{v.Minor}.{v.Build}", @"shell:AppsFolder\" + app.AppUserModelId);
+                }
+            }
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or ArgumentException)
+        {
+            App.Log($"looking for the package {family}: {e.Message}");
+        }
+        return null;
+    }
+
     public async Task<string?> RunAsync(string exe, string arguments, TimeSpan timeout, CancellationToken ct = default)
     {
         // A .cmd or .bat shim (npm's) runs through cmd.exe.

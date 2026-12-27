@@ -12,8 +12,9 @@ using DirectLLM.Hosting;
 
 namespace DirectLLM.App.ViewModels;
 
-/// <summary>One agent's card on the Agents page (docs/design-app.md 3.9): its detection, Launch with the recent
-/// folders, Apply config, Revert, Update, Snippet, Details and its notes.</summary>
+/// <summary>One agent's card on the Agents page (docs/design-app.md 3.9): its detection, Launch and the folder it
+/// opens in, Apply config, Revert, Update, Snippet, Details and its notes. The vendor's desktop app
+/// (<see cref="Desktop"/>) is a card of its own inside it.</summary>
 public sealed partial class AgentCardViewModel : ObservableObject
 {
     private readonly AgentsViewModel _owner;
@@ -24,8 +25,21 @@ public sealed partial class AgentCardViewModel : ObservableObject
         Definition = definition;
         Detection = AgentDetection.None;
         IsDetecting = definition.Support == AgentSupport.Supported;
+        Desktop = definition.Desktop is { } d ? new AgentCardViewModel(owner, d) { IsDesktop = true } : null;
         Refresh();
     }
+
+    /// <summary>The desktop app of this agent (docs/design-app.md 11.8), or null.</summary>
+    public AgentCardViewModel? Desktop { get; }
+
+    public bool HasDesktop => Desktop is not null;
+
+    /// <summary>This is the desktop app's part of a card.</summary>
+    public bool IsDesktop { get; private init; }
+
+    /// <summary>The agent or its desktop app is on this PC, or a configuration of ours is still in place: the card is
+    /// shown, not folded away.</summary>
+    public bool IsFound => IsInstalled || Config != ConfigState.None || Desktop?.IsFound == true;
 
     public AgentDefinition Definition { get; }
     public string Id => Definition.Id;
@@ -76,6 +90,25 @@ public sealed partial class AgentCardViewModel : ObservableObject
     public bool CanUpdate => Config == ConfigState.OutOfDate;
     public bool CanSnippet => IsSupported;
 
+    /// <summary>With Launch as the card's one main action, the others are in its More menu; without it they are
+    /// buttons.</summary>
+    public bool ShowsApply => CanApply && !HasLaunch;
+
+    public bool ShowsSnippet => CanSnippet && !HasLaunch;
+
+    /// <summary>A configuration to import can be saved (Claude Desktop).</summary>
+    public bool CanExport => Definition.Export is not null;
+
+    /// <summary>The folder Launch opens the agent in, or null: it asks for one.</summary>
+    public string? LaunchFolder => _owner.FolderFor(this);
+
+    /// <summary>The folder button's text: the folder's own name, or that one is asked for.</summary>
+    public string LaunchFolderText => LaunchFolder is { } f
+        ? Path.GetFileName(Path.TrimEndingDirectorySeparator(f)) is { Length: > 0 } name ? name : f
+        : Loc.Get("Agents_ChooseFolder");
+
+    public string LaunchFolderTip => LaunchFolder ?? Loc.Get("Agents_ChooseFolder");
+
     /// <summary>Update and Snippet work now: the window agents are told is known or being planned.</summary>
     public bool CanTell => _owner.WindowBlock is null;
 
@@ -111,8 +144,15 @@ public sealed partial class AgentCardViewModel : ObservableObject
 
     public bool HasNotes => NotesText.Length > 0;
 
-    /// <summary>The folders of the Launch menu, most recent first.</summary>
+    /// <summary>The folders of the folder menu, most recent first.</summary>
     public IReadOnlyList<string> RecentFolders => _owner.RecentFolders;
+
+    /// <summary>Detection runs again: the card says so and keeps what it showed until the result is there.</summary>
+    internal void Detecting()
+    {
+        IsDetecting = true;
+        Refresh();
+    }
 
     /// <summary>Takes a detection result.</summary>
     internal void Detected(AgentDetection detection)
@@ -159,6 +199,9 @@ public sealed partial class AgentCardViewModel : ObservableObject
         }
         parts.Add(Config switch
         {
+            ConfigState.Applied when IsDesktop => Loc.Get("Agents_Status_Connected"),
+            ConfigState.OutOfDate when IsDesktop => Loc.Get("Agents_Status_ConnectedOutOfDate"),
+            ConfigState.Modified when IsDesktop => Loc.Get("Agents_Status_ConnectedModified"),
             ConfigState.Applied => Loc.Get("Agents_Status_ConfigApplied"),
             ConfigState.OutOfDate => Loc.Get("Agents_Status_ConfigOutOfDate"),
             ConfigState.Modified => Loc.Get("Agents_Status_ConfigModified"),
@@ -178,17 +221,31 @@ public sealed partial class AgentCardViewModel : ObservableObject
         OnPropertyChanged(nameof(NotesText));
         OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(RecentFolders));
+        OnPropertyChanged(nameof(LaunchFolder));
+        OnPropertyChanged(nameof(LaunchFolderText));
+        OnPropertyChanged(nameof(LaunchFolderTip));
+        OnPropertyChanged(nameof(ShowsApply));
+        OnPropertyChanged(nameof(ShowsSnippet));
+        OnPropertyChanged(nameof(IsFound));
     }
 
-    /// <summary>Launch in the last folder (asks for one the first time).</summary>
+    /// <summary>Launch in the folder the card shows (asks for one when there is none).</summary>
     [RelayCommand]
     private Task LaunchAsync() => _owner.LaunchAsync(this, folder: null);
 
+    /// <summary>Sets the folder of the next launches; launches nothing.</summary>
     [RelayCommand]
-    private Task LaunchInAsync(string folder) => _owner.LaunchAsync(this, folder);
+    private void UseFolder(string folder) => _owner.UseFolder(this, folder);
 
     [RelayCommand]
-    private Task BrowseAsync() => _owner.LaunchAsync(this, folder: null, browse: true);
+    private Task BrowseAsync() => _owner.BrowseFolderAsync(this);
+
+    /// <summary>Opens the desktop app.</summary>
+    [RelayCommand]
+    private void Open() => _owner.OpenDesktop(this);
+
+    [RelayCommand]
+    private Task ExportAsync() => _owner.ExportAsync(this);
 
     [RelayCommand]
     private Task ApplyAsync() => _owner.ApplyAsync(this);
@@ -242,6 +299,7 @@ public sealed partial class AgentsViewModel : ObservableObject
     private readonly IAgentEnvironment _env;
     private readonly string _agentsDir;
     private Task? _detecting;
+    private readonly Dictionary<string, string> _folders = [];
     private readonly List<AgentLaunch> _launches = [];
     private string _staleKey = "";
     private string? _windowKey;
@@ -266,6 +324,7 @@ public sealed partial class AgentsViewModel : ObservableObject
         }
         _server.PropertyChanged += OnServerChanged;
         _dashboard.PropertyChanged += OnServerChanged;
+        OtherCards.CollectionChanged += (_, _) => OnPropertyChanged(nameof(OthersTitle));
         RefreshStrip();
     }
 
@@ -278,6 +337,31 @@ public sealed partial class AgentsViewModel : ObservableObject
     public bool Packaged { get; init; }
 
     public ObservableCollection<AgentCardViewModel> Cards { get; } = [];
+
+    /// <summary>The cards and the desktop apps on them: everything that is detected and configured.</summary>
+    private IEnumerable<AgentCardViewModel> AllCards => Cards.SelectMany(c => c.Desktop is { } d ? new[] { c, d } : [c]);
+
+    /// <summary>What the page shows first: the agents on this PC. Filled once detection has run.</summary>
+    public ObservableCollection<AgentCardViewModel> FoundCards { get; } = [];
+
+    /// <summary>The rest, folded: agents not installed and those that cannot be connected.</summary>
+    public ObservableCollection<AgentCardViewModel> OtherCards { get; } = [];
+
+    /// <summary>The first detection has not finished: the page has no cards yet.</summary>
+    [ObservableProperty]
+    public partial bool IsLooking { get; private set; } = true;
+
+    [ObservableProperty]
+    public partial bool HasOthers { get; private set; }
+
+    /// <summary>The rest is unfolded (it starts so when no agent was found).</summary>
+    [ObservableProperty]
+    public partial bool OthersExpanded { get; set; }
+
+    public string OthersTitle => Loc.Format("Agents_Others", OtherCards.Count);
+
+    /// <summary>Drops what detection cached (versions), so a rescan sees an updated agent.</summary>
+    public Action? ForgetDetections { get; init; }
 
     /// <summary>The model takes tools (from the dashboard), or null.</summary>
     public bool? TakesTools => _dashboard.TakesTools;
@@ -370,7 +454,7 @@ public sealed partial class AgentsViewModel : ObservableObject
             // The window or the reason there is none changed: what the cards would write, whether they can, and who
             // needs a restart.
             _windowKey = windowKey;
-            foreach (AgentCardViewModel card in Cards)
+            foreach (AgentCardViewModel card in AllCards)
             {
                 card.Refresh();
             }
@@ -472,9 +556,10 @@ public sealed partial class AgentsViewModel : ObservableObject
     [RelayCommand]
     private Task RescanAsync()
     {
-        foreach (AgentCardViewModel card in Cards.Where(c => c.IsSupported))
+        ForgetDetections?.Invoke();
+        foreach (AgentCardViewModel card in AllCards.Where(c => c.IsSupported))
         {
-            card.Detected(AgentDetection.None);
+            card.Detecting();
         }
         _detecting = DetectAllAsync();
         return _detecting;
@@ -482,26 +567,44 @@ public sealed partial class AgentsViewModel : ObservableObject
 
     private async Task DetectAllAsync()
     {
-        await Task.WhenAll(Cards.Where(c => c.IsSupported).Select(async card =>
+        // At the same time, but shown one after the other as they finish.
+        await foreach (Task<(AgentCardViewModel Card, AgentDetection Found)> done in Task.WhenEach([.. AllCards.Where(c => c.IsSupported).Select(DetectAsync)]))
         {
-            AgentDetection d;
-            try
+            (AgentCardViewModel card, AgentDetection found) = await done;
+            _ui.Post(() =>
             {
-                d = await Task.Run(() => _detect(card.Definition, CancellationToken.None));
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
+                card.Detected(found);
+                Sort(); // a card shows as soon as its agent is found
+            });
+        }
+        _ui.Post(() =>
+        {
+            bool first = IsLooking;
+            IsLooking = false;
+            Sort();
+            if (first)
             {
-                d = AgentDetection.None;
+                OthersExpanded = FoundCards.Count == 0;
             }
-            _ui.Post(() => card.Detected(d));
-        }));
-        _ui.Post(Sort);
+        });
     }
 
-    /// <summary>Installed agents first, then the others in catalog order, the unsupported ones last.</summary>
+    private async Task<(AgentCardViewModel Card, AgentDetection Found)> DetectAsync(AgentCardViewModel card)
+    {
+        try
+        {
+            return (card, await Task.Run(() => _detect(card.Definition, CancellationToken.None)));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return (card, AgentDetection.None);
+        }
+    }
+
+    /// <summary>Agents on this PC first, then the others in catalog order, the unsupported ones last.</summary>
     private void Sort()
     {
-        AgentCardViewModel[] sorted = [.. Cards.OrderBy(c => c.IsInstalled ? 0 : c.IsSupported ? 1 : 2)
+        AgentCardViewModel[] sorted = [.. Cards.OrderBy(c => c.IsFound ? 0 : c.IsSupported ? 1 : 2)
             .ThenBy(c => AgentCatalog.All.ToList().FindIndex(a => a.Id == c.Id))];
         for (int i = 0; i < sorted.Length; i++)
         {
@@ -511,12 +614,40 @@ public sealed partial class AgentsViewModel : ObservableObject
                 Cards.Move(at, i);
             }
         }
+        Fill(FoundCards, [.. sorted.Where(c => c.IsFound)]);
+        if (!IsLooking)
+        {
+            Fill(OtherCards, [.. sorted.Where(c => !c.IsFound)]);
+            HasOthers = OtherCards.Count > 0;
+        }
+    }
+
+    /// <summary>Makes a list hold <paramref name="cards"/>, moving and inserting only what differs (the page keeps its
+    /// scroll position).</summary>
+    private static void Fill(ObservableCollection<AgentCardViewModel> list, AgentCardViewModel[] cards)
+    {
+        for (int i = 0; i < cards.Length; i++)
+        {
+            int at = list.IndexOf(cards[i]);
+            if (at < 0)
+            {
+                list.Insert(i, cards[i]);
+            }
+            else if (at != i)
+            {
+                list.Move(at, i);
+            }
+        }
+        while (list.Count > cards.Length)
+        {
+            list.RemoveAt(list.Count - 1);
+        }
     }
 
     /// <summary>Recomputes every card (the endpoint or a configuration changed).</summary>
     public void RefreshCards()
     {
-        foreach (AgentCardViewModel card in Cards)
+        foreach (AgentCardViewModel card in AllCards)
         {
             card.Refresh();
         }
@@ -525,13 +656,32 @@ public sealed partial class AgentsViewModel : ObservableObject
 
     // ---- Launch ----
 
-    /// <summary>Launches <paramref name="card"/>'s agent in <paramref name="folder"/> (null: the last folder, or a
-    /// picked one the first time or with <paramref name="browse"/>). Starts the server first when it is off.</summary>
-    public async Task LaunchAsync(AgentCardViewModel card, string? folder, bool browse = false)
+    /// <summary>The folder the next launch of <paramref name="card"/> uses: the one chosen on the card, else its last
+    /// one, else the last of any agent; null when there is none.</summary>
+    internal string? FolderFor(AgentCardViewModel card) => _folders.GetValueOrDefault(card.Id)
+        ?? Settings.LaunchedAgents.FirstOrDefault(l => l.Id == card.Id)?.Folder ?? Settings.AgentFolders.FirstOrDefault();
+
+    internal void UseFolder(AgentCardViewModel card, string folder)
+    {
+        _folders[card.Id] = folder;
+        card.Refresh();
+    }
+
+    internal async Task BrowseFolderAsync(AgentCardViewModel card)
+    {
+        if (await Dialogs.PickFolderAsync() is { } folder)
+        {
+            UseFolder(card, folder);
+        }
+    }
+
+    /// <summary>Launches <paramref name="card"/>'s agent in <paramref name="folder"/> (null: the folder the card shows,
+    /// or a picked one when it has none). Starts the server first when it is off.</summary>
+    public async Task LaunchAsync(AgentCardViewModel card, string? folder)
     {
         Error = null;
         Message = null;
-        folder ??= browse ? null : Settings.LaunchedAgents.FirstOrDefault(l => l.Id == card.Id)?.Folder ?? Settings.AgentFolders.FirstOrDefault();
+        folder ??= FolderFor(card);
         if (folder is null || !Directory.Exists(folder))
         {
             folder = await Dialogs.PickFolderAsync();
@@ -547,6 +697,7 @@ public sealed partial class AgentsViewModel : ObservableObject
             if (!card.IsInstalled)
             {
                 Error = Loc.Format("Agents_NoLongerInstalled", card.Name);
+                Sort();
                 return;
             }
         }
@@ -604,6 +755,7 @@ public sealed partial class AgentsViewModel : ObservableObject
         {
             Settings.AgentFolders.RemoveRange(MaxRecentFolders, Settings.AgentFolders.Count - MaxRecentFolders);
         }
+        _folders.Remove(id); // the last folder says the same from now on
         Settings.LaunchedAgents.RemoveAll(l => l.Id == id);
         Settings.LaunchedAgents.Insert(0, new LaunchedAgent { Id = id, Folder = folder });
         _server.Shell.Save();
@@ -654,6 +806,10 @@ public sealed partial class AgentsViewModel : ObservableObject
             return;
         }
         ConfigPreview preview = Store.PreviewApply(card.Id, card.Name, patch, e.Mask, e.HasKey);
+        if (preview.CanApply && card.Definition.ApplyWarning is { } more)
+        {
+            preview = preview with { Warning = preview.Warning is { } w ? Loc.Format("Agents_TwoSentences", w, more) : more };
+        }
         ConfigChoice choice = await Dialogs.ShowConfigPreviewAsync(preview);
         if (choice == ConfigChoice.Snippet)
         {
@@ -668,7 +824,7 @@ public sealed partial class AgentsViewModel : ObservableObject
         {
             Store.Apply(preview, e);
             Promise(e);
-            Message = Loc.Format("Agents_Applied", card.Name, preview.File);
+            Message = card.IsDesktop ? Loc.Format("Agents_Connected", card.Name, preview.File) : Loc.Format("Agents_Applied", card.Name, preview.File);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -696,7 +852,7 @@ public sealed partial class AgentsViewModel : ObservableObject
         try
         {
             Store.Revert(preview, restoreBackup: choice == ConfigChoice.RestoreBackup);
-            Message = Loc.Format("Agents_Reverted", card.Name, preview.File);
+            Message = card.IsDesktop ? Loc.Format("Agents_Restored", card.Name, preview.File) : Loc.Format("Agents_Reverted", card.Name, preview.File);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -710,7 +866,7 @@ public sealed partial class AgentsViewModel : ObservableObject
     public async Task OfferUpdateAllAsync()
     {
         RefreshCards();
-        AgentCardViewModel[] stale = [.. Cards.Where(c => c.Config == ConfigState.OutOfDate)];
+        AgentCardViewModel[] stale = [.. AllCards.Where(c => c.Config == ConfigState.OutOfDate)];
         if (stale.Length == 0)
         {
             return;
@@ -736,23 +892,8 @@ public sealed partial class AgentsViewModel : ObservableObject
         var failed = new List<string>();
         foreach (AppliedConfig record in Store.Records)
         {
-            AgentCardViewModel? card = Cards.FirstOrDefault(c => c.Id == record.Agent);
-            AgentContext? c = card is null ? null : ContextFor(card);
-            ConfigPatch? patch = c is null ? null : card!.Definition.Patch?.Invoke(c);
-            if (card is null || patch is null || Store.PreviewRevert(card.Id, card.Name, patch, c!.Endpoint.Mask) is not { CanApply: true } preview)
-            {
-                failed.Add(card?.Name ?? record.Agent);
-                continue;
-            }
-            try
-            {
-                Store.Revert(preview);
-                done.Add(card.Name);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-            {
-                failed.Add(card.Name);
-            }
+            AgentCardViewModel? card = AllCards.FirstOrDefault(c => c.Id == record.Agent);
+            (card is not null && RevertNow(card) is null ? done : failed).Add(card?.Name ?? record.Agent);
         }
         RefreshCards();
         string separator = Loc.Get("Agents_ListSeparator");
@@ -762,6 +903,139 @@ public sealed partial class AgentsViewModel : ObservableObject
             : done.Count == 0 ? notRemoved
             : failed.Count == 0 ? removed
             : Loc.Format("Agents_TwoSentences", removed, notRemoved);
+    }
+
+    /// <summary>Removes <paramref name="card"/>'s recorded configuration without a preview; null when it is out, else
+    /// why not.</summary>
+    private string? RevertNow(AgentCardViewModel card)
+    {
+        AgentContext c = ContextFor(card);
+        if (card.Definition.Patch?.Invoke(c) is not { } patch || Store.PreviewRevert(card.Id, card.Name, patch, c.Endpoint.Mask) is not { } preview)
+        {
+            return Loc.Get("Agents_Config_NothingToWrite");
+        }
+        if (!preview.CanApply)
+        {
+            return preview.Refusal;
+        }
+        try
+        {
+            Store.Revert(preview);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return ex.Message;
+        }
+    }
+
+    // ---- Desktop apps ----
+
+    /// <summary>The desktop apps whose default model is this server now: they fail while it is off.</summary>
+    private AgentCardViewModel[] ConnectedDesktops()
+    {
+        AgentCardViewModel[] desktops = [.. AllCards.Where(c => c.IsDesktop)];
+        foreach (AgentCardViewModel card in desktops)
+        {
+            card.Refresh();
+        }
+        return [.. desktops.Where(c => c.Config != ConfigState.None)];
+    }
+
+    public bool HasConnectedDesktop => ConnectedDesktops().Length > 0;
+
+    /// <summary>Before the server stops or the app quits: a connected desktop app would then have no model, so the
+    /// user may restore it first. False: do not stop (cancelled, or a restore that did not work).</summary>
+    public Task<bool> ConfirmServerStopAsync()
+    {
+        // Stop and Quit may both ask, from the window and the tray: one question, one answer.
+        if (_confirmingStop is not { IsCompleted: false })
+        {
+            _confirmingStop = AskBeforeStopAsync();
+        }
+        return _confirmingStop;
+    }
+
+    private Task<bool>? _confirmingStop;
+
+    private async Task<bool> AskBeforeStopAsync()
+    {
+        AgentCardViewModel[] connected = ConnectedDesktops();
+        if (connected.Length == 0)
+        {
+            return true;
+        }
+        string names = string.Join(Loc.Get("Agents_ListSeparator"), connected.Select(c => c.Name));
+        switch (await Dialogs.ChooseAsync(Loc.Format("Agents_StopConnectedTitle", names), Loc.Format("Agents_StopConnected", names),
+            Loc.Get("Agents_StopRestore"), Loc.Get("Agents_StopKeep")))
+        {
+            case DialogAnswer.Secondary:
+                return true;
+            case DialogAnswer.Primary:
+                foreach (AgentCardViewModel card in connected)
+                {
+                    if (card.Config == ConfigState.Modified)
+                    {
+                        await RevertAsync(card); // the user edited it: with the preview that shows what goes
+                    }
+                    else
+                    {
+                        Error = RevertNow(card);
+                        card.Refresh();
+                    }
+                    if (card.Config != ConfigState.None)
+                    {
+                        if (Error is not null)
+                        {
+                            NavigateRequested?.Invoke(AppPage.Agents); // the page that shows why
+                        }
+                        return false;
+                    }
+                }
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Opens the desktop app, in the agent's folder when it takes one.</summary>
+    internal void OpenDesktop(AgentCardViewModel card)
+    {
+        // Only a folder the card shows: without the command-line agent there is no folder button.
+        string? folder = Cards.FirstOrDefault(c => c.Desktop == card) is { HasLaunch: true } agent ? agent.LaunchFolder : null;
+        string? target = card.Definition.OpenLink is { } link && folder is not null && Directory.Exists(folder) ? link(folder) : card.Detection.Executable;
+        if (target is not null)
+        {
+            Dialogs.OpenFile(target);
+        }
+    }
+
+    /// <summary>Saves the configuration the program imports itself, then says how.</summary>
+    internal async Task ExportAsync(AgentCardViewModel card)
+    {
+        Error = null;
+        Message = null;
+        if (card.Definition is not { Export: { } export, Snippet: { } snippet } || await TellAsync() is not { } e)
+        {
+            return;
+        }
+        AgentContext c = ContextFor(card, e);
+        LaunchFile file = export(c);
+        if (await Dialogs.PickSaveFileAsync(file.Path) is not { } path)
+        {
+            return;
+        }
+        try
+        {
+            AtomicFile.WriteAllText(path, file.Content);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Error = ex.Message;
+            return;
+        }
+        Promise(e);
+        await Dialogs.ShowTextAsync(Loc.Format("Agents_ExportTitle", card.Name), Loc.Format("Agents_ExportIntro", path, snippet(c).HowToSelect), file.Content);
     }
 
     // ---- Snippet and Details ----

@@ -1,0 +1,12 @@
+# DirectLLM: these lines make the local model Codex's default. Restore in DirectLLM removes them.
+model = "directllm" # DirectLLM
+model_provider = "directllm" # DirectLLM
+model_context_window = 61440 # DirectLLM
+model_catalog_json = "C:/home/.codex/directllm-models.json" # DirectLLM
+
+[model_providers.directllm] # DirectLLM
+name = "DirectLLM"
+base_url = "http://127.0.0.1:3556/v1"
+wire_api = "responses"
+experimental_bearer_token = "directllm"
+stream_idle_timeout_ms = 600000

@@ -136,7 +136,8 @@ public partial class App : Application
             ShowWindow();
             _window!.ShowModels();
         };
-        _services.Tray.QuitRequested += () => QuitAsync().Forget("quit");
+        _services.Tray.QuitRequested += () => RequestQuitAsync().Forget("quit");
+        _services.ServerView.ConfirmStop = ConfirmServerStopAsync;
         _services.Tray.RefreshStartupAsync().Forget("reading the startup task");
         StartAsync().Forget("restoring the model and the server");
         if (!Arguments.Tray)
@@ -168,7 +169,7 @@ public partial class App : Application
                 }
                 else
                 {
-                    QuitAsync().Forget("quit");
+                    RequestQuitAsync().Forget("quit");
                 }
             };
             StartWindowAsync(_window).Forget("starting the window");
@@ -183,6 +184,43 @@ public partial class App : Application
         window.IsForeground = true;
         window.AppWindow.Show();
         window.Activate();
+    }
+
+    /// <summary>Asks what to do with a desktop app that is connected to the server, in the window (Stop and Quit may
+    /// come from the tray); true at once when there is none.</summary>
+    private async Task<bool> ConfirmServerStopAsync()
+    {
+        if (!_services!.Agents.HasConnectedDesktop)
+        {
+            return true;
+        }
+        ShowWindow();
+        await _window!.WhenLoaded;
+        return await _services.Agents.ConfirmServerStopAsync();
+    }
+
+    private bool _askingToQuit;
+
+    /// <summary>Quit as the user asks for it: a running server's connected desktop apps are asked about first.</summary>
+    private async Task RequestQuitAsync()
+    {
+        if (_askingToQuit || _quitting)
+        {
+            return;
+        }
+        _askingToQuit = true;
+        try
+        {
+            if (_services is { ServerView.IsRunning: true } && !await ConfirmServerStopAsync())
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _askingToQuit = false;
+        }
+        await QuitAsync();
     }
 
     /// <summary>Stops the server, disposes the engine, removes the tray icon and exits.</summary>
