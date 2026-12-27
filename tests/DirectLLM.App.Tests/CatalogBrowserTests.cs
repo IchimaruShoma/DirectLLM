@@ -106,8 +106,8 @@ public class CatalogBrowserTests
         models.Data = Data(installed);
         host.Plan = new PlanSummary
         {
-            ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "", Device = "GPU", Placement = "", Vram = "",
-            Ram = "", ContextSize = 4096, EstimatedTokensPerSecond = 200, EstimatedCpuTokensPerSecond = 20, Calibrated = true,
+            ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "", Adapter = "GPU",
+            ContextSize = 4096, EstimatedTokensPerSecond = 200, EstimatedCpuTokensPerSecond = 20, Calibrated = true,
             PlanText = "",
         };
         await landing.RefreshAsync();
@@ -285,8 +285,8 @@ public class CatalogBrowserTests
         File.WriteAllText(local, "");
         host.Plan = new PlanSummary
         {
-            ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "", Device = "GPU", Placement = "", Vram = "",
-            Ram = "", ContextSize = 4096, EstimatedTokensPerSecond = 200, EstimatedCpuTokensPerSecond = 20, Calibrated = true,
+            ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "", Adapter = "GPU",
+            ContextSize = 4096, EstimatedTokensPerSecond = 200, EstimatedCpuTokensPerSecond = 20, Calibrated = true,
             PlanText = "",
         };
         dialogs.OnAddModel = async add =>

@@ -154,8 +154,8 @@ public class LandingViewModelTests
         };
         host.Plan = new PlanSummary
         {
-            ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "", Device = "GPU", Placement = "", Vram = "",
-            Ram = "", ContextSize = 4096, EstimatedTokensPerSecond = 200, EstimatedCpuTokensPerSecond = 20, Calibrated = true,
+            ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "", Adapter = "GPU",
+            ContextSize = 4096, EstimatedTokensPerSecond = 200, EstimatedCpuTokensPerSecond = 20, Calibrated = true,
             PlanText = "",
         };
         await landing.RefreshAsync();

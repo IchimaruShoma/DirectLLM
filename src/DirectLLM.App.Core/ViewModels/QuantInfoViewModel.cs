@@ -21,10 +21,10 @@ public sealed class QuantInfoViewModel
         _mix = mix;
         Title = _tag.Raw.Length == 0 ? Loc.Get("Quant_NoTag") : Describe() is { } d ? Loc.Format("Quant_Title", _tag.Raw, d) : _tag.Raw;
         Summary = string.Join(" · ", new[] { _tag.Raw, BitsText }.Where(s => s.Length > 0));
-        Method = string.Join("\n", new[] { MethodText(), MixText() }.OfType<string>());
+        Method = string.Join("\n", new[] { MethodText(), MixText(), OtherTypesText() }.OfType<string>());
         File = string.Join(Loc.Get("Quant_FileSeparator"), new[] { SharesText(), AverageText(), Format.Bytes(size) }.OfType<string>());
         Cost = CostText() ?? "";
-        Comparison = estimate is null ? "" : string.Join("\n", (others ?? []).Select(o => Compare(estimate, o, rough)));
+        Comparison = estimate is null ? "" : ComparisonText(estimate, (others ?? []).ToArray(), rough);
     }
 
     /// <summary>The info of <paramref name="estimate"/>'s file, compared with the same model's other files in
@@ -41,6 +41,9 @@ public sealed class QuantInfoViewModel
 
     /// <summary>"4.9 bits/weight", empty when the header was not read.</summary>
     public string BitsText => _mix is null ? "" : Loc.Format("Quant_BitsPerWeight", _mix.BitsPerWeight);
+
+    /// <summary>All sections as one text: what a screen reader says when the card gets the focus.</summary>
+    public string AccessibleText => string.Join("\n", new[] { Title, Method, File, Cost, Comparison }.Where(s => s.Length > 0));
 
     /// <summary>The info button's accessible name.</summary>
     public string ButtonName => Loc.Format("Quant_About", _tag.Raw.Length == 0 ? Title : _tag.Raw);
@@ -100,6 +103,9 @@ public sealed class QuantInfoViewModel
         _ => null,
     };
 
+    /// <summary>That the method is of the type the tag names, not of the whole file.</summary>
+    private string? OtherTypesText() => _tag.Family is QuantFamily.Unknown or QuantFamily.Unquantized ? null : Loc.Get("Quant_OtherTypes");
+
     /// <summary>What the prefix or the suffix says about the mix.</summary>
     private string? MixText() => _tag switch
     {
@@ -126,9 +132,15 @@ public sealed class QuantInfoViewModel
 
     private string? AverageText() => _mix is null ? null : Loc.Format("Quant_Average", BitsText);
 
-    private static string Compare(Estimate self, Estimate other, bool rough)
+    private static string ComparisonText(Estimate self, Estimate[] others, bool rough) =>
+        string.Join("\n", others.Select(o => Compare(self, o, rough,
+            tagIsUnique: others.Append(self).Count(v => v.Entry.Quant == o.Entry.Quant) == 1)));
+
+    /// <param name="tagIsUnique">No other file of the model has <paramref name="other"/>'s tag: it needs no
+    /// publisher.</param>
+    private static string Compare(Estimate self, Estimate other, bool rough, bool tagIsUnique)
     {
-        string name = other.Entry.Quant == self.Entry.Quant
+        string name = !tagIsUnique
             ? $"{other.Entry.Quant} ({ModelNames.PublisherOf(other.Entry)})" : other.Entry.Quant;
         double percent = Math.Round((1 - (double)self.Entry.Size / other.Entry.Size) * 100);
         string size = percent switch

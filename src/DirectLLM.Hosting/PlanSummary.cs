@@ -6,13 +6,20 @@ using ContextSize_ = DirectLLM.Runtime.ContextSize;
 namespace DirectLLM.Hosting;
 
 /// <summary>The facts of <c>dllm plan</c> as data: the model, the hardware and the placement plan, read from one
-/// <see cref="PlanReport"/>. <c>dllm plan</c> prints <see cref="Lines"/>; the app's plan dialog shows the rows
-/// (<see cref="Device"/>, <see cref="Placement"/>, <see cref="Vram"/> and the rest). Both come from here so they
-/// cannot drift (docs/design-app.md, "Model menu and plan dialog").</summary>
+/// <see cref="PlanReport"/>. <c>dllm plan</c> prints <see cref="Lines"/>; the app's plan dialog builds its
+/// rows from the values in its own language. Both come from here so they cannot drift (docs/design-app.md, "Model menu
+/// and plan dialog").</summary>
 public sealed record PlanSummary
 {
     /// <summary>The file name without its extension (the model id).</summary>
     public required string ModelId { get; init; }
+
+    /// <summary>The model's own name, architecture and file size, and its experts (0 without).</summary>
+    public string ModelName { get; init; } = "";
+    public string Architecture { get; init; } = "";
+    public ulong FileBytes { get; init; }
+    public int ExpertCount { get; init; }
+    public int ExpertUsedCount { get; init; }
 
     /// <summary>"Qwen3 0.6B (qwen3), 28 layers, file 0.60 GiB" and the MoE expert counts.</summary>
     public required string ModelLine { get; init; }
@@ -30,17 +37,21 @@ public sealed record PlanSummary
     /// prior, forced, only candidate); empty without a GPU.</summary>
     public IReadOnlyList<string> KernelLines { get; init; } = [];
 
-    /// <summary>The adapter's name, or "CPU only" when the plan has no GPU.</summary>
-    public required string Device { get; init; }
+    /// <summary>The adapter's name; null when the plan runs on the CPU alone.</summary>
+    public string? Adapter { get; init; }
 
-    /// <summary>"28/28 layers on the GPU, experts cached (12 slots)" or "CPU only".</summary>
-    public required string Placement { get; init; }
+    /// <summary>The layers on the GPU, and all of them.</summary>
+    public int GpuLayers { get; init; }
+    public int LayerCount { get; init; }
 
-    /// <summary>"0.9 of 12.9 GiB usable".</summary>
-    public required string Vram { get; init; }
+    /// <summary>Where the experts are; null for a dense model.</summary>
+    internal ExpertPlacement? Experts { get; init; }
 
-    /// <summary>"0.6 GiB; 23.2 GiB free".</summary>
-    public required string Ram { get; init; }
+    /// <summary>The VRAM the plan takes and what it could use, and the RAM it takes and what is free, in bytes.</summary>
+    public ulong VramBytes { get; init; }
+    public ulong VramUsableBytes { get; init; }
+    public ulong RamBytes { get; init; }
+    public ulong RamFreeBytes { get; init; }
 
     public required int ContextSize { get; init; }
 
@@ -79,8 +90,8 @@ public sealed record PlanSummary
     /// <summary>How well the plan serves code agents (<c>auto:N</c> plans; null otherwise).</summary>
     internal AgentFit? AgentFit { get; init; }
 
-    /// <summary>What an <c>auto:N</c> plan paid from the first token, or why it stayed short.</summary>
-    public string? AgentNote { get; init; }
+    /// <summary>What an <c>auto:N</c> plan paid from the first token.</summary>
+    internal AgentCost? AgentCost { get; init; }
 
     /// <summary>The decode estimates of the plan's side with the context empty and full, tok/s.</summary>
     public double EmptyTokensPerSecond { get; init; }
@@ -95,6 +106,10 @@ public sealed record PlanSummary
 
     /// <summary>The speed warnings of an agent plan (<see cref="PlacementPlan.AgentSpeedWarnings"/>).</summary>
     public IReadOnlyList<string> AgentWarnings { get; init; } = [];
+
+    /// <summary>Which of the warnings <see cref="AgentWarnings"/> has.</summary>
+    public bool SlowAgentDecode { get; init; }
+    public bool SlowAgentPrefill { get; init; }
 
     /// <summary>For a plain-auto plan under the agent minimum: the context <c>auto:64K</c> would give and its decode
     /// estimate with the context half full; null otherwise.</summary>
@@ -127,7 +142,7 @@ public sealed record PlanSummary
                     break;
                 case { } fit:
                     lines.Add($"  For agents: {window}; {speeds}{turn}");
-                    if (AgentNote is { } paid)
+                    if (AgentCost is { } paid)
                     {
                         lines.Add($"  Gave up: {paid}");
                     }
@@ -170,8 +185,6 @@ public sealed record PlanSummary
 
     private static string Seconds(double s) => s >= 120 ? $"{s / 60:F0} min" : $"{s:F0} s";
 
-    public const string CpuOnly = "CPU only";
-
     /// <summary>The summary of <paramref name="report"/>. <paramref name="goal"/>: the context goal the plan was made
     /// with (<see cref="ContextSize.ToString"/>). <paramref name="agent"/>: for a plain-auto plan, the plan the agent
     /// goal (<c>auto:64K</c>) would make, named when it gives more than plain auto under the agent minimum.</summary>
@@ -187,11 +200,15 @@ public sealed record PlanSummary
         ulong ffn = inventory.FfnBytes.Aggregate(0UL, (a, b) => a + b);
         ulong moe = inventory.MoeSharedBytes.Aggregate(0UL, (a, b) => a + b);
         bool gpu = plan.AutoUsesGpu;
-        string placement = !gpu ? CpuOnly
-            : $"{plan.GpuLayers}/{plan.LayerCount} layers on the GPU" + (plan.IsMoe ? $", experts {plan.ExpertModeText}" : "");
+        bool warn = plan.AgentFit is not null || goal is null;
         return new PlanSummary
         {
             ModelId = Gguf.GgufFile.ModelName(path),
+            ModelName = c.Name,
+            Architecture = c.Architecture,
+            FileBytes = inventory.FileBytes,
+            ExpertCount = c.IsMoe ? c.ExpertCount : 0,
+            ExpertUsedCount = c.IsMoe ? c.ExpertUsedCount : 0,
             ModelLine = $"{c.Name} ({c.Architecture}), {c.LayerCount} layers" +
                         (c.IsMoe ? $", {c.ExpertCount} experts top-{c.ExpertUsedCount}" : "") + $", file {G(inventory.FileBytes)}",
             InventoryLine = $"attention {G(attn)}, dense ffn {G(ffn)}, router+norms {G(moe)}, experts {G(inventory.TotalExpertBytes)}" +
@@ -200,10 +217,14 @@ public sealed record PlanSummary
             HardwareLine = hw.GpuAvailable ? $"{hw.Adapter}, {hw.DescribeVram()}; {hw.DescribeRam()}" : $"no GPU, {hw.DescribeRam()}",
             GpuCapsLine = hw.Caps?.Describe(),
             KernelLines = hw.Kernels.Lines().ToArray(),
-            Device = gpu ? hw.Adapter : CpuOnly,
-            Placement = placement,
-            Vram = gpu ? $"{Format.GiB(plan.TotalBytes)} of {Format.GiB(plan.AvailableBytes)} usable" : "none",
-            Ram = $"{Format.GiB(plan.RamBytes)}; {Format.GiB(hw.RamAvailable)} free",
+            Adapter = gpu ? hw.Adapter : null,
+            GpuLayers = gpu ? plan.GpuLayers : 0,
+            LayerCount = plan.LayerCount,
+            Experts = plan.IsMoe ? plan.Experts : null,
+            VramBytes = gpu ? plan.TotalBytes : 0,
+            VramUsableBytes = gpu ? plan.AvailableBytes : 0,
+            RamBytes = plan.RamBytes,
+            RamFreeBytes = hw.RamAvailable,
             ContextSize = plan.ContextSize,
             EstimatedTokensPerSecond = gpu ? plan.EstimatedTokensPerSecond : plan.EstimatedCpuTokensPerSecond,
             EstimatedCpuTokensPerSecond = plan.EstimatedCpuTokensPerSecond,
@@ -217,13 +238,15 @@ public sealed record PlanSummary
             PlanText = plan.Describe(),
             Goal = goal,
             AgentFit = plan.AgentFit,
-            AgentNote = plan.AgentNote,
+            AgentCost = plan.AgentCost,
             EmptyTokensPerSecond = gpu || plan.GpuLayers == 0 ? plan.EstimatedEmptyTokensPerSecond : plan.EstimatedCpuTokensPerSecond,
             FullTokensPerSecond = gpu || plan.GpuLayers == 0 ? plan.EstimatedFullTokensPerSecond : plan.EstimatedCpuTokensPerSecond,
             ColdPrefillTokensPerSecond = plan.EstimatedColdPrefillTokensPerSecond,
             ColdTurnSeconds = plan.ColdTurnSeconds,
             SteadyTurnSeconds = plan.SteadyTurnSeconds,
-            AgentWarnings = plan.AgentFit is not null || goal is null ? plan.AgentSpeedWarnings : [],
+            AgentWarnings = warn ? plan.AgentSpeedWarnings : [],
+            SlowAgentDecode = warn && plan.SlowAgentDecode,
+            SlowAgentPrefill = warn && plan.SlowAgentPrefill,
             AgentAlternative = plan.AgentFit is null && goal == "auto" && plan.ContextSize < ContextSize_.AgentMinimum &&
                                agent?.Plan is { } a && a.ContextSize > plan.ContextSize
                 ? (a.ContextSize, a.EstimatedTokensPerSecond)

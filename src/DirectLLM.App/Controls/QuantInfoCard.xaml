@@ -2,7 +2,9 @@
 <UserControl
     x:Class="DirectLLM.App.Controls.QuantInfoCard"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="True" UseSystemFocusVisuals="True" FocusVisualMargin="-8"
+    AutomationProperties.Name="{x:Bind Info.AccessibleText, Mode=OneWay}">
 
     <UserControl.Resources>
         <Style x:Key="Head" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">

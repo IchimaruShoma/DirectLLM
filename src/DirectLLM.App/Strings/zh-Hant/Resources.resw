@@ -2294,34 +2294,34 @@
     <value>{0}，用於混合專家（MoE）模型的混合</value>
   </data>
   <data name="Quant_MethodBlock" xml:space="preserve">
-    <value>權重分成小塊，存成 {0} 位元整數，每塊有一個縮放，沒有偏移。</value>
+    <value>標籤所指的類型：權重分成小塊，存成 {0} 位元整數，每塊有一個縮放，沒有偏移。</value>
   </data>
   <data name="Quant_MethodBlockOffset" xml:space="preserve">
-    <value>權重分成小塊，存成 {0} 位元整數，每塊有自己的縮放和偏移。</value>
+    <value>標籤所指的類型：權重分成小塊，存成 {0} 位元整數，每塊有自己的縮放和偏移。</value>
   </data>
   <data name="Quant_MethodK" xml:space="preserve">
-    <value>權重分成小塊，存成 {0} 位元整數，每塊有自己的縮放，縮放本身也壓縮成小整數。</value>
+    <value>標籤所指的類型：權重分成小塊，存成 {0} 位元整數，每塊有自己的縮放，縮放本身也壓縮成小整數。</value>
   </data>
   <data name="Quant_MethodKOffset" xml:space="preserve">
-    <value>權重分成小塊，存成 {0} 位元整數，每塊有自己的縮放和偏移，它們本身也壓縮成小整數。</value>
+    <value>標籤所指的類型：權重分成小塊，存成 {0} 位元整數，每塊有自己的縮放和偏移，它們本身也壓縮成小整數。</value>
   </data>
   <data name="Quant_MethodCodebook" xml:space="preserve">
-    <value>權重按小組儲存，每組對應固定碼本中的一個項目，再按塊縮放。</value>
+    <value>標籤所指的類型：權重按小組儲存，每組對應固定碼本中的一個項目，再按塊縮放。</value>
   </data>
   <data name="Quant_MethodNonLinear" xml:space="preserve">
-    <value>每個權重存成 4 位元索引，指向固定表中 16 個間隔不均勻的值，每塊有自己的縮放。</value>
+    <value>標籤所指的類型：每個權重存成 4 位元索引，指向固定表中 16 個間隔不均勻的值，每塊有自己的縮放。</value>
   </data>
   <data name="Quant_MethodMxfp4" xml:space="preserve">
-    <value>權重分成小塊，存成 4 位元浮點數，每塊有一個 2 的冪次縮放。</value>
+    <value>標籤所指的類型：權重分成小塊，存成 4 位元浮點數，每塊有一個 2 的冪次縮放。</value>
   </data>
   <data name="Quant_MethodTernary" xml:space="preserve">
-    <value>每個權重只存為 -1、0 或 1，每塊有一個縮放。</value>
+    <value>標籤所指的類型：每個權重只存為 -1、0 或 1，每塊有一個縮放。</value>
   </data>
   <data name="Quant_MethodFloat" xml:space="preserve">
-    <value>權重保留為 {0} 位元浮點數，不做量化。</value>
+    <value>標籤所指的類型：權重保留為 {0} 位元浮點數，不做量化。</value>
   </data>
   <data name="Quant_MixK" xml:space="preserve">
-    <value>後綴是混合的級別：一部分張量可能改用其他類型，S、M、L 的檔案依次變大。</value>
+    <value>後綴是混合的級別：S、M、L 的檔案依次變大。</value>
   </data>
   <data name="Quant_MixI" xml:space="preserve">
     <value>後綴是 {0} 位元這一級內的大小：XXS、XS、S、M 的檔案依次變大。</value>
@@ -2330,16 +2330,16 @@
     <value>後綴 _MOE 表示專為混合專家（MoE）模型準備的混合。</value>
   </data>
   <data name="Quant_MixOwn" xml:space="preserve">
-    <value>UD- 表示發布者使用自己的混合方案，實際內容見「此檔案」。</value>
+    <value>UD- 表示發布者使用自己的混合方案。</value>
   </data>
   <data name="Quant_CostLevels" xml:space="preserve">
     <value>按 {0} 位元儲存的權重在塊內最多只有 {1} 級取值，輸出會與原始模型有偏差；位元數越少，偏差通常越大。</value>
   </data>
   <data name="Quant_CostCodebook" xml:space="preserve">
-    <value>每組權重只能取碼本裡已有的組合，輸出會與原始模型有偏差；位元數越少，偏差通常越大。</value>
+    <value>這樣儲存的每組權重只能取碼本裡已有的組合，輸出會與原始模型有偏差；位元數越少，偏差通常越大。</value>
   </data>
   <data name="Quant_CostTernary" xml:space="preserve">
-    <value>每個權重在塊內只有 3 級取值，除非模型本來就用三值權重訓練，否則輸出會與原始模型有偏差。</value>
+    <value>這樣儲存的權重在塊內只有 3 級取值，除非模型本來就用三值權重訓練，否則輸出會與原始模型有偏差。</value>
   </data>
   <data name="Quant_CostNone" xml:space="preserve">
     <value>沒有量化帶來的損失；代價是檔案更大，佔用更多記憶體和頻寬。</value>
@@ -2379,5 +2379,71 @@
   </data>
   <data name="Quant_HeadCompare.Text" xml:space="preserve">
     <value>對比</value>
+  </data>
+  <data name="Quant_OtherTypes" xml:space="preserve">
+    <value>一個檔案裡可能有部分張量使用其他類型，實際情況見「此檔案」。</value>
+  </data>
+  <data name="Plan_LabelVram" xml:space="preserve">
+    <value>顯示記憶體</value>
+  </data>
+  <data name="Plan_LabelRam" xml:space="preserve">
+    <value>記憶體</value>
+  </data>
+  <data name="Plan_Model" xml:space="preserve">
+    <value>{0}（{1}），{2} 層，檔案 {3}</value>
+  </data>
+  <data name="Plan_ModelMoe" xml:space="preserve">
+    <value>{0}（{1}），{2} 層，{3} 個專家，每個 token 用 {4} 個，檔案 {5}</value>
+  </data>
+  <data name="Plan_CpuOnly" xml:space="preserve">
+    <value>僅用 CPU</value>
+  </data>
+  <data name="Plan_Layers" xml:space="preserve">
+    <value>{0}/{1} 層在顯示卡上</value>
+  </data>
+  <data name="Plan_ExpertsVram" xml:space="preserve">
+    <value>專家在顯示記憶體中</value>
+  </data>
+  <data name="Plan_ExpertsCached" xml:space="preserve">
+    <value>專家快取在顯示記憶體中（{0} 個槽位）</value>
+  </data>
+  <data name="Plan_ExpertsCpu" xml:space="preserve">
+    <value>專家在 CPU 上</value>
+  </data>
+  <data name="Plan_ExpertsCpuPrefill" xml:space="preserve">
+    <value>專家在 CPU 上（處理提示時使用 {0} 個顯示記憶體槽位）</value>
+  </data>
+  <data name="Plan_Vram" xml:space="preserve">
+    <value>佔用 {0}，可用上限 {1}</value>
+  </data>
+  <data name="Plan_VramNone" xml:space="preserve">
+    <value>不使用</value>
+  </data>
+  <data name="Plan_Ram" xml:space="preserve">
+    <value>佔用 {0}，目前空閒 {1}</value>
+  </data>
+  <data name="Plan_SlowDecode" xml:space="preserve">
+    <value>上下文滿時預估 {0} tok/s</value>
+  </data>
+  <data name="Plan_SlowPrefill" xml:space="preserve">
+    <value>處理提示預估 {0} tok/s，{1}K 的首個請求約需 {2} 秒</value>
+  </data>
+  <data name="Plan_PaidLayer" xml:space="preserve">
+    <value>多 1 層放在 CPU 上</value>
+  </data>
+  <data name="Plan_PaidLayers" xml:space="preserve">
+    <value>多 {0} 層放在 CPU 上</value>
+  </data>
+  <data name="Plan_PaidHead" xml:space="preserve">
+    <value>輸出頭放在 CPU 上</value>
+  </data>
+  <data name="Plan_PaidExperts" xml:space="preserve">
+    <value>{0}（原為：{1}）</value>
+  </data>
+  <data name="Plan_PaidDraftHead" xml:space="preserve">
+    <value>草稿頭放在 CPU 上</value>
+  </data>
+  <data name="Plan_Paid" xml:space="preserve">
+    <value>{0}；短對話預估 {1} tok/s，原為 {2}（上下文滿時 {3}）</value>
   </data>
 </root>

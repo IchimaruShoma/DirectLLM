@@ -2294,34 +2294,34 @@
     <value>{0}，用于混合专家（MoE）模型的混合</value>
   </data>
   <data name="Quant_MethodBlock" xml:space="preserve">
-    <value>权重分成小块，存成 {0} 位整数，每块有一个缩放，没有偏移。</value>
+    <value>标签所指的类型：权重分成小块，存成 {0} 位整数，每块有一个缩放，没有偏移。</value>
   </data>
   <data name="Quant_MethodBlockOffset" xml:space="preserve">
-    <value>权重分成小块，存成 {0} 位整数，每块有自己的缩放和偏移。</value>
+    <value>标签所指的类型：权重分成小块，存成 {0} 位整数，每块有自己的缩放和偏移。</value>
   </data>
   <data name="Quant_MethodK" xml:space="preserve">
-    <value>权重分成小块，存成 {0} 位整数，每块有自己的缩放，缩放本身也压缩成小整数。</value>
+    <value>标签所指的类型：权重分成小块，存成 {0} 位整数，每块有自己的缩放，缩放本身也压缩成小整数。</value>
   </data>
   <data name="Quant_MethodKOffset" xml:space="preserve">
-    <value>权重分成小块，存成 {0} 位整数，每块有自己的缩放和偏移，它们本身也压缩成小整数。</value>
+    <value>标签所指的类型：权重分成小块，存成 {0} 位整数，每块有自己的缩放和偏移，它们本身也压缩成小整数。</value>
   </data>
   <data name="Quant_MethodCodebook" xml:space="preserve">
-    <value>权重按小组存储，每组对应固定码本中的一个条目，再按块缩放。</value>
+    <value>标签所指的类型：权重按小组存储，每组对应固定码本中的一个条目，再按块缩放。</value>
   </data>
   <data name="Quant_MethodNonLinear" xml:space="preserve">
-    <value>每个权重存成 4 位索引，指向固定表中 16 个间隔不均匀的值，每块有自己的缩放。</value>
+    <value>标签所指的类型：每个权重存成 4 位索引，指向固定表中 16 个间隔不均匀的值，每块有自己的缩放。</value>
   </data>
   <data name="Quant_MethodMxfp4" xml:space="preserve">
-    <value>权重分成小块，存成 4 位浮点数，每块有一个 2 的幂次缩放。</value>
+    <value>标签所指的类型：权重分成小块，存成 4 位浮点数，每块有一个 2 的幂次缩放。</value>
   </data>
   <data name="Quant_MethodTernary" xml:space="preserve">
-    <value>每个权重只存为 -1、0 或 1，每块有一个缩放。</value>
+    <value>标签所指的类型：每个权重只存为 -1、0 或 1，每块有一个缩放。</value>
   </data>
   <data name="Quant_MethodFloat" xml:space="preserve">
-    <value>权重保留为 {0} 位浮点数，不做量化。</value>
+    <value>标签所指的类型：权重保留为 {0} 位浮点数，不做量化。</value>
   </data>
   <data name="Quant_MixK" xml:space="preserve">
-    <value>后缀是混合的档位：一部分张量可能改用其他类型，S、M、L 的文件依次变大。</value>
+    <value>后缀是混合的档位：S、M、L 的文件依次变大。</value>
   </data>
   <data name="Quant_MixI" xml:space="preserve">
     <value>后缀是 {0} 位这一级内的大小：XXS、XS、S、M 的文件依次变大。</value>
@@ -2330,16 +2330,16 @@
     <value>后缀 _MOE 表示专为混合专家（MoE）模型准备的混合。</value>
   </data>
   <data name="Quant_MixOwn" xml:space="preserve">
-    <value>UD- 表示发布者使用自己的混合方案，实际内容见“此文件”。</value>
+    <value>UD- 表示发布者使用自己的混合方案。</value>
   </data>
   <data name="Quant_CostLevels" xml:space="preserve">
     <value>按 {0} 位存储的权重在块内最多只有 {1} 档取值，输出会与原始模型有偏差；位数越少，偏差通常越大。</value>
   </data>
   <data name="Quant_CostCodebook" xml:space="preserve">
-    <value>每组权重只能取码本里已有的组合，输出会与原始模型有偏差；位数越少，偏差通常越大。</value>
+    <value>这样存储的每组权重只能取码本里已有的组合，输出会与原始模型有偏差；位数越少，偏差通常越大。</value>
   </data>
   <data name="Quant_CostTernary" xml:space="preserve">
-    <value>每个权重在块内只有 3 档取值，除非模型本来就用三值权重训练，否则输出会与原始模型有偏差。</value>
+    <value>这样存储的权重在块内只有 3 档取值，除非模型本来就用三值权重训练，否则输出会与原始模型有偏差。</value>
   </data>
   <data name="Quant_CostNone" xml:space="preserve">
     <value>没有量化带来的损失；代价是文件更大，占用更多内存和带宽。</value>
@@ -2379,5 +2379,71 @@
   </data>
   <data name="Quant_HeadCompare.Text" xml:space="preserve">
     <value>对比</value>
+  </data>
+  <data name="Quant_OtherTypes" xml:space="preserve">
+    <value>一个文件里可能有部分张量使用其他类型，实际情况见“此文件”。</value>
+  </data>
+  <data name="Plan_LabelVram" xml:space="preserve">
+    <value>显存</value>
+  </data>
+  <data name="Plan_LabelRam" xml:space="preserve">
+    <value>内存</value>
+  </data>
+  <data name="Plan_Model" xml:space="preserve">
+    <value>{0}（{1}），{2} 层，文件 {3}</value>
+  </data>
+  <data name="Plan_ModelMoe" xml:space="preserve">
+    <value>{0}（{1}），{2} 层，{3} 个专家，每个 token 用 {4} 个，文件 {5}</value>
+  </data>
+  <data name="Plan_CpuOnly" xml:space="preserve">
+    <value>仅用 CPU</value>
+  </data>
+  <data name="Plan_Layers" xml:space="preserve">
+    <value>{0}/{1} 层在显卡上</value>
+  </data>
+  <data name="Plan_ExpertsVram" xml:space="preserve">
+    <value>专家在显存中</value>
+  </data>
+  <data name="Plan_ExpertsCached" xml:space="preserve">
+    <value>专家缓存在显存中（{0} 个槽位）</value>
+  </data>
+  <data name="Plan_ExpertsCpu" xml:space="preserve">
+    <value>专家在 CPU 上</value>
+  </data>
+  <data name="Plan_ExpertsCpuPrefill" xml:space="preserve">
+    <value>专家在 CPU 上（处理提示时使用 {0} 个显存槽位）</value>
+  </data>
+  <data name="Plan_Vram" xml:space="preserve">
+    <value>占用 {0}，可用上限 {1}</value>
+  </data>
+  <data name="Plan_VramNone" xml:space="preserve">
+    <value>不使用</value>
+  </data>
+  <data name="Plan_Ram" xml:space="preserve">
+    <value>占用 {0}，目前空闲 {1}</value>
+  </data>
+  <data name="Plan_SlowDecode" xml:space="preserve">
+    <value>上下文满时预计 {0} tok/s</value>
+  </data>
+  <data name="Plan_SlowPrefill" xml:space="preserve">
+    <value>处理提示预计 {0} tok/s，{1}K 的首个请求约需 {2} 秒</value>
+  </data>
+  <data name="Plan_PaidLayer" xml:space="preserve">
+    <value>多 1 层放在 CPU 上</value>
+  </data>
+  <data name="Plan_PaidLayers" xml:space="preserve">
+    <value>多 {0} 层放在 CPU 上</value>
+  </data>
+  <data name="Plan_PaidHead" xml:space="preserve">
+    <value>输出头放在 CPU 上</value>
+  </data>
+  <data name="Plan_PaidExperts" xml:space="preserve">
+    <value>{0}（原为：{1}）</value>
+  </data>
+  <data name="Plan_PaidDraftHead" xml:space="preserve">
+    <value>草稿头放在 CPU 上</value>
+  </data>
+  <data name="Plan_Paid" xml:space="preserve">
+    <value>{0}；短对话预计 {1} tok/s，原为 {2}（上下文满时 {3}）</value>
   </data>
 </root>

@@ -28,10 +28,10 @@ internal static partial class PlacementSolver
                 return null;
             }
         }
-        PlanOptions Done(int ctx, string note, AgentFit fit, string? paid = null, PlanOptions? variant = null) =>
+        PlanOptions Done(int ctx, string note, AgentFit fit, AgentCost? paid = null, PlanOptions? variant = null) =>
             (variant ?? o) with
             {
-                ContextSize = ctx, ContextNote = $"{goal}: {note}", AgentTarget = target, AgentFit = fit, AgentNote = paid,
+                ContextSize = ctx, ContextNote = $"{goal}: {note}", AgentTarget = target, AgentFit = fit, AgentCost = paid,
             };
         AgentFit FitOf(int ctx, PlacementPlan? p) =>
             ctx < ContextSize.AgentShortFloor && ctx < aim ? AgentFit.Unfit
@@ -121,7 +121,7 @@ internal static partial class PlacementSolver
         if (Best(minimum) is { } b)
         {
             return Done(minimum, $"{minimum} for agents, paid up front ({why ?? "the larger context costs speed from the first token"})",
-                AgentFit.Slow, Paid(b.Plan, autoAt), b.Options);
+                AgentFit.Slow, AgentCost.Of(b.Plan, autoAt), b.Options);
         }
         // Below the minimum: the largest candidate some variant holds above the floors, never below auto.
         PlacementPlan? m = Try(minimum, o);
@@ -132,7 +132,7 @@ internal static partial class PlacementSolver
         {
             if (Best(ctx) is { } below)
             {
-                return Done(ctx, unreachable, FitOf(ctx, null), Paid(below.Plan, autoAt), below.Options);
+                return Done(ctx, unreachable, FitOf(ctx, null), AgentCost.Of(below.Plan, autoAt), below.Options);
             }
         }
         int fallback = Math.Max(auto, stageA);
@@ -146,38 +146,4 @@ internal static partial class PlacementSolver
         : ctx == aim && ctx == ContextSize.AutoCeiling ? $"the auto ceiling (trained for {trained})"
         : ctx == aim ? "the ceiling"
         : $"the largest that costs nothing up front";
-
-    /// <summary>What <paramref name="p"/> pays from the first token against the plan of plain auto
-    /// (<paramref name="auto"/>): "3 layers and the output head on the CPU: est. 27.3 tok/s for a short chat instead of 76.1 (16.8 with the context full)";
-    /// null when it pays nothing.</summary>
-    private static string? Paid(PlacementPlan p, PlacementPlan auto)
-    {
-        var parts = new List<string>();
-        if (p.GpuLayers < auto.GpuLayers)
-        {
-            parts.Add($"{auto.GpuLayers - p.GpuLayers} layer{(auto.GpuLayers - p.GpuLayers == 1 ? "" : "s")}");
-        }
-        if (auto.HeadOnGpu && !p.HeadOnGpu)
-        {
-            parts.Add("the output head");
-        }
-        string moved = parts.Count > 0 ? string.Join(" and ", parts) + " on the CPU" : "";
-        var other = new List<string>();
-        if (moved.Length > 0)
-        {
-            other.Add(moved);
-        }
-        if (p.ExpertMode != auto.ExpertMode)
-        {
-            other.Add($"experts {p.ExpertModeText} instead of {auto.ExpertModeText}");
-        }
-        if (auto.MtpOnGpu && !p.MtpOnGpu)
-        {
-            other.Add("the MTP draft head on the CPU");
-        }
-        return other.Count == 0 ? null
-            : string.Create(CultureInfo.InvariantCulture,
-                $"{string.Join(", ", other)}: est. {p.EstimatedEmptyTokensPerSecond:F1} tok/s for a short chat instead of " +
-                $"{auto.EstimatedEmptyTokensPerSecond:F1} ({p.EstimatedFullTokensPerSecond:F1} with the context full)");
-    }
 }

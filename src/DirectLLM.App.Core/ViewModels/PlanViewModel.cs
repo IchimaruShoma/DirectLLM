@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DirectLLM.App.Localization;
 using DirectLLM.App.Services;
+using DirectLLM.Gpu;
 using DirectLLM.Hosting;
 using DirectLLM.Runtime;
 
@@ -36,14 +37,36 @@ public sealed partial class PlanViewModel : ObservableObject
 
     public bool CanUse => Summary is not null && Error is null;
 
-    public string Model => Summary?.ModelLine ?? "";
+    public string Model => Summary is not { } s ? ""
+        : s.ExpertCount > 0
+            ? Loc.Format("Plan_ModelMoe", s.ModelName, s.Architecture, s.LayerCount, s.ExpertCount, s.ExpertUsedCount, Models.Format.GiB(s.FileBytes, 2))
+            : Loc.Format("Plan_Model", s.ModelName, s.Architecture, s.LayerCount, Models.Format.GiB(s.FileBytes, 2));
 
     /// <summary>A catalog model's quantization tag; empty for another file (its name has it).</summary>
     public string Quant => _label.Quant ?? "";
-    public string Device => Summary?.Device ?? "";
-    public string Placement => Summary?.Placement ?? "";
-    public string Vram => Summary?.Vram ?? "";
-    public string Ram => Summary?.Ram ?? "";
+    public string Device => Summary is not { } s ? "" : s.Adapter ?? Loc.Get("Plan_CpuOnly");
+
+    public string Placement
+    {
+        get
+        {
+            if (Summary is not { } s)
+            {
+                return "";
+            }
+            string layers = Loc.Format("Plan_Layers", s.GpuLayers, s.LayerCount);
+            return s.Adapter is null ? Loc.Get("Plan_CpuOnly")
+                : s.Experts is { } e ? string.Join(Loc.Get("Models_ListSeparator"), layers, ExpertsText(e)) : layers;
+        }
+    }
+
+    public string Vram => Summary is not { } s ? ""
+        : s.Adapter is null ? Loc.Get("Plan_VramNone")
+        : Loc.Format("Plan_Vram", Models.Format.GiB(s.VramBytes), Models.Format.GiB(s.VramUsableBytes));
+
+    public string Ram => Summary is not { } s ? ""
+        : Loc.Format("Plan_Ram", Models.Format.GiB(s.RamBytes), Models.Format.GiB(s.RamFreeBytes));
+
     public string Context => Summary is { } s ? Loc.Format("Plan_ContextTokens", s.ContextSize) : "";
 
     /// <summary>The estimate of the plan's side, beside it the CPU's when the plan uses the GPU.</summary>
@@ -57,7 +80,7 @@ public sealed partial class PlanViewModel : ObservableObject
             }
             string speed = EstimateText.Speed(s.EstimatedTokensPerSecond, s.EstimatedSpeculativeTokensPerSecond);
             speed = s.Calibrated ? Loc.Format("Plan_Speed", speed) : Loc.Format("Plan_SpeedRough", speed);
-            return s.Device == PlanSummary.CpuOnly ? speed
+            return s.Adapter is null ? speed
                 : Loc.Format("Plan_SpeedAndCpu", speed, Models.Recommender.Speed(s.EstimatedCpuTokensPerSecond));
         }
     }
@@ -85,13 +108,18 @@ public sealed partial class PlanViewModel : ObservableObject
                 case not null:
                     lines.Add(Loc.Format("Plan_Agents", w.Advertised, w.Output, Models.Recommender.Speed(s.FullTokensPerSecond),
                         Math.Round(s.ColdTurnSeconds).ToString(CultureInfo.CurrentCulture)));
-                    if (s.AgentNote is { } paid)
+                    if (s.AgentCost is { } paid)
                     {
-                        lines.Add(Loc.Format("Plan_AgentsGaveUp", paid));
+                        lines.Add(Loc.Format("Plan_AgentsGaveUp", CostText(paid)));
                     }
-                    if (s.AgentWarnings.Count > 0)
+                    if (s.SlowAgentDecode)
                     {
-                        lines.Add(Loc.Format("Plan_AgentsSlow", string.Join("; ", s.AgentWarnings)));
+                        lines.Add(Loc.Format("Plan_AgentsSlow", Loc.Format("Plan_SlowDecode", Models.Recommender.Speed(s.FullTokensPerSecond))));
+                    }
+                    if (s.SlowAgentPrefill)
+                    {
+                        lines.Add(Loc.Format("Plan_AgentsSlow", Loc.Format("Plan_SlowPrefill", Models.Recommender.Speed(s.ColdPrefillTokensPerSecond),
+                            AgentTurn.ColdPromptTokens / 1000, Math.Round(s.ColdTurnSeconds))));
                     }
                     break;
                 default:
@@ -104,7 +132,31 @@ public sealed partial class PlanViewModel : ObservableObject
         }
     }
 
-    /// <summary>The planner's notes and the ones the dialog adds (larger than free RAM, not calibrated).</summary>
+    /// <summary>"experts cached in VRAM (12 slots)".</summary>
+    private static string ExpertsText(ExpertPlacement e) => e.Mode switch
+    {
+        ExpertMode.Resident => Loc.Get("Plan_ExpertsVram"),
+        ExpertMode.Cache => Loc.Format("Plan_ExpertsCached", e.Slots),
+        _ when e.PrefillSlots > 0 => Loc.Format("Plan_ExpertsCpuPrefill", e.PrefillSlots),
+        _ => Loc.Get("Plan_ExpertsCpu"),
+    };
+
+    /// <summary>What an agent plan paid for its context, and the speeds before and after.</summary>
+    private static string CostText(AgentCost cost)
+    {
+        string?[] parts =
+        [
+            cost.Layers == 1 ? Loc.Get("Plan_PaidLayer") : cost.Layers > 1 ? Loc.Format("Plan_PaidLayers", cost.Layers) : null,
+            cost.Head ? Loc.Get("Plan_PaidHead") : null,
+            cost.Experts is { } e ? Loc.Format("Plan_PaidExperts", ExpertsText(e.Now), ExpertsText(e.Auto)) : null,
+            cost.Mtp ? Loc.Get("Plan_PaidDraftHead") : null,
+        ];
+        return Loc.Format("Plan_Paid", string.Join(Loc.Get("Models_ListSeparator"), parts.OfType<string>()),
+            Models.Recommender.Speed(cost.EmptyTokensPerSecond), Models.Recommender.Speed(cost.AutoEmptyTokensPerSecond),
+            Models.Recommender.Speed(cost.FullTokensPerSecond));
+    }
+
+    /// <summary>The planner's notes (in English, as the engine writes them) and the ones the dialog adds (larger than free RAM, not calibrated).</summary>
     public IReadOnlyList<string> Notes => Summary is not { } s ? [] :
         [
             .. s.LargerThanFreeRam ? [Loc.Get("Plan_LargerThanFreeRam")] : Array.Empty<string>(),

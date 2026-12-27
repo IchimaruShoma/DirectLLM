@@ -5,19 +5,21 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:DirectLLM.App.Controls">
 
-    <!-- The tooltip is the mouse's way to the card; click, touch and Enter open the flyout, which stays. -->
-    <Button Padding="5" Background="Transparent" BorderThickness="0"
-            AutomationProperties.Name="{x:Bind Info.ButtonName, Mode=OneWay}">
-        <FontIcon Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <ToolTipService.ToolTip>
-            <ToolTip MaxWidth="400" Padding="12">
-                <controls:QuantInfoCard Info="{x:Bind Info, Mode=OneWay}" />
-            </ToolTip>
-        </ToolTipService.ToolTip>
+    <!-- Not a tooltip for the mouse: Windows closes tooltips after a few seconds, too soon to read the card. The hover
+         flyout stays until the pointer leaves; the button's own, by click, touch or Enter, until it is dismissed. -->
+    <Button x:Name="InfoButton" Padding="5" Background="Transparent" BorderThickness="0"
+            AutomationProperties.Name="{x:Bind Info.ButtonName, Mode=OneWay}"
+            PointerEntered="Button_PointerEntered" PointerExited="Button_PointerExited" Click="Button_Click">
+        <FlyoutBase.AttachedFlyout>
+            <Flyout x:Name="HoverFlyout">
+                <controls:QuantInfoCard Info="{x:Bind Info, Mode=OneWay}" MaxWidth="400" />
+            </Flyout>
+        </FlyoutBase.AttachedFlyout>
         <Button.Flyout>
             <Flyout>
                 <controls:QuantInfoCard Info="{x:Bind Info, Mode=OneWay}" MaxWidth="400" />
             </Flyout>
         </Button.Flyout>
+        <FontIcon Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
     </Button>
 </UserControl>

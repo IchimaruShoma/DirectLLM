@@ -287,7 +287,7 @@ public class ServerPageTests
         Assert.True(s.Dashboard.CanReloadForAgents);
         s.Host.Plan = new PlanSummary
         {
-            ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "", Device = "", Placement = "", Vram = "", Ram = "",
+            ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "",
             ContextSize = 65536, EstimatedTokensPerSecond = 100, EstimatedCpuTokensPerSecond = 10, Calibrated = true, PlanText = "",
         };
         s.Dialogs.PlanChoice = PlanChoice.Cancel;
@@ -356,7 +356,7 @@ public class ServerPageTests
 
     private static PlanSummary PlanWith(int context) => new()
     {
-        ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "", Device = "", Placement = "", Vram = "", Ram = "",
+        ModelId = "m", ModelLine = "", InventoryLine = "", HardwareLine = "",
         ContextSize = context, EstimatedTokensPerSecond = 100, EstimatedCpuTokensPerSecond = 10, Calibrated = true, PlanText = "",
     };
 

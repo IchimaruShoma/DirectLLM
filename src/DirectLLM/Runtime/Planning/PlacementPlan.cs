@@ -279,9 +279,8 @@ internal sealed record PlacementPlan
     /// null otherwise.</summary>
     public AgentFit? AgentFit { get; init; }
 
-    /// <summary>What an <c>auto:N</c> plan paid from the first token to reach the agent minimum, or why it stayed
-    /// below it; null when it paid nothing.</summary>
-    public string? AgentNote { get; init; }
+    /// <summary>What an <c>auto:N</c> plan paid from the first token for its context; null when it paid nothing.</summary>
+    public AgentCost? AgentCost { get; init; }
 
     /// <summary>The prefill estimate of the plan's side (null for plans built without one).</summary>
     public PrefillEstimator? Prefill { get; init; }
@@ -330,18 +329,25 @@ internal sealed record PlacementPlan
         get
         {
             var list = new List<string>();
-            double full = EstimatedFullTokensPerSecond, prefill = EstimatedColdPrefillTokensPerSecond;
-            if (full > 0 && full * Runtime.ContextSize.AgentSafetyFactor < Runtime.ContextSize.AgentDecodeWarn)
+            if (SlowAgentDecode)
             {
-                list.Add($"decode with the context full est. {full:F1} tok/s");
+                list.Add($"decode with the context full est. {EstimatedFullTokensPerSecond:F1} tok/s");
             }
-            if (prefill > 0 && prefill * Runtime.ContextSize.AgentSafetyFactor < Runtime.ContextSize.AgentPrefillWarn)
+            if (SlowAgentPrefill)
             {
-                list.Add($"prefill est. {prefill:F0} tok/s: a {AgentTurn.ColdPromptTokens / 1000}K first request about {ColdTurnSeconds:F0} s");
+                list.Add($"prefill est. {EstimatedColdPrefillTokensPerSecond:F0} tok/s: a {AgentTurn.ColdPromptTokens / 1000}K first request about {ColdTurnSeconds:F0} s");
             }
             return list;
         }
     }
+
+    /// <summary>The decode warning of <see cref="AgentSpeedWarnings"/> applies.</summary>
+    public bool SlowAgentDecode => EstimatedFullTokensPerSecond > 0 &&
+        EstimatedFullTokensPerSecond * Runtime.ContextSize.AgentSafetyFactor < Runtime.ContextSize.AgentDecodeWarn;
+
+    /// <summary>The prefill warning of <see cref="AgentSpeedWarnings"/> applies.</summary>
+    public bool SlowAgentPrefill => EstimatedColdPrefillTokensPerSecond is > 0 and var prefill &&
+        prefill * Runtime.ContextSize.AgentSafetyFactor < Runtime.ContextSize.AgentPrefillWarn;
 
     /// <summary>Whether <see cref="ContextSize.AutoTarget"/> refuses the plan: counted decode with the context full
     /// under <see cref="Runtime.ContextSize.AgentDecodeRefuse"/> or prefill under <see cref="Runtime.ContextSize.AgentPrefillRefuse"/>.</summary>
@@ -450,13 +456,10 @@ internal sealed record PlacementPlan
         (VisionVramBytes > 0 ? $", vision encoder {VisionVramBytes >> 20} MiB" : "") +
         (LoraVramBytes > 0 ? $", LoRA {LoraVramBytes >> 20} MiB" : "") + $" of {AvailableBytes >> 20} MiB available";
 
-    public string ExpertModeText => ExpertMode switch
-    {
-        ExpertMode.Resident => "resident",
-        ExpertMode.Cache => $"cached ({ExpertSlots} slots)",
-        _ when PrefillExpertSlots > 0 => $"on CPU (prefill: {PrefillExpertSlots} VRAM slots)",
-        _ => "on CPU",
-    };
+    /// <summary>Where the experts of a MoE plan are.</summary>
+    public ExpertPlacement Experts => new(ExpertMode, ExpertSlots, PrefillExpertSlots);
+
+    public string ExpertModeText => Experts.ToString();
 
     public string Describe()
     {

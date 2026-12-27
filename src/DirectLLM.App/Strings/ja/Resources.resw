@@ -1103,7 +1103,7 @@
     <value>{0} の準備ができました</value>
   </data>
   <data name="Notify_DownloadReadyMessage" xml:space="preserve">
-    <value>ダウンロードと検証が完了しました：{0}</value>
+    <value>ダウンロードと検証が完了しました：{0}。</value>
   </data>
   <data name="Notify_LoadFailed" xml:space="preserve">
     <value>{0} を読み込めませんでした</value>
@@ -2294,34 +2294,34 @@
     <value>{0}、MoE モデル向けミックス</value>
   </data>
   <data name="Quant_MethodBlock" xml:space="preserve">
-    <value>重みを小さなブロックに分け、{0} ビット整数で保存します。ブロックごとにスケールが 1 つあり、オフセットはありません。</value>
+    <value>タグが示す型では、重みを小さなブロックに分け、{0} ビット整数で保存します。ブロックごとにスケールが 1 つあり、オフセットはありません。</value>
   </data>
   <data name="Quant_MethodBlockOffset" xml:space="preserve">
-    <value>重みを小さなブロックに分け、{0} ビット整数で保存します。ブロックごとにスケールとオフセットがあります。</value>
+    <value>タグが示す型では、重みを小さなブロックに分け、{0} ビット整数で保存します。ブロックごとにスケールとオフセットがあります。</value>
   </data>
   <data name="Quant_MethodK" xml:space="preserve">
-    <value>重みを小さなブロックに分け、{0} ビット整数で保存します。ブロックごとにスケールがあり、スケール自体も小さな整数で保存します。</value>
+    <value>タグが示す型では、重みを小さなブロックに分け、{0} ビット整数で保存します。ブロックごとにスケールがあり、スケール自体も小さな整数で保存します。</value>
   </data>
   <data name="Quant_MethodKOffset" xml:space="preserve">
-    <value>重みを小さなブロックに分け、{0} ビット整数で保存します。ブロックごとにスケールとオフセットがあり、それら自体も小さな整数で保存します。</value>
+    <value>タグが示す型では、重みを小さなブロックに分け、{0} ビット整数で保存します。ブロックごとにスケールとオフセットがあり、それら自体も小さな整数で保存します。</value>
   </data>
   <data name="Quant_MethodCodebook" xml:space="preserve">
-    <value>重みを小さなグループにまとめ、固定コードブックの項目として保存し、ブロックごとにスケールします。</value>
+    <value>タグが示す型では、重みを小さなグループにまとめ、固定コードブックの項目として保存し、ブロックごとにスケールします。</value>
   </data>
   <data name="Quant_MethodNonLinear" xml:space="preserve">
-    <value>各重みを、間隔が不均一な 16 個の値の固定表を指す 4 ビットの番号で保存します。ブロックごとにスケールがあります。</value>
+    <value>タグが示す型では、各重みを、間隔が不均一な 16 個の値の固定表を指す 4 ビットの番号で保存します。ブロックごとにスケールがあります。</value>
   </data>
   <data name="Quant_MethodMxfp4" xml:space="preserve">
-    <value>重みを小さなブロックに分け、4 ビット浮動小数点数で保存します。ブロックごとに 2 のべき乗のスケールがあります。</value>
+    <value>タグが示す型では、重みを小さなブロックに分け、4 ビット浮動小数点数で保存します。ブロックごとに 2 のべき乗のスケールがあります。</value>
   </data>
   <data name="Quant_MethodTernary" xml:space="preserve">
-    <value>各重みを -1、0、1 のいずれかで保存します。ブロックごとにスケールが 1 つあります。</value>
+    <value>タグが示す型では、各重みを -1、0、1 のいずれかで保存します。ブロックごとにスケールが 1 つあります。</value>
   </data>
   <data name="Quant_MethodFloat" xml:space="preserve">
-    <value>重みを {0} ビット浮動小数点数のまま保存し、量子化しません。</value>
+    <value>タグが示す型では、重みを {0} ビット浮動小数点数のまま保存し、量子化しません。</value>
   </data>
   <data name="Quant_MixK" xml:space="preserve">
-    <value>末尾の文字はミックスのサイズです。一部のテンソルは別の型になることがあり、S、M、L の順にファイルが大きくなります。</value>
+    <value>末尾の文字はミックスのサイズです。S、M、L の順にファイルが大きくなります。</value>
   </data>
   <data name="Quant_MixI" xml:space="preserve">
     <value>末尾の文字は {0} ビットの中でのサイズです。XXS、XS、S、M の順にファイルが大きくなります。</value>
@@ -2330,16 +2330,16 @@
     <value>末尾の _MOE は MoE モデル向けのミックスを表します。</value>
   </data>
   <data name="Quant_MixOwn" xml:space="preserve">
-    <value>UD- は公開元独自のミックスを表します。実際の内容は「このファイル」に示します。</value>
+    <value>UD- は公開元独自のミックスを表します。</value>
   </data>
   <data name="Quant_CostLevels" xml:space="preserve">
     <value>{0} ビットの重みがブロック内で取れる値は最大 {1} 通りなので、出力は元のモデルとずれます。ビット数が少ないほど、通常ずれは大きくなります。</value>
   </data>
   <data name="Quant_CostCodebook" xml:space="preserve">
-    <value>重みのグループはコードブックにある組み合わせしか取れないため、出力は元のモデルとずれます。ビット数が少ないほど、通常ずれは大きくなります。</value>
+    <value>この方式の重みのグループはコードブックにある組み合わせしか取れないため、出力は元のモデルとずれます。ビット数が少ないほど、通常ずれは大きくなります。</value>
   </data>
   <data name="Quant_CostTernary" xml:space="preserve">
-    <value>重みがブロック内で取れる値は 3 通りだけなので、三値の重みで学習したモデルでない限り、出力は元のモデルとずれます。</value>
+    <value>この方式の重みがブロック内で取れる値は 3 通りだけなので、三値の重みで学習したモデルでない限り、出力は元のモデルとずれます。</value>
   </data>
   <data name="Quant_CostNone" xml:space="preserve">
     <value>量子化による損失はありません。その代わりファイルが大きく、メモリと帯域を多く使います。</value>
@@ -2379,5 +2379,71 @@
   </data>
   <data name="Quant_HeadCompare.Text" xml:space="preserve">
     <value>比較</value>
+  </data>
+  <data name="Quant_OtherTypes" xml:space="preserve">
+    <value>ファイル内の一部のテンソルは別の型になることがあります。実際の内訳は「このファイル」に示します。</value>
+  </data>
+  <data name="Plan_LabelVram" xml:space="preserve">
+    <value>VRAM</value>
+  </data>
+  <data name="Plan_LabelRam" xml:space="preserve">
+    <value>RAM</value>
+  </data>
+  <data name="Plan_Model" xml:space="preserve">
+    <value>{0}（{1}）、{2} 層、ファイル {3}</value>
+  </data>
+  <data name="Plan_ModelMoe" xml:space="preserve">
+    <value>{0}（{1}）、{2} 層、{3} エキスパート（トークンごとに {4} 個使用）、ファイル {5}</value>
+  </data>
+  <data name="Plan_CpuOnly" xml:space="preserve">
+    <value>CPU のみ</value>
+  </data>
+  <data name="Plan_Layers" xml:space="preserve">
+    <value>{0}/{1} 層を GPU に配置</value>
+  </data>
+  <data name="Plan_ExpertsVram" xml:space="preserve">
+    <value>エキスパートは VRAM</value>
+  </data>
+  <data name="Plan_ExpertsCached" xml:space="preserve">
+    <value>エキスパートは VRAM にキャッシュ（{0} スロット）</value>
+  </data>
+  <data name="Plan_ExpertsCpu" xml:space="preserve">
+    <value>エキスパートは CPU</value>
+  </data>
+  <data name="Plan_ExpertsCpuPrefill" xml:space="preserve">
+    <value>エキスパートは CPU（プロンプト処理では VRAM の {0} スロットを使用）</value>
+  </data>
+  <data name="Plan_Vram" xml:space="preserve">
+    <value>使用可能な {1} のうち {0}</value>
+  </data>
+  <data name="Plan_VramNone" xml:space="preserve">
+    <value>使用しない</value>
+  </data>
+  <data name="Plan_Ram" xml:space="preserve">
+    <value>{0}（空き {1}）</value>
+  </data>
+  <data name="Plan_SlowDecode" xml:space="preserve">
+    <value>コンテキスト満杯時に推定 {0} tok/s</value>
+  </data>
+  <data name="Plan_SlowPrefill" xml:space="preserve">
+    <value>プロンプト処理は推定 {0} tok/s、{1}K の最初のリクエストに約 {2} 秒</value>
+  </data>
+  <data name="Plan_PaidLayer" xml:space="preserve">
+    <value>CPU に移る層が 1 つ増加</value>
+  </data>
+  <data name="Plan_PaidLayers" xml:space="preserve">
+    <value>CPU に移る層が {0} 増加</value>
+  </data>
+  <data name="Plan_PaidHead" xml:space="preserve">
+    <value>出力ヘッドを CPU に配置</value>
+  </data>
+  <data name="Plan_PaidExperts" xml:space="preserve">
+    <value>{0}（本来は{1}）</value>
+  </data>
+  <data name="Plan_PaidDraftHead" xml:space="preserve">
+    <value>ドラフト ヘッドを CPU に配置</value>
+  </data>
+  <data name="Plan_Paid" xml:space="preserve">
+    <value>{0}。短い会話で推定 {1} tok/s（本来は {2}、コンテキスト満杯時は {3}）</value>
   </data>
 </root>

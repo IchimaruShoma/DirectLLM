@@ -4,7 +4,8 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace DirectLLM.App.Controls;
 
-/// <summary>What a model file's quantization is: the sections of a <see cref="QuantInfoViewModel"/>.</summary>
+/// <summary>What a model file's quantization is: the sections of a <see cref="QuantInfoViewModel"/>. It
+/// takes the focus when its flyout opens, so that a screen reader reads all of it.</summary>
 public sealed partial class QuantInfoCard : UserControl
 {
     public static readonly DependencyProperty InfoProperty =

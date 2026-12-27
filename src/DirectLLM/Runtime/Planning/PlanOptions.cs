@@ -23,7 +23,7 @@ internal sealed record PlanOptions
     /// for other goals); copied into the plan.</summary>
     public int? AgentTarget { get; init; }
     public AgentFit? AgentFit { get; init; }
-    public string? AgentNote { get; init; }
+    public AgentCost? AgentCost { get; init; }
 
     /// <summary>Tokens per prefill batch.</summary>
     public int MaxBatch { get; init; } = 256;

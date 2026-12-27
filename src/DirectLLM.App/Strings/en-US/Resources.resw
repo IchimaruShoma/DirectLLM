@@ -2447,34 +2447,34 @@ Result:
     <value>{0}, mix for mixture-of-experts models</value>
   </data>
   <data name="Quant_MethodBlock" xml:space="preserve">
-    <value>Weights are split into small blocks and stored as {0}-bit integers; each block has one scale and no offset.</value>
+    <value>In the type that the tag names, weights are split into small blocks and stored as {0}-bit integers; each block has one scale and no offset.</value>
   </data>
   <data name="Quant_MethodBlockOffset" xml:space="preserve">
-    <value>Weights are split into small blocks and stored as {0}-bit integers; each block has its own scale and offset.</value>
+    <value>In the type that the tag names, weights are split into small blocks and stored as {0}-bit integers; each block has its own scale and offset.</value>
   </data>
   <data name="Quant_MethodK" xml:space="preserve">
-    <value>Weights are split into small blocks and stored as {0}-bit integers; each block has its own scale, and the scales are themselves stored as small integers.</value>
+    <value>In the type that the tag names, weights are split into small blocks and stored as {0}-bit integers; each block has its own scale, and the scales are themselves stored as small integers.</value>
   </data>
   <data name="Quant_MethodKOffset" xml:space="preserve">
-    <value>Weights are split into small blocks and stored as {0}-bit integers; each block has its own scale and offset, which are themselves stored as small integers.</value>
+    <value>In the type that the tag names, weights are split into small blocks and stored as {0}-bit integers; each block has its own scale and offset, which are themselves stored as small integers.</value>
   </data>
   <data name="Quant_MethodCodebook" xml:space="preserve">
-    <value>Weights are stored in small groups, each as an entry of a fixed codebook of patterns; the blocks they form are scaled.</value>
+    <value>In the type that the tag names, weights are stored in small groups, each as an entry of a fixed codebook of patterns; the blocks they form are scaled.</value>
   </data>
   <data name="Quant_MethodNonLinear" xml:space="preserve">
-    <value>Each weight is stored as a 4-bit index into a fixed table of 16 unevenly spaced values; each block has its own scale.</value>
+    <value>In the type that the tag names, each weight is stored as a 4-bit index into a fixed table of 16 unevenly spaced values; each block has its own scale.</value>
   </data>
   <data name="Quant_MethodMxfp4" xml:space="preserve">
-    <value>Weights are split into small blocks and stored as 4-bit floating-point numbers; each block has a scale that is a power of two.</value>
+    <value>In the type that the tag names, weights are split into small blocks and stored as 4-bit floating-point numbers; each block has a scale that is a power of two.</value>
   </data>
   <data name="Quant_MethodTernary" xml:space="preserve">
-    <value>Each weight is stored as -1, 0 or 1; each block has one scale.</value>
+    <value>In the type that the tag names, each weight is stored as -1, 0 or 1; each block has one scale.</value>
   </data>
   <data name="Quant_MethodFloat" xml:space="preserve">
-    <value>Weights are kept as {0}-bit floating-point numbers, without quantization.</value>
+    <value>In the type that the tag names, weights are kept as {0}-bit floating-point numbers, without quantization.</value>
   </data>
   <data name="Quant_MixK" xml:space="preserve">
-    <value>The suffix names the size of the mix: some tensors may use other types, and S, M and L go from smaller to larger files.</value>
+    <value>The suffix is the size of the mix: S, M and L go from smaller to larger files.</value>
   </data>
   <data name="Quant_MixI" xml:space="preserve">
     <value>The suffix names the size within the {0}-bit level: XXS, XS, S and M go from smaller to larger files.</value>
@@ -2483,19 +2483,19 @@ Result:
     <value>The _MOE suffix is a mix made for mixture-of-experts models.</value>
   </data>
   <data name="Quant_MixOwn" xml:space="preserve">
-    <value>UD- means that the publisher uses its own mix; “This file” shows what is in it.</value>
+    <value>UD- means that the publisher chose its own mix of types.</value>
   </data>
   <data name="Quant_CostLevels" xml:space="preserve">
     <value>A weight stored in {0} bits can take at most {1} values within its block, so the output deviates from the original model; fewer bits usually deviate more.</value>
   </data>
   <data name="Quant_CostCodebook" xml:space="preserve">
-    <value>A group of weights can only take patterns that the codebook has, so the output deviates from the original model; fewer bits usually deviate more.</value>
+    <value>A group of weights stored this way can only take patterns that the codebook has, so the output deviates from the original model; fewer bits usually deviate more.</value>
   </data>
   <data name="Quant_CostTernary" xml:space="preserve">
-    <value>A weight can take only 3 values within its block, so the output deviates from the original model unless it was trained with ternary weights.</value>
+    <value>A weight stored this way can take only 3 values within its block, so the output deviates from the original model unless it was trained with ternary weights.</value>
   </data>
   <data name="Quant_CostNone" xml:space="preserve">
-    <value>Quantization loses nothing here; the cost is a larger file, which takes more memory and more bandwidth.</value>
+    <value>Nothing is lost to quantization; the cost is a larger file, which takes more memory and more bandwidth.</value>
   </data>
   <data name="Quant_Share" xml:space="preserve">
     <value>{0}% {1}</value>
@@ -2532,5 +2532,71 @@ Result:
   </data>
   <data name="Quant_HeadCompare.Text" xml:space="preserve">
     <value>Comparison</value>
+  </data>
+  <data name="Quant_OtherTypes" xml:space="preserve">
+    <value>Some tensors in a file may use other types; “This file” shows which it has.</value>
+  </data>
+  <data name="Plan_LabelVram" xml:space="preserve">
+    <value>VRAM</value>
+  </data>
+  <data name="Plan_LabelRam" xml:space="preserve">
+    <value>RAM</value>
+  </data>
+  <data name="Plan_Model" xml:space="preserve">
+    <value>{0} ({1}), {2} layers, file {3}</value>
+  </data>
+  <data name="Plan_ModelMoe" xml:space="preserve">
+    <value>{0} ({1}), {2} layers, {3} experts of which {4} per token, file {5}</value>
+  </data>
+  <data name="Plan_CpuOnly" xml:space="preserve">
+    <value>CPU only</value>
+  </data>
+  <data name="Plan_Layers" xml:space="preserve">
+    <value>{0}/{1} layers on the GPU</value>
+  </data>
+  <data name="Plan_ExpertsVram" xml:space="preserve">
+    <value>experts in VRAM</value>
+  </data>
+  <data name="Plan_ExpertsCached" xml:space="preserve">
+    <value>experts cached in VRAM ({0} slots)</value>
+  </data>
+  <data name="Plan_ExpertsCpu" xml:space="preserve">
+    <value>experts on the CPU</value>
+  </data>
+  <data name="Plan_ExpertsCpuPrefill" xml:space="preserve">
+    <value>experts on the CPU (reading prompts: {0} VRAM slots)</value>
+  </data>
+  <data name="Plan_Vram" xml:space="preserve">
+    <value>{0} of {1} usable</value>
+  </data>
+  <data name="Plan_VramNone" xml:space="preserve">
+    <value>none</value>
+  </data>
+  <data name="Plan_Ram" xml:space="preserve">
+    <value>{0}; {1} free</value>
+  </data>
+  <data name="Plan_SlowDecode" xml:space="preserve">
+    <value>est. {0} tok/s with the context full</value>
+  </data>
+  <data name="Plan_SlowPrefill" xml:space="preserve">
+    <value>reads prompts at est. {0} tok/s; a {1}K first request takes about {2} s</value>
+  </data>
+  <data name="Plan_PaidLayer" xml:space="preserve">
+    <value>1 more layer on the CPU</value>
+  </data>
+  <data name="Plan_PaidLayers" xml:space="preserve">
+    <value>{0} more layers on the CPU</value>
+  </data>
+  <data name="Plan_PaidHead" xml:space="preserve">
+    <value>the output head on the CPU</value>
+  </data>
+  <data name="Plan_PaidExperts" xml:space="preserve">
+    <value>{0} instead of {1}</value>
+  </data>
+  <data name="Plan_PaidDraftHead" xml:space="preserve">
+    <value>the draft head on the CPU</value>
+  </data>
+  <data name="Plan_Paid" xml:space="preserve">
+    <value>{0}; est. {1} tok/s for a short chat instead of {2} ({3} with the context full)</value>
   </data>
 </root>

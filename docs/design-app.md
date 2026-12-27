@@ -112,7 +112,7 @@ One item per message; the view follows the bottom while streaming unless the use
 
 The model name in the Chat header opens a menu: the model in use, the opened files and the library, then **Open a GGUF…**, **Load now** and **Unload**.
 
-Choosing a model that is not the one in use opens the plan dialog. It runs `Engine.Plan`, which reads the GGUF header and probes the hardware without loading weights, and shows the facts `dllm plan` prints: the model line, the device and VRAM budget, the placement (GPU layers, expert mode, weight, KV and RAM bytes), the context, the estimated speed (with the speculation figure in parentheses where the model drafts by default), what a code agent gets (window and output, the speed with the context full, the time of a 20K first request, and what is slow or too short) and the plan's notes. Both come from one `PlanSummary` record in Hosting, so the dialog and `dllm plan` cannot drift. Buttons: **Cancel**, **Use** (makes it the model in use, loads nothing) and **Load now**. A model that cannot be planned (unsupported architecture, unreadable file) shows the error with only Cancel.
+Choosing a model that is not the one in use opens the plan dialog. It runs `Engine.Plan`, which reads the GGUF header and probes the hardware without loading weights, and shows the facts `dllm plan` prints: the model line, the device and VRAM budget, the placement (GPU layers, expert mode, weight, KV and RAM bytes), the context, the estimated speed (with the speculation figure in parentheses where the model drafts by default), what a code agent gets (window and output, the speed with the context full, the time of a 20K first request, and what is slow or too short) and the plan's notes. Both come from one `PlanSummary` record in Hosting, so the dialog and `dllm plan` cannot drift; the dialog writes its rows from the values in the UI language, `dllm plan` in English. Only the planner's notes and a plan's error stay as the engine writes them, in English. Buttons: **Cancel**, **Use** (makes it the model in use, loads nothing) and **Load now**. A model that cannot be planned (unsupported architecture, unreadable file) shows the error with only Cancel.
 
 There is no "don't show this again": choosing a model is rare enough.
 
@@ -261,12 +261,12 @@ The fit is one of five kinds (`FitKind`), from the plan: **VRAM** (every layer a
 
 The tag is the primary text everywhere, with the file's average width beside it: "Q4_K_M · 4.9 bits/weight". The average is the tensor data's bits over the number of weights, from the tensor table (`QuantMix`), not the file size.
 
-An info button beside it opens the explanation (`QuantInfoViewModel`, `QuantInfoCard`), on hover as a tooltip and on click, touch or Enter as a flyout:
+An info button beside it opens the explanation (`QuantInfoViewModel`, `QuantInfoCard`), in a flyout: on hover while the pointer is there (not a tooltip, which Windows closes after a few seconds), and on click, touch or Enter until it is dismissed. The card takes the focus then, so a screen reader reads it:
 
 | Section | Content |
 |---|---|
 | Title | The tag taken apart (`QuantTag`): "Q4_K_M: 4-bit K-quant, M (medium) mix" |
-| Method | How the family stores a block of weights, and what the prefix or suffix means. Fixed text |
+| Method | How the type that the tag names stores a block of weights, what the prefix or suffix means, and that some tensors may use other types. Fixed text |
 | This file | The types by share of the weights, the average width and the size, from the header |
 | Cost | One sentence without figures |
 | Comparison | The size and both estimates against the model's other variants; absent without one |
@@ -275,7 +275,7 @@ An info button beside it opens the explanation (`QuantInfoViewModel`, `QuantInfo
 - An unknown tag shows as it is, with This file only.
 - No perplexity or percentage quality figures: they depend on the model and the mix, and the app has measured none.
 
-**Names.** A file that is a catalog entry shows the catalog's name with the tag as secondary text; any other file shows its file name (`ModelNames`). When two models on this PC would show the same name, the tag joins it, and the publisher when the tag is the same too. The full path is in the tooltips. Only the screen uses these names: saved chats, settings and HTTP model IDs keep the path or file name.
+**Names.** A file that is a catalog entry shows the catalog's name with the tag as secondary text; any other file shows its file name (`ModelNames`). When two models on this PC would show the same name, the tag joins it, then the publisher, and for two copies of one file the folder. The full path is in the tooltips. Only the screen uses these names: saved chats, settings and HTTP model IDs keep the path or file name.
 
 A CPU without AVX2 and FMA is not detected at start: the load fails with an `UnsupportedModelException` naming the CPU requirement (`CpuCapabilities`).
 

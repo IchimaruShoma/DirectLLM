@@ -73,7 +73,7 @@ internal static partial class ModelBuilder
         /// fixed so every later plan of the build reports it.</summary>
         public int? AgentTarget { get; init; }
         public AgentFit? AgentFit { get; init; }
-        public string? AgentNote { get; init; }
+        public AgentCost? AgentCost { get; init; }
 
         /// <summary>These options with what <paramref name="plan"/> chose: its context, the agent goal's outcome,
         /// and the lever an <c>auto:N</c> plan gave up up front (the MTP head), so the build is the plan that was
@@ -84,7 +84,7 @@ internal static partial class ModelBuilder
             {
                 AgentTarget = plan.AgentTarget ?? AgentTarget,
                 AgentFit = plan.AgentFit ?? AgentFit,
-                AgentNote = plan.AgentNote ?? AgentNote,
+                AgentCost = plan.AgentCost ?? AgentCost,
             };
             if (gpu && plan.AgentTarget is not null && !plan.Mtp && GpuMtp)
             {
@@ -101,7 +101,7 @@ internal static partial class ModelBuilder
             ContextNote = plan.ContextNote,
             AgentTarget = plan.AgentTarget,
             AgentFit = plan.AgentFit,
-            AgentNote = plan.AgentNote,
+            AgentCost = plan.AgentCost,
             Mtp = plan.MtpOnGpu,
         }, plan.GpuLayers > 0);
 
@@ -215,7 +215,7 @@ internal static partial class ModelBuilder
         public PlanOptions PlanOptions => new()
         {
             Debug = Debug, ContextSize = ContextSize, ContextNote = ContextNote, MaxBatch = MaxBatch, Sessions = Sessions,
-            PrefixCacheBytes = PrefixCacheBytes, AgentTarget = AgentTarget, AgentFit = AgentFit, AgentNote = AgentNote,
+            PrefixCacheBytes = PrefixCacheBytes, AgentTarget = AgentTarget, AgentFit = AgentFit, AgentCost = AgentCost,
         };
 
         /// <summary>The solver's inputs for a CPU-only model: only the host expert tier is planned.</summary>
@@ -234,7 +234,7 @@ internal static partial class ModelBuilder
             PrefixCacheBytes = PrefixCacheBytes,
             AgentTarget = AgentTarget,
             AgentFit = AgentFit,
-            AgentNote = AgentNote,
+            AgentCost = AgentCost,
         };
 
         /// <summary>The engine's mapping: the context request (a count clamped to [16, the model's trained length]

@@ -1,7 +1,9 @@
 using DirectLLM.App.Services;
 using DirectLLM.App.Storage;
 using DirectLLM.App.ViewModels;
+using DirectLLM.Gpu;
 using DirectLLM.Hosting;
+using DirectLLM.Runtime;
 
 namespace DirectLLM.App.Tests;
 
@@ -10,7 +12,8 @@ public class ShellViewModelTests
     private static PlanSummary SamplePlan(bool calibrated = true) => new()
     {
         ModelId = "m", ModelLine = "Qwen3 0.6B (qwen3), 28 layers", InventoryLine = "", HardwareLine = "",
-        Device = "Fake GPU", Placement = "28/28 layers on the GPU", Vram = "0.9 of 12.9 GiB usable", Ram = "0.6 GiB",
+        ModelName = "Qwen3 0.6B", Architecture = "qwen3", FileBytes = 639UL << 20, Adapter = "Fake GPU", GpuLayers = 28,
+        LayerCount = 28, VramBytes = 922UL << 20, VramUsableBytes = 13210UL << 20, RamBytes = 614UL << 20, RamFreeBytes = 23UL << 30,
         ContextSize = 4096, EstimatedTokensPerSecond = 210, EstimatedCpuTokensPerSecond = 25, Calibrated = calibrated,
         PlanText = "",
     };
@@ -64,6 +67,9 @@ public class ShellViewModelTests
         PlanViewModel plan = Assert.Single(dialogs.Plans);
         Assert.True(plan.CanUse);
         Assert.Equal("4096 tokens", plan.Context);
+        Assert.Equal("Qwen3 0.6B (qwen3), 28 layers, file 0.62 GiB", plan.Model);
+        Assert.Equal(("Fake GPU", "28/28 layers on the GPU"), (plan.Device, plan.Placement));
+        Assert.Equal(("0.9 GiB of 12.9 GiB usable", "0.6 GiB; 23.0 GiB free"), (plan.Vram, plan.Ram));
         Assert.Contains(plan.Notes, n => n.Contains("not calibrated"));
         Assert.Equal(1, host.Loads);
         Assert.Equal(HostState.Ready, shell.State);
@@ -90,6 +96,35 @@ public class ShellViewModelTests
         dialogs.PlanChoice = PlanChoice.Cancel;
         await shell.ChooseModelCommand.ExecuteAsync(b);
         Assert.Equal(a, host.ModelPath);
+    }
+
+    [Fact]
+    public void ThePlanDialogBuildsItsTextsFromTheValues()
+    {
+        PlanViewModel Plan(PlanSummary s) => new("m.gguf", new ModelLabel("m", null, "m")) { Summary = s };
+        PlanViewModel cpu = Plan(SamplePlan() with { Adapter = null });
+        Assert.Equal(("CPU only", "CPU only", "none"), (cpu.Device, cpu.Placement, cpu.Vram));
+        Assert.Equal("est. 210 tok/s", cpu.Speed);
+
+        PlanSummary moe = SamplePlan() with { ExpertCount = 128, ExpertUsedCount = 8, Experts = new(ExpertMode.Cache, 12, 0) };
+        Assert.Contains("128 experts of which 8 per token", Plan(moe).Model);
+        Assert.Equal("28/28 layers on the GPU, experts cached in VRAM (12 slots)", Plan(moe).Placement);
+        Assert.EndsWith("experts on the CPU", Plan(moe with { Experts = new(ExpertMode.Cpu, 0, 0) }).Placement);
+
+        PlanViewModel agent = Plan(moe with
+        {
+            AgentFit = AgentFit.Slow, FullTokensPerSecond = 8, SlowAgentDecode = true, SlowAgentPrefill = true,
+            ColdPrefillTokensPerSecond = 100, ColdTurnSeconds = 200,
+            AgentCost = new AgentCost
+            {
+                Layers = 3, Head = true, Experts = (new(ExpertMode.Cpu, 0, 0), new(ExpertMode.Resident, 0, 0)),
+                EmptyTokensPerSecond = 27, AutoEmptyTokensPerSecond = 76, FullTokensPerSecond = 17,
+            },
+        });
+        Assert.Contains("3 more layers on the CPU, the output head on the CPU, experts on the CPU instead of experts in VRAM; " +
+                        "est. 27 tok/s for a short chat instead of 76 (17 with the context full)", agent.Agents);
+        Assert.Contains("Slow for agents: est. 8 tok/s with the context full", agent.Agents);
+        Assert.Contains("a 20K first request takes about 200 s", agent.Agents);
     }
 
     [Fact]

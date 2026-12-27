@@ -53,7 +53,7 @@ public class AgentContextTests
         Assert.True(auto < 40960);
         Assert.Equal(40960, a.ContextSize);
         Assert.Equal(AgentFit.Ok, a.AgentFit);
-        Assert.Null(a.AgentNote);
+        Assert.Null(a.AgentCost);
         Assert.Contains("auto:64K: the model's trained length", a.ContextNote);
         PlacementPlan p = Plan(inv, hw, a), floor = Plan(inv, hw, Opts with { ContextSize = 4096 });
         Assert.Equal(floor.GpuLayers, p.GpuLayers);
@@ -93,7 +93,7 @@ public class AgentContextTests
             {
                 HardwareInfo hw = M(vram);
                 PlanOptions a = Agent(inv, hw);
-                if (a.AgentNote is not null || a.AgentFit is AgentFit.Short or AgentFit.Unfit)
+                if (a.AgentCost is not null || a.AgentFit is AgentFit.Short or AgentFit.Unfit)
                 {
                     continue; // stage B or the fallback
                 }
@@ -124,8 +124,8 @@ public class AgentContextTests
         PlanOptions a = Agent(inv, hw);
         Assert.Equal(ContextSize.AgentMinimum, a.ContextSize);
         Assert.Equal(AgentFit.Slow, a.AgentFit);
-        Assert.NotNull(a.AgentNote);
-        Assert.Contains("on the CPU", a.AgentNote);
+        Assert.NotNull(a.AgentCost);
+        Assert.Contains("on the CPU", a.AgentCost.ToString());
         PlacementPlan chosen = Plan(inv, hw, a);
         Assert.True(chosen.GpuLayers < inv.Layers || !chosen.HeadOnGpu);
         Assert.False(chosen.BelowAgentFloors);
