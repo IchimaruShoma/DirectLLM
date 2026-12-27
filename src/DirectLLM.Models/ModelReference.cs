@@ -97,7 +97,7 @@ public sealed record GgufChoice(string Name, IReadOnlyList<HfFile> Files)
 public static class RepoFiles
 {
     private static readonly Regex s_quant = new(
-        @"(?<![A-Za-z0-9])((?:UD-)?(?:I?Q\d(?:_[A-Z0-9]+)*|BF16|F16|F32|MXFP4(?:_MOE)?))(?![A-Za-z0-9])",
+        @"(?<![A-Za-z0-9])((?:UD-)?(?:[IT]?Q\d(?:_[A-Z0-9]+)*|BF16|F16|F32|MXFP4(?:_MOE)?))(?![A-Za-z0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>The GGUF models of a listing: single files and complete shard sets (add-ons such as projector files and
@@ -173,14 +173,7 @@ public static class RepoFiles
         {
             throw new DownloadException($"{repo} has no GGUF files");
         }
-        IReadOnlyList<GgufChoice> matches = file is not null
-            ? choices.Where(c => c.Files.Any(f => f.Path.Equals(file, StringComparison.OrdinalIgnoreCase) ||
-                                                  Path.GetFileName(f.Path).Equals(file, StringComparison.OrdinalIgnoreCase))).ToArray()
-            : quant is not null
-                ? choices.Where(c => string.Equals(c.Quant, quant, StringComparison.OrdinalIgnoreCase)).ToArray()
-                : choices.Count == 1
-                    ? choices
-                    : choices.Where(c => string.Equals(c.Quant, DefaultQuant, StringComparison.OrdinalIgnoreCase)).ToArray();
+        IReadOnlyList<GgufChoice> matches = Matches(choices, quant, file);
         if (matches.Count == 1)
         {
             return matches[0];
@@ -190,5 +183,26 @@ public static class RepoFiles
         throw new DownloadException(matches.Count == 0
             ? $"{repo}: no GGUF file for {what}; available: {available}"
             : $"{repo}: several GGUF files match {what} ({string.Join(", ", matches.Select(c => c.Name))}); name one with :QUANT or a file URL");
+    }
+
+    /// <summary>The choices that <paramref name="file"/>, else <paramref name="quant"/>, names; with neither, the only
+    /// model or the <see cref="DefaultQuant"/> ones.</summary>
+    public static IReadOnlyList<GgufChoice> Matches(IReadOnlyList<GgufChoice> choices, string? quant, string? file) =>
+        file is not null
+            ? choices.Where(c => c.Files.Any(f => f.Path.Equals(file, StringComparison.OrdinalIgnoreCase) ||
+                                                  Path.GetFileName(f.Path).Equals(file, StringComparison.OrdinalIgnoreCase))).ToArray()
+            : quant is not null
+                ? choices.Where(c => string.Equals(c.Quant, quant, StringComparison.OrdinalIgnoreCase)).ToArray()
+                : choices.Count == 1
+                    ? choices
+                    : choices.Where(c => string.Equals(c.Quant, DefaultQuant, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    /// <summary>The model to offer when the user named none: the <see cref="DefaultQuant"/> one when there is exactly
+    /// one, else the smallest whose tag is at least 4 bits wide, else the smallest; null for an empty list.</summary>
+    public static GgufChoice? Recommended(IReadOnlyList<GgufChoice> choices)
+    {
+        GgufChoice[] preferred = choices.Where(c => c.Quant == DefaultQuant).ToArray();
+        return preferred.Length == 1 ? preferred[0]
+            : choices.Where(c => QuantTag.Parse(c.Quant).Bits >= 4).MinBy(c => c.Size) ?? choices.MinBy(c => c.Size);
     }
 }

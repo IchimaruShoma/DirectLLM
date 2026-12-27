@@ -158,6 +158,29 @@ public sealed class ModelReferenceTests : IDisposable
         Assert.Null(ModelFoldersFile.Read(file));
     }
 
+    [Theory]
+    [InlineData("Q4_K_M", "Q4_K_M:50 Q8_0:90 Q2_K:30")]
+    [InlineData("IQ4_XS", "IQ4_XS:40 Q3_K_M:35 Q5_K_M:60")] // no Q4_K_M: the smallest of at least 4 bits
+    [InlineData("Q8_0", "Q2_K:30 Q8_0:90 BF16:160")]
+    [InlineData("IQ2_XS", "Q3_K_M:35 IQ2_XS:20")] // nothing of 4 bits: the smallest
+    [InlineData("BF16", "BF16:160 IQ2_XS:20")] // a float is wide enough
+    public void RecommendedWithoutAQuant(string expected, string files)
+    {
+        IReadOnlyList<GgufChoice> choices = RepoFiles.Choices(files.Split(' ').Select(f => f.Split(':'))
+            .Select(f => new HfFile($"M-{f[0]}.gguf", long.Parse(f[1]), new string('1', 64))).ToArray());
+        Assert.Equal(expected, RepoFiles.Recommended(choices)!.Quant);
+    }
+
+    [Fact]
+    public void RecommendedNeedsOneQ4KM()
+    {
+        HfFile F(string path, long size) => new(path, size, new string('1', 64));
+        IReadOnlyList<GgufChoice> choices = RepoFiles.Choices([F("A-Q4_K_M.gguf", 50), F("B-Q4_K_M.gguf", 60), F("A-Q4_K_S.gguf", 45)]);
+        Assert.Equal("A-Q4_K_S", RepoFiles.Recommended(choices)!.Name);
+        Assert.Null(RepoFiles.Recommended([]));
+        Assert.Equal("TQ1_0", RepoFiles.QuantOf("M-TQ1_0"));
+    }
+
     private static string Create(string path, long size)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
