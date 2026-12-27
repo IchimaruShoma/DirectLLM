@@ -3,7 +3,7 @@ using DirectLLM.App.Localization;
 
 namespace DirectLLM.App.Agents.Config;
 
-/// <summary>The three kinds of persistent configuration (docs/design-app.md 11.4).</summary>
+/// <summary>The kinds of persistent configuration (docs/design-app.md, "Apply config").</summary>
 public enum PatchKind
 {
     /// <summary>A file that is ours alone, named <c>directllm.*</c>.</summary>

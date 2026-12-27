@@ -21,8 +21,8 @@ public sealed record AgentContext(AgentEndpoint Endpoint, IAgentEnvironment Envi
 /// <summary>Text to paste: the file it belongs in, the text, and how to select the entry in the agent.</summary>
 public sealed record AgentSnippet(string File, string Text, string HowToSelect);
 
-/// <summary>One agent of the catalog (docs/design-app.md 11.1): how to detect it, launch it, configure it and
-/// name its requests in the log. Adding an agent is adding a definition and its tests.</summary>
+/// <summary>One agent of the catalog (docs/design-app.md, "Agent catalog"): how to detect it, launch it, configure it
+/// and name its requests in the log. Adding an agent is adding a definition and its tests.</summary>
 public sealed record AgentDefinition
 {
     public required string Id { get; init; }
@@ -46,7 +46,8 @@ public sealed record AgentDefinition
     public IReadOnlyList<string> PackageFamilies { get; init; } = [];
 
     /// <summary>The vendor's desktop app for this agent, a definition of its own shown on the same card
-    /// (docs/design-app.md 11.8). It has no Launch: a desktop app cannot be told a model for one run.</summary>
+    /// (docs/design-app.md, "Desktop apps"). It has no Launch: a desktop app cannot be told a model for one
+    /// run.</summary>
     public AgentDefinition? Desktop { get; init; }
 
     /// <summary>The link that opens the desktop app in a folder, or null when it has none.</summary>
@@ -62,8 +63,8 @@ public sealed record AgentDefinition
     public IReadOnlyList<string> UserAgents { get; init; } = [];
 
     /// <summary>The tokens of the agent's own first request (system prompt and tool definitions, Qwen3.5 tokenizer,
-    /// recorded by tools/agent-probe.ps1: docs/design-app.md 12), or null when not recorded. The card shows the
-    /// conversation room the window leaves after it.</summary>
+    /// recorded by tools/agent-probe.ps1; docs/design-app.md, "What agents need from the server"), or null when not
+    /// recorded. The card shows the conversation room the window leaves after it.</summary>
     public int? BasePromptTokens { get; init; }
 
     /// <summary>The agent needs a model that calls tools.</summary>
@@ -79,7 +80,8 @@ public sealed record AgentDefinition
     /// its configuration is applied: <see cref="LaunchNeedsConfig"/>).</summary>
     public Func<AgentContext, LaunchPlan?>? Launch { get; init; }
 
-    /// <summary>Launch works only once Apply config wrote the configuration (Crush, opencode 2).</summary>
+    /// <summary>Launch works only once Apply config wrote the configuration. No agent of the catalog needs
+    /// it.</summary>
     public Func<AgentContext, bool> LaunchNeedsConfig { get; init; } = _ => false;
 
     /// <summary>The persistent configuration, or null when the app cannot write it safely (Snippet only).</summary>

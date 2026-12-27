@@ -1,6 +1,6 @@
 namespace DirectLLM.Runtime;
 
-/// <summary>How well a plan serves code agents (docs/design-agent-context.md 3.6).</summary>
+/// <summary>How well a plan serves code agents (docs/design.md, "Agent turns, speed lines and fit").</summary>
 internal enum AgentFit
 {
     /// <summary>The context reaches the agent minimum with costs paid only as it fills, and no speed warning.</summary>
@@ -17,8 +17,8 @@ internal enum AgentFit
     Unfit,
 }
 
-/// <summary>The reference turns of an agent (docs/design-agent-context.md 3.4): the cold first request and a
-/// steady turn (a tool result in, a reply out).</summary>
+/// <summary>The reference turns of an agent (docs/design.md, "Agent turns, speed lines and fit"): the cold first
+/// request and a steady turn (a tool result in, a reply out).</summary>
 internal static class AgentTurn
 {
     /// <summary>A cold first request: Claude Code's own prompt, from position 0.</summary>

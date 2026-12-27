@@ -71,9 +71,9 @@ internal static partial class PlacementSolver
     /// (<see cref="PrefixCacheAuto"/>).</summary>
     public const int PrefixCachePageCacheEntries = 2;
 
-    /// <summary>The automatic prefix cache budget (docs/design-prefix-cache.md 6.1): a quarter of the RAM left after the
-    /// plan's host items (<paramref name="hostBytes"/>, <paramref name="pageCacheBytes"/> of experts read through the
-    /// mmap) and <see cref="HostReserveBytes"/>, at most <see cref="PrefixCacheCap"/>, 0 below
+    /// <summary>The automatic prefix cache budget (docs/design-prefix-cache.md, "Host memory"): a quarter of the RAM
+    /// left after the plan's host items (<paramref name="hostBytes"/>, <paramref name="pageCacheBytes"/> of experts
+    /// read through the mmap) and <see cref="HostReserveBytes"/>, at most <see cref="PrefixCacheCap"/>, 0 below
     /// <see cref="PrefixCacheMin"/>; with the reason when 0. When the page cache leaves less, the budget is
     /// <see cref="PrefixCachePageCacheEntries"/> conversations of <paramref name="entryBytes"/> (at least the
     /// minimum): a parked conversation saves a prefill of seconds to minutes, the page cache it displaces costs a few

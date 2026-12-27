@@ -96,7 +96,7 @@ public sealed class StoredToolTurn
     };
 }
 
-/// <summary>A conversation as stored, one JSON file each (docs/design-app.md 7.6).</summary>
+/// <summary>A conversation as stored, one JSON file each (docs/design-app.md, "Persistence").</summary>
 public sealed class Conversation
 {
     public const int CurrentSchema = 1;

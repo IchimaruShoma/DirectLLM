@@ -4,9 +4,9 @@ using static DirectLLM.TestSupport.PlannerInputs;
 
 namespace DirectLLM.Tests;
 
-/// <summary>--context auto:N (docs/design-agent-context.md 3): parsing, stage A (costs paid as the context fills,
-/// up to the target), stage B (costs paid up front, only to reach the minimum, the shortest agent turn among the
-/// variants), the speed floors and the agent fit; and the prefill estimate the turn is built on.</summary>
+/// <summary>--context auto:N (docs/design.md, "The agent context goal"): parsing, stage A (costs paid as the
+/// context fills, up to the target), stage B (costs paid up front, only to reach the minimum, the shortest agent turn
+/// among the variants), the speed floors and the agent fit; and the prefill estimate the turn is built on.</summary>
 public class AgentContextTests
 {
     private static readonly PlanOptions Opts = new() { MaxBatch = 256, Debug = new DebugOptions { PrefillStream = PrefillStreamMode.Off } };

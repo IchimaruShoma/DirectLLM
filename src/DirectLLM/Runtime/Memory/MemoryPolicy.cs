@@ -38,7 +38,7 @@ internal sealed record MemoryPolicy
     /// <summary>Whether the governor acts at all (debug key memory-governor); reporting works either way.</summary>
     public bool Enabled { get; init; } = true;
 
-    /// <summary>Quiet period after a shrink before an item grows again (docs/design-memory.md 4.4); it
+    /// <summary>Quiet period after a shrink before an item grows again (docs/design-memory.md, "How to grow back"); it
     /// doubles after a failed grow or a unit shrunk within <see cref="GrowSurvival"/> of being added, up to
     /// <see cref="MaxGrowQuiet"/>, and resets once a unit survives that long.</summary>
     public TimeSpan GrowQuiet { get; init; } = TimeSpan.FromSeconds(30);
@@ -124,7 +124,7 @@ internal sealed record MemoryPolicy
     }
 
     /// <summary>Whether the engine may rebuild the model with fewer or more GPU layers when the expert cache cannot
-    /// absorb VRAM pressure (debug key memory-rebuild; docs/design-memory.md 5).</summary>
+    /// absorb VRAM pressure (debug key memory-rebuild; docs/design-memory.md, "Layer rebuild").</summary>
     public bool Rebuild { get; init; }
 
     /// <summary>High-priority bytes (dense weights, KV, scratch) in system memory that count a sample as one the cache

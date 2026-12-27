@@ -8,8 +8,8 @@ using DirectLLM.Tokenizer;
 namespace DirectLLM.Cli.Commands;
 
 /// <summary><c>dllm dev prefix-swap</c>: what parking a conversation in host RAM and restoring it costs against the
-/// prefill it replaces (docs/design-prefix-cache.md, phase 1). For each length: prefill that many tokens, time the
-/// park (the readback of <see cref="Session.Park"/>) and the restore (<see cref="Session.Resume"/>), then the
+/// prefill it replaces (docs/design-prefix-cache.md, "Measured swaps"). For each length: prefill that many tokens, time
+/// the park (the readback of <see cref="Session.Park"/>) and the restore (<see cref="Session.Resume"/>), then the
 /// prefill of the same prompt from an empty cache, and check that the restored state gives the logits a fresh
 /// prefill gives.</summary>
 internal static class PrefixSwapCommand

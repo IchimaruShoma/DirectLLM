@@ -3,7 +3,7 @@ using DirectLLM.Model;
 
 namespace DirectLLM.Runtime;
 
-/// <summary>The prefill estimate of a plan (docs/design-agent-context.md 3.4, docs/design.md "Prefill estimate").</summary>
+/// <summary>The prefill estimate of a plan (docs/design.md, "Prefill estimate").</summary>
 internal static partial class PlacementSolver
 {
     /// <summary>Bits per weight assumed for a layer without known element counts (synthetic inventories): Q4_K.</summary>

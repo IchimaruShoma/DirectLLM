@@ -1,6 +1,6 @@
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>A parked session state and its bookkeeping (R2): hits, uses as a decayed count with wall-clock times from
+/// <summary>A parked session state and its bookkeeping: hits, uses as a decayed count with wall-clock times from
 /// the store's clock, creation time; the snapshot carries its token count, prompt length, bytes and restore points.</summary>
 internal sealed class PrefixEntry(long id, SessionSnapshot snapshot, DateTimeOffset now)
 {
@@ -13,7 +13,7 @@ internal sealed class PrefixEntry(long id, SessionSnapshot snapshot, DateTimeOff
     /// <summary>Times the entry was restored (its hit count).</summary>
     public int Restores { get; set; }
 
-    /// <summary>Whether the entry was restored at least once (R3; the disk tier's trigger T3).</summary>
+    /// <summary>Whether the entry was restored at least once (the disk tier's trigger T3).</summary>
     public bool WasRestored => Restores > 0;
 
     /// <summary>When it was parked.</summary>
@@ -45,10 +45,10 @@ internal enum EvictionReason
 /// <summary>Entries that left the store, for the log and the request statistics.</summary>
 internal readonly record struct Eviction(int Entries, long Tokens, long Bytes, EvictionReason Reason);
 
-/// <summary>The parked session states of one engine (docs/design-prefix-cache.md 5.2, 5.8) and the anchors captured on
-/// prefixes (docs/design-prefix-cache-tiers.md 4.3): immutable host copies bounded together by
+/// <summary>The parked session states of one engine (docs/design-prefix-cache.md, "Parked conversations") and the
+/// anchors captured on prefixes ("Anchors" there): immutable host copies bounded together by
 /// <see cref="BudgetBytes"/> (and the entries by <see cref="PrefixCacheOptions.MaxEntries"/>). Over the budget the
-/// lowest score goes first (<see cref="PrefixScore"/>, R10): entries the live state covers save nothing and go first,
+/// lowest score goes first (<see cref="PrefixScore"/>): entries the live state covers save nothing and go first,
 /// then by use count, recency, the prefill they save and their bytes. Not thread-safe: used under the engine gate
 /// (<see cref="Bytes"/> and <see cref="Count"/> may be read from any thread).</summary>
 internal sealed class PrefixStore(long budgetBytes, PrefixCacheOptions options)
@@ -90,7 +90,7 @@ internal sealed class PrefixStore(long budgetBytes, PrefixCacheOptions options)
     /// <summary>The measured rates (the score's <c>saved</c>).</summary>
     public Func<PrefixRates> Rates { get; set; } = () => PrefixRates.Default;
 
-    /// <summary>Called with an entry evicted by the budget before its memory is released (R12; the disk tier's trigger
+    /// <summary>Called with an entry evicted by the budget before its memory is released (the disk tier's trigger
     /// T4); not for evictions under RAM pressure or by superseding.</summary>
     public Action<PrefixEntry>? OnBudgetEviction { get; set; }
 
@@ -139,8 +139,8 @@ internal sealed class PrefixStore(long budgetBytes, PrefixCacheOptions options)
         entry.Uses = PrefixScore.Use(entry.Uses, Now, PrefixScore.RamHalfLife);
     }
 
-    /// <summary>Records a use of <paramref name="entry"/> without a restore: a request reused the live state it covers
-    /// (R3).</summary>
+    /// <summary>Records a use of <paramref name="entry"/> without a restore: a request reused the live state it
+    /// covers.</summary>
     public void Use(PrefixEntry entry) => entry.Uses = PrefixScore.Use(entry.Uses, Now, PrefixScore.RamHalfLife);
 
     /// <summary>What every entry of this store can only be restored into (null in tests): parked states are stamped
@@ -275,7 +275,7 @@ internal sealed class PrefixStore(long budgetBytes, PrefixCacheOptions options)
     }
 
     /// <summary>Whether a conversation evicted from the store had the same first block as <paramref name="prompt"/>
-    /// (named by the chain hash at <see cref="EvictedPrefix"/>, R11), so the request lost a prefix it would have
+    /// (named by the chain hash at <see cref="EvictedPrefix"/>), so the request lost a prefix it would have
     /// matched; its length, else 0.</summary>
     public int WasEvicted(IReadOnlyList<int> prompt, Func<int, ulong>? mediaKey = null)
     {

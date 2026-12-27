@@ -5,9 +5,10 @@ using Xunit.Abstractions;
 
 namespace DirectLLM.Tests;
 
-/// <summary>Restores from disk across a restart, per family on the CPU and the GPU (docs/design-prefix-cache-tiers.md
-/// 14): an engine writes a prompt's stable head (T1) and continues the conversation from it; a new engine on the same
-/// folder restores the head from disk and continues the same way, bit for bit.</summary>
+/// <summary>Restores from disk across a restart, per family on the CPU and the GPU
+/// (docs/design-prefix-cache.md, "Restore from disk"): an engine writes a prompt's stable head (T1) and continues the
+/// conversation from it; a new engine on the same folder restores the head from disk and continues the same way, bit
+/// for bit.</summary>
 [Trait("Category", "Model")]
 public sealed class PrefixDiskModelTests(ITestOutputHelper output) : IDisposable
 {

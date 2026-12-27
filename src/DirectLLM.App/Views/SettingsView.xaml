@@ -57,7 +57,7 @@
                         <TextBox x:Uid="Settings_PrefixCacheBox" Text="{x:Bind Settings.PrefixCache, Mode=TwoWay}" Width="160" />
                         <TextBlock x:Uid="Settings_PrefixCacheHint" Style="{StaticResource Hint}" />
                     </controls:WrapPanel>
-                    <!-- The conversation cache on disk (docs/design-prefix-cache-tiers.md 9, 12, 13). -->
+                    <!-- The conversation cache on disk (docs/design-prefix-cache.md, "Cache folder and drive"). -->
                     <controls:WrapPanel HorizontalSpacing="12" VerticalSpacing="6">
                         <TextBlock x:Uid="Settings_DiskModeLabel" Style="{StaticResource Label}" />
                         <ComboBox x:Uid="Settings_DiskModeBox" ItemsSource="{x:Bind Settings.DiskModes}" SelectedIndex="{x:Bind Settings.DiskModeIndex, Mode=TwoWay}" MinWidth="160" />
@@ -229,7 +229,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- Language: the UI language, from the next start (docs/design-app.md 7.8). -->
+            <!-- Language: the UI language, from the next start (docs/design-app.md, "Localization"). -->
             <TextBlock x:Uid="Settings_LanguageGroup" Style="{StaticResource Group}" />
             <Border Style="{StaticResource Card}">
                 <controls:WrapPanel HorizontalSpacing="12" VerticalSpacing="6">

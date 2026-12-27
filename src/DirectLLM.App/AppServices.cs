@@ -11,7 +11,7 @@ using Microsoft.UI.Dispatching;
 
 namespace DirectLLM.App;
 
-/// <summary>The app's objects, built once per process (docs/design-app.md 7.4: no DI container): the engine
+/// <summary>The app's objects, built once per process (docs/design-app.md, "View models": no DI container): the engine
 /// host, the server, the stores and the view models. The main window and the tray icon are two views of them; the
 /// window may not exist (a tray-only start) or be created later.</summary>
 public sealed class AppServices : IAsyncDisposable
@@ -28,7 +28,7 @@ public sealed class AppServices : IAsyncDisposable
         // The model folders live in the file dllm shares; a separate data folder (tests, screenshots) keeps its own.
         string foldersFile = args.DataDir is null ? ModelLocations.DefaultConfigFile : Path.Combine(Paths.DataDir, "models.json");
         Shell = new ShellViewModel(Host, Ui, Dialogs, new SettingsStore(Paths.SettingsFile, foldersFile));
-        // The request log watches the server's requests (docs/design-app.md 3.8).
+        // The request log watches the server's requests (docs/design-app.md, "Server page").
         Server = new HostedServer(Host, Shell.Requests);
         Models = new ModelService(() => Locations, () => Shell.Settings.HuggingFaceEndpoint,
             () => Shell.Settings.HuggingFaceToken is { } t ? Secrets.Unprotect(t) : null, Paths.CatalogOverride);

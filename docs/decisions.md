@@ -1,8 +1,8 @@
 # Decisions
 
 The main technical decisions, why they were taken, and the measurements that still justify them. Each entry says what
-would change it. [`design.md`](design.md) describes how the result works; [`history.md`](history.md) has the order in
-which things happened; open work is in [`roadmap.md`](roadmap.md).
+would change it. [`design.md`](design.md) describes how the result works; open work is in [`roadmap.md`](roadmap.md).
+Entries keep the option names of their time where they quote a measurement.
 
 **GPU and DirectML**
 
@@ -18,6 +18,7 @@ which things happened; open work is in [`roadmap.md`](roadmap.md).
 - [DirectML: version, limits and pitfalls](#directml-version-limits-and-pitfalls)
 - [Matrix units: DirectML metacommands until LinAlg ships](#matrix-units-directml-metacommands-until-linalg-ships)
 - [Kernel paths on the RX 6800: measured, today's choices kept](#kernel-paths-on-the-rx-6800-measured-todays-choices-kept)
+- [Int8 prefill GEMM: 64-row tiles, activations rounded as llama.cpp does](#int8-prefill-gemm-64-row-tiles-activations-rounded-as-llamacpp-does)
 - [Matvec shapes and wave pins as candidates for other GPUs](#matvec-shapes-and-wave-pins-as-candidates-for-other-gpus)
 - [Tiled prefill attention](#tiled-prefill-attention)
 - [Qwen4's sparse prefill attention stays per token](#qwen4s-sparse-prefill-attention-stays-per-token)
@@ -25,14 +26,25 @@ which things happened; open work is in [`roadmap.md`](roadmap.md).
 - [Integrated GPUs: one memory pool, weights read in place](#integrated-gpus-one-memory-pool-weights-read-in-place)
 - [Intel UHD Graphics 630: correct, slower than its CPU](#intel-uhd-graphics-630-correct-slower-than-its-cpu)
 
-**Engine, hosts and the app**
+**Engine and hosts**
 
 - [Load options are goals and limits](#load-options-are-goals-and-limits)
 - [Context size from the decode estimate](#context-size-from-the-decode-estimate)
 - [Context for code agents: `auto:N`](#context-for-code-agents-auton)
+- [Agents are told less than the real context, and the number is kept](#agents-are-told-less-than-the-real-context-and-the-number-is-kept)
+- [Context limits are errors, never a cut reply](#context-limits-are-errors-never-a-cut-reply)
+- [Prefix cache: one live KV, parked conversations in RAM](#prefix-cache-one-live-kv-parked-conversations-in-ram)
+- [Prefix cache: park at a divergence inside the previous prompt](#prefix-cache-park-at-a-divergence-inside-the-previous-prompt)
+- [Prefix cache: anchors for recurrent states](#prefix-cache-anchors-for-recurrent-states)
+- [Prefix cache: one eviction score, uses x seconds saved / bytes](#prefix-cache-one-eviction-score-uses-x-seconds-saved--bytes)
+- [Disk prefix cache: files named by content, one folder per model](#disk-prefix-cache-files-named-by-content-one-folder-per-model)
+- [Disk prefix cache: on by default, conversations included](#disk-prefix-cache-on-by-default-conversations-included)
 - [KV cache as int8: measured, not built yet](#kv-cache-as-int8-measured-not-built-yet)
 - [Attention in the decode estimate](#attention-in-the-decode-estimate)
 - [Decode attention reads each K/V row once per GQA group](#decode-attention-reads-each-kv-row-once-per-gqa-group)
+- [Host copy of the experts: the mmap while it fits, else the RAM arena](#host-copy-of-the-experts-the-mmap-while-it-fits-else-the-ram-arena)
+- [CPU decode is bound by DRAM bandwidth](#cpu-decode-is-bound-by-dram-bandwidth)
+- [MoE prefill cache: scan-resistant LRU, uploads overlapped with the GEMMs](#moe-prefill-cache-scan-resistant-lru-uploads-overlapped-with-the-gemms)
 - [Expert hit rate per family, misses clustered by layer](#expert-hit-rate-per-family-misses-clustered-by-layer)
 - [Decode route sync: measured, not the bottleneck](#decode-route-sync-measured-not-the-bottleneck)
 - [Decode expert misses: the uploads cost most, LRU stays](#decode-expert-misses-the-uploads-cost-most-lru-stays)
@@ -43,6 +55,7 @@ which things happened; open work is in [`roadmap.md`](roadmap.md).
 - [KV cache grows on demand](#kv-cache-grows-on-demand)
 - [Qwen4 decode past 2K follows the expert cache](#qwen4-decode-past-2k-follows-the-expert-cache)
 - [Long prefill of Qwen4](#long-prefill-of-qwen4)
+- [Dropped for Qwen3.5 and Qwen4: chunked DeltaNet, tiered KV, fused prefill mixers](#dropped-for-qwen35-and-qwen4-chunked-deltanet-tiered-kv-fused-prefill-mixers)
 - [Long-context correctness checks](#long-context-correctness-checks)
 - [No sparse attention for dense models; YaRN and context shift last](#no-sparse-attention-for-dense-models-yarn-and-context-shift-last)
 - [Speculative decoding: auto by default, depth 1](#speculative-decoding-auto-by-default-depth-1)
@@ -56,6 +69,7 @@ which things happened; open work is in [`roadmap.md`](roadmap.md).
 - [Expert copies on a copy queue, with route-ahead](#expert-copies-on-a-copy-queue-with-route-ahead)
 - [Expert GEMM tiles of mixed heights, one quantization per sub-batch](#expert-gemm-tiles-of-mixed-heights-one-quantization-per-sub-batch)
 - [GPU idle time in MoE prefill: short prompts wait for uploads](#gpu-idle-time-in-moe-prefill-short-prompts-wait-for-uploads)
+- [Expert uploads: one stream per layer](#expert-uploads-one-stream-per-layer)
 - [Hot-expert preload after a load](#hot-expert-preload-after-a-load)
 - [Frames in flight: 8](#frames-in-flight-8)
 - [CPU workers bound to their cores (CPU-only models)](#cpu-workers-bound-to-their-cores-cpu-only-models)
@@ -68,6 +82,26 @@ which things happened; open work is in [`roadmap.md`](roadmap.md).
 - [The library picks an adapter by index only](#the-library-picks-an-adapter-by-index-only)
 - [KV cache in tiled buffers](#kv-cache-in-tiled-buffers)
 - [Calibration samples start after the compiles](#calibration-samples-start-after-the-compiles)
+
+**The desktop app**
+
+- [Which agents get Launch](#which-agents-get-launch)
+- [The agent catalog is code, not a downloaded file](#the-agent-catalog-is-code-not-a-downloaded-file)
+- [Launch and Apply config, not a changed default](#launch-and-apply-config-not-a-changed-default)
+- [Agents start through cmd, not wt](#agents-start-through-cmd-not-wt)
+- [Agents' background requests stay on, except opencode's title](#agents-background-requests-stay-on-except-opencodes-title)
+- [Network access is a switch, off by default](#network-access-is-a-switch-off-by-default)
+- [The server is off until the first Start](#the-server-is-off-until-the-first-start)
+- [Port 3556](#port-3556)
+- [The app runs the engine in its own process](#the-app-runs-the-engine-in-its-own-process)
+- [One session for the chat and the server](#one-session-for-the-chat-and-the-server)
+- [The app is unpackaged in development and MSIX in the Store](#the-app-is-unpackaged-in-development-and-msix-in-the-store)
+- [Tray icon: H.NotifyIcon's core package](#tray-icon-hnotifyicons-core-package)
+- [Chat markdown: Markdig and our own renderer](#chat-markdown-markdig-and-our-own-renderer)
+- [App data in JSON files](#app-data-in-json-files)
+- [UI strings in .resw for both sides](#ui-strings-in-resw-for-both-sides)
+- [The model catalog stores headers, and ships with the app](#the-model-catalog-stores-headers-and-ships-with-the-app)
+- [Recommendation: 5 and 25 tok/s on the estimate times 0.8](#recommendation-5-and-25-toks-on-the-estimate-times-08)
 
 # GPU and DirectML
 
@@ -104,7 +138,7 @@ Unless a line says otherwise, measurements in this part come from the dev machin
 - Short rows (Q4_K with n_in=1024: 16 units of 64 values) need fewer threads per row.
 - The Infinity Cache gives 1.1-1.2 TB/s when the same weights are re-read, which is why every matvec benchmark runs cold. The launch floor is about 25-40 µs for a 4096x4096 matvec with its barrier.
 
-Current matvec rates are in [design.md](design.md#performance-measured).
+Tried and rejected: the activations in groupshared memory (slower). Current matvec rates are in [design.md](design.md#performance-measured).
 
 **What would change it.** Another GPU vendor or wave width where the RDNA2-tuned shapes underperform (measured with `GpuBench matvec`).
 
@@ -422,6 +456,17 @@ The larger mean of `lanes8` after " and" came back on 48 other prompts (0.194 ag
 
 The tests now compare a continued session bit for bit with a replay of the same tokens. A stale state in a single layer fails them; it moves the logits by a KL of only 5.4e-2, less than rounding can.
 
+## Int8 prefill GEMM: 64-row tiles, activations rounded as llama.cpp does
+**Decision (2026-12-12).** Prefill GEMMs quantize a matrix's input rows once to int8, unpack the weight blocks to int8 in groupshared memory and accumulate `dot4add_i8packed` sums per block. Tiles hold at most 64 rows, and the activations are rounded as llama.cpp rounds them for the weight's type. The fp32 kernels stay for devices below shader model 6.4 and as candidates of the kernel paths.
+
+**Why.** Dense prefill was GEMM-bound at about 70% of the fp32 peak (Qwen3-8B at 512 tokens: 624 of 745 ms of GPU time).
+- **Tiles** (`GpuBench gemm`, M = 512, 8B shapes q/o, k/v, gate/up, down, TFLOPS): Q4_K fp32 12.2 / 10.8 / 12.0 / 12.5; int8 at 128x128 17.2 / 14.2 / 18.0 / 18.0, where the 64 integer sums beside the 64 accumulators of a thread leave one group per CU; at 64x128 18.9 / 16.3 / 22.5 / 18.7. A contiguous thread-to-row mapping was slower, and so were the integer sums of half a thread's rows at a time.
+- **Rounding.** One fp32 scale per 32 values for every type raised Granite 4.2 3B's mean KL against llama.cpp from 9.3e-3 (fp32 GEMMs) to 1.4e-2 and failed its greedy test. llama.cpp's own CPU path, which made the reference logits, uses Q8_0 (an fp16 scale per 32 values) or Q8_K (a scale per 256 from the signed peak) by weight type. Doing the same brought Granite to 5.8e-3 and Qwen3-8B from 3.2e-3 (fp32) to 1.8e-3.
+
+**Evidence** (RX 6800, 486-token prompt, prefill tok/s, fp32 / int8): Qwen3-8B 691 / 1082 (+57%), Qwen3.5-9B 670 / 1022 (+53%), Granite 4.2 3B 1190 / 1738 (+46%), Llama 3.2 1B 3029 / 3968 (+31%), the 0.5-0.8B models +15 to +21%, the MoE models +10 to +12% (bound by the expert uploads). A rounding step that flips with the order of a sum moves single logits by up to 0.27, so the tests that compare re-batched evaluations at summation-order tolerances run on the fp32 GEMMs.
+
+**What would change it.** GEMMs becoming the bound of long prompts again: dense long prompts are attention-bound, and one-batch dense prefill is at about 1000 tok/s. The kernels reach a third of the int8 peak on the RX 6800 (register pressure). Untried: double-buffered groupshared memory, a repacked layout, the activation quantization fused into the RMSNorm (2.7 ms of 745).
+
 ## Matvec shapes and wave pins as candidates for other GPUs
 **Decision (2026-12-23).** The dense matvecs and the attention kernels have candidates for hardware unlike RDNA2 (`matvec-shape`, `matvec-wave`, `attn-wave`; [design.md](design.md#kernel-paths)). The defaults and priors are the choices of before on every device. A candidate is timed only on the vendors with a reason below; `kernel=` forces it wherever the device can run it.
 
@@ -554,7 +599,7 @@ The CPU stays ahead on the 8B model and `auto` keeps it. Its GEMM rate in the ca
 
 **Open: a crash.** The test process aborted twice (`ucrtbase.dll`, 0xc0000409, parameter 7) minutes into the kernel tests, in different tests, each of which passes in a process of its own; split into groups, all pass. The driver's shader compiler and running out of memory are both possible: one group of expert kernels peaked at 4.6 GB of private memory. Neither is shown.
 
-# Engine, hosts and the app
+# Engine and hosts
 
 Unless a section says otherwise, measurements ran on the dev machine: RX 6800 16 GB, Ryzen 7 5700X, 32 GB RAM, SATA SSD (562 MB/s), Windows 11, Release build, one model loaded at a time.
 
@@ -594,9 +639,9 @@ At these contexts ctxbench decoded within 0-13% of the estimate: Qwen4-35B-A3B 3
 **What would change it.** Quantized KV (contexts double), the estimate drifting from ctxbench by more than about 15%, or the estimate checked past 128K.
 
 ## Context for code agents: `auto:N`
-**Decision (2026-12-13).** `--context auto:N` is the goal for code agents and `dllm serve`'s default (`auto:64K`); the app's Context setting is Automatic by default (`auto:64K` when the model loads with the server on, `auto` otherwise). It takes every cost that is paid only as the context fills up to N, takes costs paid from the first token only to reach 32K (choosing the variant with the shortest agent turn), refuses plans under 5 tok/s decode with the context full or 50 tok/s prefill of a cold 20K request (both times 0.8) and warns under 10 and 200. Plain `auto`, `run`, `chat` and the library keep the 75% rule. The design and what was built: [design-agent-context.md](design-agent-context.md#37-as-built-phase-2).
+**Decision (2026-12-13).** `--context auto:N` is the goal for code agents and `dllm serve`'s default (`auto:64K`); the app's Context setting is Automatic by default (`auto:64K` when the model loads with the server on, `auto` otherwise). It takes every cost that is paid only as the context fills up to N, takes costs paid from the first token only to reach 32K (choosing the variant with the shortest agent turn), refuses plans under 5 tok/s decode with the context full or 50 tok/s prefill of a cold 20K request (both times 0.8) and warns under 10 and 200. Plain `auto`, `run`, `chat` and the library keep the 75% rule. How it works: [design.md](design.md#context-for-code-agents).
 
-**Why.** An agent's first request is 7K to 20K tokens; a context that cannot hold it is useless at any speed, while a slower reply is acceptable. KV grows on demand, so a short chat on an `auto:64K` load decodes as fast as on `auto`: on every model on the dev machine the goal costs nothing up front (section 8.1 of the design).
+**Why.** An agent's first request is 7K to 20K tokens; a context that cannot hold it is useless at any speed, while a slower reply is acceptable. KV grows on demand, so a short chat on an `auto:64K` load decodes as fast as on `auto`: on every model on the dev machine the goal costs nothing up front (the table below).
 
 **Evidence.** `dllm plan` with `-c auto` and `-c auto:64K`, RX 6800 with 13.9 GiB usable, idle, 2026-12-14 (decode in tok/s, estimates; prefill and turn times from the plan's estimate of a cold 20K request and a 2K-in, 400-out turn):
 
@@ -610,12 +655,134 @@ At these contexts ctxbench decoded within 0-13% of the estimate: Qwen4-35B-A3B 3
 | Qwen3.5-35B-A3B Q4_K_M | 65536 | 65536 | none | 58.6 / 46.7 | 430 tok/s, 47 s / 15 s | Ok |
 | Qwen4-35B-A3B Q4_K_M | 131072 | 131072 | none | 40.3 / 33.7 | 340 tok/s, 58 s / 17 s | Ok |
 
-With `--vram-limit` (the costs stage B takes): 8G Qwen3-8B reaches 32K only with 3 layers and the head on the CPU (27.3 empty, 16.8 full, `Slow`); 6G Qwen3-8B 12 layers on the CPU (8.4 full, `Slow` at the decode warning); 6G Qwen3.5-9B 1 layer and the head (21.5 full, `Slow`); 6G Qwen3-30B-A3B stops at 32768, the largest that costs nothing up front. Measured prefill against the estimate is in section 8.1 of the design.
+With `--vram-limit` (the costs stage B takes): 8G Qwen3-8B reaches 32K only with 3 layers and the head on the CPU (27.3 empty, 16.8 full, `Slow`); 6G Qwen3-8B 12 layers on the CPU (8.4 full, `Slow` at the decode warning); 6G Qwen3.5-9B 1 layer and the head (21.5 full, `Slow`); 6G Qwen3-30B-A3B stops at 32768, the largest that costs nothing up front. The prefill columns predate the refit of the estimate ([Prefill estimate](#prefill-estimate)): the MoE models' cold request is now estimated at about 700 tok/s (Qwen3-30B-A3B) to 1000-1130 (the 35B models).
+
+**Two kinds of cost.** A cost paid as the context fills is worth taking, because the alternative at that length is an error, not a faster reply. A cost paid up front is a cliff: the first layer that leaves the GPU takes the output head with it, and each CPU layer reads its weights and KV at the CPU's bandwidth. Qwen3-8B Q4_K_M (`dllm plan`, 2026-12-13):
+
+| VRAM | Context | GPU layers, head | Decode empty / half / full |
+|---|---|---|---|
+| 16 GB | 8192 (`auto`) | 36/36, GPU | 76.1 / 68.4 / 62.0 |
+| 16 GB | 40960 | 36/36, GPU | 76.1 / 48.6 / 35.7 |
+| 8G | 32768 | 33/36, CPU | 27.3 / 20.8 / 16.8 |
+| 6G | 32768 | 24/36, CPU | 15.5 / 10.9 / 8.4 |
+
+So the planner goes to N where only the first kind is due, and stops at 32K where the second is. 64K is the target because Claude Code's own first request is 20.5K tokens (Crush 17.2K, Codex 9.1K, opencode 6.8K): in 32K it keeps about 2K for the conversation, while Codex and opencode have room.
+
+**The prefill lines apply to the cold request** (20,000 tokens from position 0), not to 2,000 tokens at half full as first designed. Agents' timeouts meet the cold request, and the attention term dominates the half-full one: it put every Qwen3-8B plan at 40K under the warning line although ctxbench prefilled its first 32K at 219-228 tok/s. Below the minimum the variants are still compared by the steady turn.
+
+**Automatic follows the server switch** in the app. Agents everywhere would cost a chat-only user on a small card speed from the first token; opt-in everywhere would leave the option unfound.
+
+**Considered, not taken.**
+- `--min-context N` beside `--context`: two options that set the context need a precedence rule, and a floor without a target does not say where to stop. A purpose option (`--for agents`) has the same problem, and the context goal is all the purpose would change.
+- Dropping the 75% rule from plain `auto` too: possible, since on-demand KV makes the empty cost zero, but the rule is right for a chat, and it would leave one mode for two needs.
+- Growing the context after the load: the plan fixes layers and reservations with the full context's KV, so a larger context is a reload.
+- KV of GPU layers in system memory: uploading a layer's KV for every token costs 11 ms a layer at 32K (128 MiB at 11 GB/s, Qwen3-8B).
 
 **What would change it.** Agents that need less (a compaction that keeps their prompt small), q8 KV (more of the goal for free), or users on small cards finding the warn lines too eager.
 
+## Agents are told less than the real context, and the number is kept
+**Decision (2026-12-13).** An agent is told the server's context less a sixteenth (1024 to 4096 tokens), in one place for every launch, configuration and snippet (`AgentWindow`). The app has no default window: without a loaded model or a plan it hands out nothing. The context it hands out is a promise the model's next load keeps as a requirement, and an agent that holds a larger window than the model now gives is named until it is restarted ([design.md](design.md#the-agent-window)).
+
+**Why.** Told the real context, Claude Code's own compaction request (the conversation plus an instruction) overflowed it. Told less, the compaction it starts by itself fits, and the hard `prompt is too long` error stays the backstop. The rest removes numbers that were wrong: 65536 written while the plan was not back or had failed; a number planned before free VRAM changed, so the load chose another; 65536 shown for Qwen3, which clamps to 40,960; and a launched agent that kept its old number, which travels in its process environment, with no hint.
+
+**Why a promise binds the context and not the placement.** An agent cannot be told a new number while it runs, but fewer GPU layers only make it slower. With `auto:N` the context is mostly the target or the trained length, not a function of the VRAM free at that minute, so a promise rarely binds.
+
+**Evidence.** What the agents do with the field (their sources, documentation and recorded requests, 2026-12-14) is in the table of [design.md](design.md#the-agent-window): Codex, Crush and opencode treat it as a total window and compact with room for the 8,192-token reply. Codex ignored the `model_max_output_tokens` the profile used to write, so it is gone. No compaction was driven live.
+
+**What would change it.** Claude Code's compaction threshold and the size of its compaction request, both unmeasured: its `--debug-file` log names the threshold (`autocompact: tokens=… threshold … effectiveWindow=…`), so one short `claude -p --debug-file` per window size would settle it, with a model fast enough to fill a window. They size the headroom.
+
+## Context limits are errors, never a cut reply
+**Decision (user, 2026-12-13).** When something goes wrong at the context's end, the request fails; nothing is truncated silently. The server refuses a prompt that leaves less than 1024 tokens for the reply (or the request's own smaller limit; at most a quarter of the context), for every API client and not only agents. A KV cache that cannot grow fails the request with 503 `kv_cache_exhausted` instead of ending the reply as a length stop. The errors by API: [reference.md](reference.md#http-server).
+
+**Why.** A prompt of the context less a few tokens used to be accepted and answered with those few tokens and `finish_reason: length`, which an agent cannot act on. A quarter rather than an eighth of the context caps the floor, so from 4096 tokens up, every context `auto` picks, the floor is 1024.
+
+**A token limit beyond the room left** follows each API's own behaviour: OpenAI's chat and text completions refuse it; Anthropic accepts it, as it does for Claude 4.5 and later, and ends with `model_context_window_exceeded`; Responses accepts it and ends `incomplete`. Claude Code's binary knows both of Anthropic's forms.
+
+**Not taken.** Truncating or summarising an over-long prompt in the server: agents manage their own context and expect the error, and a silent cut breaks their accounting and the prefix cache.
+
+**What would change it.** A client that needs replies shorter than 1024 tokens at the context's end without setting a token limit.
+
+## Prefix cache: one live KV, parked conversations in RAM
+**Decision (2026-12-13).** One session keeps one KV cache in VRAM. The conversation a request would replace is parked in host RAM and restored when a later request continues it (`--prefix-cache`, on by default). There is no second KV slot, no side cache for small requests and no batched decoding of several conversations ([design-prefix-cache.md](design-prefix-cache.md)).
+
+**Why.** Parking costs nothing until a second conversation appears, serves any number of them, takes no VRAM, and reuses the copy path of the layer rebuild. What was rejected:
+
+| Option | Cost |
+|---|---|
+| N KV slots in VRAM, chosen by common prefix (llama.cpp's `-np`, Ollama) | A second KV at the main prefix's length plus 8 copies of the recurrent state per slot (400 MiB on Qwen3.5-9B, 500 MiB on the 35B hybrids, before one token). On Qwen4-35B-A3B it comes out of the expert cache, for every user, always; on Qwen3-8B a 17K slot is 2.4 GiB and costs GPU layers |
+| A small side KV for requests that look like side requests (short, few output tokens, no tools) | 0.5 GiB on the 9B at all times, and a guess where the token log decides exactly; a chat turn or a sub-agent is not small |
+| Serving side requests in a scratch region of the KV | The same VRAM; recurrent layers have one state buffer and no regions |
+| Slots that decode in one batch | Batched kernels across sequences and the KV of every active one in VRAM, for one user on one GPU |
+
+From llama.cpp's server (`--cache-ram`, read at 196ccf48f) come saving before losing, checkpoints saved with the state, and dropping entries a newer one extends.
+
+**Evidence** ([design-prefix-cache.md](design-prefix-cache.md#measured-swaps)). Park and restore together are 0.4% to 2.3% of the prefill they replace on Qwen3.5-9B, Qwen4-35B-A3B and Qwen3-8B at 17K to 64K tokens. An agent's next request after a side request takes 0.5 to 2.2 s instead of 13 to 49 s.
+
+**What would change it.** Several users on one server, or a card with VRAM to spare and switches that are still felt: then a VRAM tier for prefixes ([Not built](design-prefix-cache.md#not-built)), whose expected gain is the upload, 0.15 to 0.5 s per switch.
+
+## Prefix cache: park at a divergence inside the previous prompt
+**Decision (2026-12-13).** The live conversation is parked when a request would drop 512 tokens or more of it, unless the prompt diverges only after the previous prompt (less 64 tokens), that is in the previous reply.
+
+**Why.** Chat templates render the previous reply again without its think block, so an ordinary turn always drops the reply's tail; parking that would copy the state at every turn. A divergence inside the previous prompt is another conversation, a branch or a compaction, however much the two share. llama.cpp saves a slot when the new prompt keeps less than half of it: two agent sessions on one 17K system prompt keep more than half of each other, so each would destroy the other's tail.
+
+**What would change it.** A chat template that rewrites earlier turns on every request: each turn would then look like another conversation and be parked.
+
+## Prefix cache: anchors for recurrent states
+**Decision (2026-12-13).** On hybrid models the prefill copies the recurrent states out at the end of the system block, at the last message before the final user turn, every 4096 tokens, and at positions where an earlier lookup found rows but no state (`--debug prefix-anchors=off` turns it off).
+
+**Why.** A recurrent state cannot be cut, and the checkpoints a session keeps all lie at its prompt end. A second agent session on the same system prompt would read it again with every KV row at hand. A wanted position makes a divergence cost its distance to the last anchor once.
+
+**Grid of 4096.** The expected loss without a mark is half the grid: 2.3 s on Qwen3.5-9B, about 5.5 s on the 35B hybrids. On disk the grid adds 35% to the 9B's KV bytes and 62% to the 35B's. llama.cpp's 8192 would double the loss, 2048 the bytes. All of this is computed from model shapes and prefill rates, not measured.
+
+**Marks from tokens.** The marks are the template's end-of-turn tokens in the rendered prompt. Message text cannot contain them as tokens, so the renderer needs no second output. A raw prompt has none and gets the grid only.
+
+**What would change it.** A model with much larger recurrent states, or RAM budgets that anchors crowd conversations out of.
+
+## Prefix cache: one eviction score, uses x seconds saved / bytes
+**Decision (2026-12-13).** The RAM and disk tiers evict by `F x saved / bytes`, the lowest first and leaves before the prefix they extend. `F` is a use count that decays with a half-life (1 hour in RAM, 7 days on disk), `saved` the seconds the tier saves against getting the object without it.
+
+**Why.** Sizes per token differ by 6 times between models and restore costs by far more between tiers. Servers whose pages all have one size and one cost use plain LRU over leaves (vLLM, SGLang); here one LRU would trade a dense model's 2.8 GiB for a hybrid's 0.6 GiB one for one.
+
+- The shape is GreedyDual-Size-Frequency's frequency x cost / size. Its clock advances only on evictions, so a cache of one user that is rarely full would never age.
+- The decayed count is LRFU's. It takes one update per use, and works across restarts.
+- Leaf first is SGLang's and vLLM's rule: a shared system prompt outlives the conversations on it.
+- `saved` in seconds makes files of different models comparable under one disk budget.
+
+**What would change it.** Hit rates from real use that a simpler order matches.
+
+## Disk prefix cache: files named by content, one folder per model
+**Decision (2026-12-13).** Prefixes are stored as immutable extents of up to 4096 tokens and separate anchor files, named by a salted 128-bit chained SHA-256 of the tokens before them, in one folder per model identity. Data files are the truth and the index a cache of them. Files are read unbuffered, not mapped.
+
+**Why.**
+
+- **Chained hashes** (as in vLLM, SGLang's HiCache and LMCache): a name covers a whole prefix, so any stored boundary is found without storing or comparing tokens. 64-bit FNV was enough in RAM beside the token logs, not where the hash is the only proof. The salt keeps names from being computed without the folder.
+- **Blocks of 256 tokens**: a block is only a hash and checksum unit here, so 64 would also work. 256 keeps the index small and is a multiple of the largest QSA pool; it costs up to 255 tokens read again, 0.3 s on Qwen3.5-9B and 0.7 s on the 35B (computed).
+- **Extents, not a file per block** (HiCache, LMCache): 20K tokens would be 80 files and 80 opens. Whole sessions, as llama.cpp's slot files, share nothing and are lost whole to one bad byte.
+- **Anchors as their own files**: a recurrent state is 50 to 63 MiB whatever the prefix length, and a restore reads one.
+- **Identity**: llama.cpp checks a slot file by architecture name, so a file of another quantization or fine-tune loads. Here header, sampled content, vision encoder, adapters, layout, numerics and KV format are hashed. Sampling 64 pages costs a few hundred KiB per file at each load. The context size is left out, since `--context auto` differs between runs.
+- **Unbuffered**: mapped or buffered IO would displace the MoE experts' pages in the standby list.
+
+**Evidence** ([design-prefix-cache.md](design-prefix-cache.md#measured-restarts)). A flipped byte in a conversation's last extent costs that file only: the request restored the shorter conversation's 20,442 tokens in 2.55 s instead of prefilling for 24 s.
+
+**What would change it.** An NVMe drive on which a pipelined read shows a gain; the format allows it, since blocks are contiguous and checked one by one.
+
+## Disk prefix cache: on by default, conversations included
+**Decision (2026-12-13).** The disk tier is on, with min(16 GiB, 10% of the volume's free space) for all models together and off below 2 GiB. It writes system prompts and also conversations that were returned to, evicted from RAM or open at exit; a setting limits it to system prompts and tools. The files are not encrypted. The default folder on a hard disk leaves the tier off; a folder the user chose is used on any drive. The app and `dllm` share a cache only when pointed at the same folder.
+
+**Why.**
+
+- **Conversations too**: otherwise a restart reads the last conversation again. The alternative, heads only, writes less and exposes less; it is the setting.
+- **Not every turn**: a write is paid before any benefit, and a live conversation's tail changes each turn. The write cap (twice the budget a day, 32 GiB at the default) is under 12 TB a year, against 600 TBW for a 1 TB consumer SSD.
+- **No encryption at rest**: a per-user key would cost CPU on every restore and protect only against someone who reads the files without being the user, which the profile's access control and BitLocker cover. Settings says that the files can be turned back into the prompts.
+- **Hard disks**: a sequential read would still beat the prefill (4 to 20 s against 23 to 61 s for 20K tokens, computed), but a spin-up takes 5 to 10 s and fragmentation divides the rate. A chosen folder is a user's decision, and the cost model bounds each request: a restore may cost at most half the prefill it replaces, and the read stops at that deadline.
+- **Separate caches by default**: a packaged app's profile folder is redirected into its own storage, and a shared default would need a place outside it.
+
+**Evidence** ([design-prefix-cache.md](design-prefix-cache.md#measured-restarts)). Claude Code's first request after a restart, from a SATA SSD: 5.1 s instead of 23.9 s on Qwen3.5-9B, 13.0 s instead of 60.4 s on Qwen4-35B-A3B.
+
+**What would change it.** Users who do not expect conversations on the disk (then heads only by default), or many models or dense ones for whom 16 GiB is too small.
+
 ## KV cache as int8: measured, not built yet
-**Decision (2026-12-13).** The int8 KV cache of [design-agent-context.md](design-agent-context.md#4-quantized-kv-cache) (int8 rows, one fp16 scale per cached position and KV head, Hadamard rotation as llama.cpp's PR #21038) is not built. Phase 0 measured it; neither of its two gates passes for every family, and where speed passes, quality does not.
+**Decision (2026-12-13).** An int8 KV cache (int8 rows, one fp16 scale per cached position and KV head, Hadamard rotation as llama.cpp's PR #21038) is not built. It was measured with a kernel benchmark and a simulation; neither of its two gates (speed, quality) passes for every family, and where speed passes, quality does not.
 
 **Speed** (`tools/GpuBench attnq8`, the grouped decode-attention kernel with a `KV_I8` path; f16 time over q8 time on the RX 6800, results within 2.7e-5 of f16 on the same dequantized data):
 
@@ -642,13 +809,27 @@ Group-4 shapes are bandwidth-bound and q8 reaches the gate (1.5× at 16K and mor
 | Qwen3.5-35B-A3B | K+V rotated | 93.0%, 3.9e-3 | 93.8%, 8.3e-4 | | 3/3 at 16K |
 | Qwen4-35B-A3B | K+V rotated | 89.1%, 1.4e-2 | 89.8%, 1.2e-3 | | 3/3 at 16K |
 
-On Qwen3-0.6B (64 positions) rotation lowered the KL about tenfold (2K: 4.9e-3 rotated, 5.0e-2 plain); on Qwen3-8B less than twofold. The gate of the design (top-1 98-100% and mean KL 2-8e-3, this engine against llama.cpp on the parity prompts) passes on KL for the 8B, the 9B and the 35B at 16K and longer, and on top-1 nowhere: about one position in 20 picks a different top token, one in 10 on Qwen4. Errors of K alone and of V alone are each about the size of both together, so neither half can stay f16 for most of the gain. The needle is found everywhere, and the MTP acceptance was not measured.
+On Qwen3-0.6B (64 positions) rotation lowered the KL about tenfold (2K: 4.9e-3 rotated, 5.0e-2 plain); on Qwen3-8B less than twofold. The quality gate (top-1 98-100% and mean KL 2-8e-3, this engine against llama.cpp on the parity prompts) passes on KL for the 8B, the 9B and the 35B at 16K and longer, and on top-1 nowhere: about one position in 20 picks a different top token, one in 10 on Qwen4. Errors of K alone and of V alone are each about the size of both together, so neither half can stay f16 for most of the gain. The needle is found everywhere, and the MTP acceptance was not measured.
 
 **Why not build it anyway for the 8B and the 9B.** They are the only families where q8 is faster, and the ones whose KV the hybrids already make small (the 9B keeps 32 KiB a token): on 16 GB both reach their goal (40,960 and 65,536) with fill-time costs only, so q8 would change their plans only on cards of 8 GB and less, at the quality above.
 
 **The simulation stays (2026-12-22).** `kv-sim` (the q8 round trip at the KV write), `dllm dev kvq` and `GpuBench attnq8` with `attn_group_q8.hlsl` are kept while q8 KV is on the [roadmap](roadmap.md#long-context-and-sessions): its next step, a finer scale, is measured with them before any kernel is written. If q8 KV is dropped, they go, and the tables above stay as its record.
 
-**What would change it.** A finer scale (one per 32 values, llama.cpp's `q8_0` blocks, at a multiply per 32 values in the inner loop, which section 4.2 of the design weighed against one per head): the first thing to measure with `kv-sim` before any kernel work; users on 8 GB cards asking for Qwen3-8B at 32K; or a gate on agent tasks rather than top-1, which a 5% flip rate may not move.
+**If it is built.** The design that was measured, for whoever takes it up:
+- **Format.** A K or V row is `n_kv_head × head_dim` int8 values and one fp16 scale per KV head: 8.1 bits a value at head dim 128. `score = scale_k × dot(q, k_i8)` costs one multiply per key and head, and the V scale folds into the probability, so dequantizing is almost free in the inner loop. GGML's `q8_0` blocks cost a multiply per 32 values, which is why they were not the first choice.
+- **Rotation.** An orthonormal Walsh-Hadamard transform over the head dimension on Q and K, and on V before the write and once on the attention output. The scores do not change, and a rotated row has no outlier dimensions, which is what lets one scale serve a head. llama.cpp does the same for quantized types when the head dimension divides by 64: K over the largest power of two that divides the head, V over blocks of 64 (`llama-kv-cache.cpp`, d6affb538).
+- **Quantize at the write, attend from the cache**, a batch's own rows included. Then the result does not depend on how the prompt was split into batches, a speculative verify row sees what a plain step would, and a restored conversation resumes bit for bit.
+- **One type per session**, the same for every layer and device and for the MTP head: the layer rebuild and the prefix cache move rows between CPU and GPU layers, and a conversion there would break the bit-exact resume. Saved states already carry the row format (`SnapshotIdentity.KvFormat`), so q8 states file beside the fp16 ones.
+- **What stays fp16 or fp32.** Qwen4's QSA indexer keys and pooled keys (they make a discrete choice, and are 3 of the 23 KiB a token) and the DeltaNet states.
+- **Kernels.** A `KV_I8` variant of `attn_group.hlsl`, dense and sparse (`GpuBench`'s `attn_group_q8.hlsl` is its draft); the transform, the per-head maximum and the int8 pack in the kernels that write K and V; the same rows in the CPU attention's AVX2 loop. The per-head kernel's shapes (Qwen3-0.6B, Llama-3.2-1B, Granite-4.2-3B) and DirectML attention, which takes fp16 tensors, keep fp16. The prefill kernels written since (tiled attention) need the variant too. `IModelArchitecture.DecodeAttentionBytes` and the session's bytes must take the type.
+- **Quality gate**, per family, fp16 against q8 at 4K, 16K and 32K keys: top-1 and mean KL no worse than this engine against llama.cpp, the needle tests, the MTP acceptance within 2 points, and three recorded agent tasks that give valid tool calls.
+- **Policy** (proposed, not decided): a debug key, not an option, since it is a mechanism. `auto:N` takes q8 where the family passed the gate and it avoids an up-front cost, reaches a larger context or raises the full-context estimate by 10% or more; plain `auto` stays on fp16. `dllm plan` names the type.
+- **What it would buy** (derived from fp16 plans, not measured): on 8 GB, Qwen3-8B keeps all 36 layers at 40,960 (about 48 tok/s full, where fp16 at 32K has 33 layers and 16.8 tok/s); on 6 GB, Qwen3.5-9B may keep every layer at 32K. On 16 GB nothing changes place: Qwen3-8B's KV at 40,960 goes from 5760 to 2925 MiB, and the MoE models gain expert slots (Qwen3-30B-A3B 518 at 32K, Qwen3.5-35B-A3B 695 and Qwen4-35B-A3B 428 at 128K). A parked or stored conversation halves as well (Claude Code's prefix on Qwen3-8B 2.81 → 1.43 GiB).
+- **4 bits**: only V (`K q8, V q4`, 38% of fp16), since a score error passes through the softmax while a V error is averaged; behind the same gate and never chosen by itself.
+
+`dllm dev kvq` reads this repository's docs, which have changed since: compare variants within one run, not with the table.
+
+**What would change it.** A finer scale (one per 32 values, llama.cpp's `q8_0` blocks, at a multiply per 32 values in the inner loop, weighed against one per head below): the first thing to measure with `kv-sim` before any kernel work; users on 8 GB cards asking for Qwen3-8B at 32K; or a gate on agent tasks rather than top-1, which a 5% flip rate may not move.
 
 ## Attention in the decode estimate
 **Decision (2026-12-10).** The decode estimate adds what a token's attention reads (`PlacementSolver.DecodeAttentionBytes`: every cached key in a full-attention layer, none in a DeltaNet layer, at most 2051 selected rows plus the pooled indexer keys in a QSA layer) at the calibrated VRAM bandwidth, or the CPU bandwidth for CPU layers. Plans are estimated half full; `dllm plan` also prints empty and full.
@@ -687,6 +868,37 @@ Average prefill from 0 to 32K after the change: Qwen3-8B 219, Qwen3-30B-A3B 224 
 **Evidence** (RX 6800, 2026-12-10). Kernel with cold KV, Qwen3-8B shape, ms per layer per token, per head / grouped: 0.040 / 0.018 at 1K, 0.248 / 0.094 at 8K, 0.942 / 0.326 at 32K; 340-410 GB/s from 16K on for all three shapes. Model decode: Qwen3-8B +95% at 32K, Qwen3-30B-A3B +139% at 32K, Qwen3.5-35B-A3B +61% at 64K (matrix above), no regression at 1K. Outputs agree with the per-head kernel to fp32 rounding (relative error under 1e-5 up to 64K keys, `KernelGpuTests.GroupedAttentionMatchesPerHead`). Its effect on DirectML prefill attention is under [DirectML prefill attention](#directml-prefill-attention-only-where-the-attn-prefill-kernel-path-times-it-faster).
 
 **What would change it.** A model that matters with GQA groups of 2 (Qwen3-0.6B): that needs a variant of the kernel. For prefill the tiled kernel covers groups of 2 since 2026-12-21 ([Tiled prefill attention](#tiled-prefill-attention)); decode of those shapes still runs the per-head kernel.
+
+## Host copy of the experts: the mmap while it fits, else the RAM arena
+**Decision (2026-12-10).** Routed experts are read through the GGUF's mmap while they fit comfortably in free RAM, else from an explicit RAM arena filled by unbuffered reads ([design](design.md#storage-tiers)). The SSD prefetch is on only for a disk measured at 2 GB/s or more of random reads.
+
+**Why.** The arena starts cold and reads 13 GB at 0.5 GB/s before a default run is warm, while the page cache usually holds the file. When RAM is short the mmap thrashes: a CPU expert call costs 290-370 us from either source while the pages are mapped, and 3-5x that through the mmap once something evicted them.
+
+**Evidence** (Qwen3-30B-A3B Q4_K_M, 903-token prompt unless noted, SATA SSD at 562 MB/s, shared machine, +-15%; hog N is `hog-vram=N`):
+
+| Setup | Prefill | Decode | SSD MiB/token |
+|---|---|---|---|
+| mmap, page cache warm | 209-240 | 54-61 | - |
+| mmap, its pages evicted | 43-90 | 44-53 | (faults) |
+| arena, cold | 23 | 20 | 3.6 |
+| hog 12G, 4 GiB arena, 128-token prompt | 5.6 | 1.61 | 268 |
+| hog 12G, 8 GiB arena, 128-token prompt | 5.6 | 5.05 | 65 |
+
+With a small arena decode runs at 60-80% of what the SSD's rate allows. The prefetch loses there although 88-90% of its predictions are used, because demand reads already saturate the disk: 1.50 against 1.61 tok/s at 4 GiB, 4.76 against 5.05 at 8 GiB.
+
+**What would change it.** A report from an NVMe drive ([roadmap](roadmap.md#performance)).
+
+## CPU decode is bound by DRAM bandwidth
+**Finding (2026-12-10).** On the Ryzen 7 5700X with two channels of DDR4-2667 (`tools/CpuBench`), streaming reads reach 35.8 GB/s with 4 threads, 34.2 with 8 and 32.6 with 16. With the pages mapped, one Qwen3-30B-A3B layer's 8 experts (22.9 MB) take 0.71 ms, against 0.65 ms at that bandwidth: the dot kernels are not the bottleneck. So the CPU work went into idle time instead (the expert warmer pulls the next layer's predicted experts into the caches while the GPU runs, +10% decode with the experts on the CPU) and not into faster one-token kernels.
+
+**What would change it.** Faster memory or a CPU with fewer cores per channel, where the kernels could become the bound.
+
+## MoE prefill cache: scan-resistant LRU, uploads overlapped with the GEMMs
+**Decision (2026-12-12).** A prefill layer submits its GEMMs in passes while the CPU still copies the later experts ([design](design.md#moe-expert-cache)), and prefill inserts go to the LRU end after their batch.
+
+**Evidence.** The first passes (every 16 experts) gave Qwen3-30B-A3B +24% on the bench prompt, Qwen3.5-35B-A3B +8% and Qwen4-35B-A3B +9%, bit for bit the same output. Plain LRU hits 0% on cyclic prefill sweeps, the scan-resistant one 27-75%.
+
+**Rejected.** Frequency admission for prefill inserts, simulated on a 32K trace at 2400 slots: hit rate 0.317 against 0.363 (a static oracle 0.417). Prefill batches of 256 instead of 512: 195 against 261 tok/s.
 
 ## Expert hit rate per family, misses clustered by layer
 **Decision (2026-12-11).** The VRAM expert-cache hit-rate curve is fitted per family (`IModelArchitecture.ExpertHitCurve`), and the share of MoE layers that take the CPU expert path is `1 − hit^(0.6 k)`, not `1 − hit^k`. Qwen4 adds 55 µs per n-gram row read from the mmap (not calibrated) and 75 µs per CPU-path layer. Formulas: [design.md](design.md#planner-and-calibration).
@@ -953,6 +1165,14 @@ Reserved tiled buffers or pages bound as separate buffers were weighed; whole bu
 
 **What would change it.** An NVMe drive or RAM that holds the whole model.
 
+## Dropped for Qwen3.5 and Qwen4: chunked DeltaNet, tiered KV, fused prefill mixers
+**Decision (2026-12).** Three ideas are not on the roadmap because their ceiling is too low on the hardware we have:
+- **Chunked DeltaNet prefill.** The recurrence runs token by token within a batch and takes about 4-10% of the GPU time of a Qwen3.5 prefill and 1.3% of Qwen4's wall time. Every known chunked kernel needs matrix units; only the reference exists ([model reference](model-reference.md#chunked-form)).
+- **Tiered KV for Qwen4.** Moving the raw indexer keys to host RAM would free about 10% of its KV VRAM, about 115 expert slots at 128K, under 1% of decode.
+- **Fused prefill mixers for Qwen4**: they are 0.5% of the prefill's wall time.
+
+**What would change it.** A card with matrix units for the first; consecutive tokens that reuse their selected pools, which would allow a cold K/V tier, for the second.
+
 ## Long-context correctness checks
 **Decision (2026-12-10).** Long context is checked by needle tests at 16K, 32K and the auto ceiling, and by DirectML's fp16 attention against the own kernel at long key counts. DirectML attention needs no key cap.
 
@@ -1166,7 +1386,7 @@ The threshold stays at 3%. Qwen4-35B-A3B at 2048 prefills 5-6% faster from 8K on
 
 **Follow-ups (2026-12-22, after the small-cache prefill refit, [Prefill estimate](#prefill-estimate)).**
 - The batch rule's 3% decode tolerance stays. With the refit the estimate ranks Qwen3-30B-A3B's 12G batches as measured: a 4,095-token turn 23.5 s at 512 and 18.6 s at 1024 estimated; a 3.8K turn 23.6 and 18.8 s measured (`bench.ps1 -Mode ctx -Points 3800 -Decode 256`, 3 runs: prefill 274 and 430, decode 26.3 and 25.6). But the bench prompt's turn is 9% shorter at 512 (11.1 against 12.1 s: prefill 294 and 255, decode 27.2 and 25.2), and 1024's decode estimate is 4.1% under 512's: a rule that took the reference turn alone would trade every short turn and every decoded token of a conversation for the first long prompt. On the three MoE models at `hog-vram=0`, 8G, 10G and 12G (Qwen3-30B-A3B, Qwen3.5-35B-A3B, Qwen4-35B-A3B) the rule's batch is the reference turn's best or within 3% of it everywhere else.
-- Qwen3.5-0.8B at 13G and Qwen3.5-9B (explained since: a large buffer is refused with more free than a small one needs, [Weights in buffers of 64 MiB, the largest first](#weights-in-buffers-of-64-mib-the-largest-first)): Windows demotes once all processes hold about 14.5 GiB of the RX 6800's 15.95, wherever the memory is held (this process's hog or another program's), while the plan is bounded by the DXGI budget it read before loading (15.20 GiB with the card idle, 14.59 once it is full) and by the physically free VRAM less 816 MiB. The 0.8B's 1.07 GiB decodes 308 tok/s at 14.54 GiB in all and 17 at 14.65; Qwen3-0.6B 275 at 14.38 and 21 at 14.68; Qwen3-8B 75 at 14.04 and 20 at 14.63. Qwen3.5-9B at `hog-vram=9000M` (5.5 GiB usable) is the golden 6 GiB machine's move on the card: 4096 / 128 with every layer and the head (estimated 69 tok/s) against the decode rule's 32768 / 512 with 31 layers (25): measured, the new plan is demoted (0.8 GiB) and slower on both turns, bench 21.2 against 12.5 s (prefill 682 and 295, decode 12.5 and 23.7), 3.8K 24.9 against 21.4 s (892 and 379; 12.4 and 22.5). A planner bound at 90.5-91.5% of the card less what all processes hold fixed those (at 90.5%: 0.8B at 13G 54 tok/s, 0.6B at 13.3G 87, 8B at 9.2G 31; at 91.5% the 9B at 9000M keeps 31 layers) but moved 23 of 44 dense plans probed (Qwen3-0.6B, 8B, Qwen3.5-0.8B, 9B at 0 to 13G), all from 8G up, among them plans that measured fine over the cliff (Qwen3.5-9B at 9.7G, 15.08 GiB in all: 22.4 tok/s, at 90.5% 15.7 with 27 layers instead of 31), so it is not in. What is in: a layer rebuild for demoted dense weights (`memory-rebuild=on`) now plans with the demoted bytes left free, and its VRAM cap counts an in-process hog ([design-memory](design-memory.md#5-layer-rebuild)): Qwen3.5-0.8B at 13G went 16.6 → 58.8 tok/s after one rebuild to 17 layers, Qwen3.5-9B at 9000M 12.3 → 23.5 after one to 31 layers, the old plan's speed; before, both rebuilds were refused ("the plan for the free memory keeps every layer"). `memory-rebuild` stays off by default ([roadmap](roadmap.md)).
+- Qwen3.5-0.8B at 13G and Qwen3.5-9B (explained since: a large buffer is refused with more free than a small one needs, [Weights in buffers of 64 MiB, the largest first](#weights-in-buffers-of-64-mib-the-largest-first)): Windows demotes once all processes hold about 14.5 GiB of the RX 6800's 15.95, wherever the memory is held (this process's hog or another program's), while the plan is bounded by the DXGI budget it read before loading (15.20 GiB with the card idle, 14.59 once it is full) and by the physically free VRAM less 816 MiB. The 0.8B's 1.07 GiB decodes 308 tok/s at 14.54 GiB in all and 17 at 14.65; Qwen3-0.6B 275 at 14.38 and 21 at 14.68; Qwen3-8B 75 at 14.04 and 20 at 14.63. Qwen3.5-9B at `hog-vram=9000M` (5.5 GiB usable) is the golden 6 GiB machine's move on the card: 4096 / 128 with every layer and the head (estimated 69 tok/s) against the decode rule's 32768 / 512 with 31 layers (25): measured, the new plan is demoted (0.8 GiB) and slower on both turns, bench 21.2 against 12.5 s (prefill 682 and 295, decode 12.5 and 23.7), 3.8K 24.9 against 21.4 s (892 and 379; 12.4 and 22.5). A planner bound at 90.5-91.5% of the card less what all processes hold fixed those (at 90.5%: 0.8B at 13G 54 tok/s, 0.6B at 13.3G 87, 8B at 9.2G 31; at 91.5% the 9B at 9000M keeps 31 layers) but moved 23 of 44 dense plans probed (Qwen3-0.6B, 8B, Qwen3.5-0.8B, 9B at 0 to 13G), all from 8G up, among them plans that measured fine over the cliff (Qwen3.5-9B at 9.7G, 15.08 GiB in all: 22.4 tok/s, at 90.5% 15.7 with 27 layers instead of 31), so it is not in. What is in: a layer rebuild for demoted dense weights (`memory-rebuild=on`) now plans with the demoted bytes left free, and its VRAM cap counts an in-process hog ([design-memory](design-memory.md#layer-rebuild)): Qwen3.5-0.8B at 13G went 16.6 → 58.8 tok/s after one rebuild to 17 layers, Qwen3.5-9B at 9000M 12.3 → 23.5 after one to 31 layers, the old plan's speed; before, both rebuilds were refused ("the plan for the free memory keeps every layer"). `memory-rebuild` stays off by default ([roadmap](roadmap.md)).
 
 **What would change it.** A prefill estimate that holds for small caches, so the turn would rank the old and the new plan at 12G as measured; a batch rule that takes 4096 / 1024 there; or plans that should hold a long context even at the price of the short turns (the agent's `auto:N` already does: it is not changed).
 
@@ -1252,12 +1472,18 @@ No plan changes: five models (Qwen4-35B-A3B with and without its MTP head) at 0 
 | 14 checks | 13.2% / 37% | 8.9% / 19% | 5.6% / 12% |
 | 3 of Qwen4-35B-A3B | +3%, +3%, -15% | the same | 0%, +6%, -5% |
 
-The checks are not blind: the split was changed once after their errors were seen, and the variant was chosen with them in view. Only new runs test the fit. What the refit changes, and what holds it back, is in the [roadmap](roadmap.md#performance).
+The checks are not blind: the split was changed once after their errors were seen, and the variant was chosen with them in view. Only new runs test the fit.
+
+### Estimate changes held back
+Measured on 2026-12-24 and built on the local branch `planner-refit-ab`; the plans they change are counted over 1152 inputs of our five models. A shorter context counts as a loss, which no A/B of speed can settle, so all three wait for a context rule that keeps the context when only the estimate got better ([roadmap](roadmap.md#performance)).
+- **The prefill refit**: the Gated DeltaNet recurrence at 75 FLOPs per state float instead of 120, `GemmScale` 2.3 instead of 2.0, 85 ms once after a load. Without it long segments are 11-19% low. It takes Qwen3-8B at 5.5 GiB from a context of 8192 to 4096, and Qwen3.5-9B's agent plan at 4 GiB from 22 GPU layers to 19 for twice the context.
+- **The hit rate of per-layer partitions**, `1 - exp(-0.44 s / k)` for s slots a layer: Qwen3-30B-A3B's decode at `--vram-limit 3G` is estimated 21-27% high, 4-9% with it. It changes 43 plans at 4 to 10 GiB, 9 of them to a shorter context, among them Qwen4-35B-A3B's agent plan at 6 GiB (65536 to 32768).
+- **The direct decode readback's saving** (the calibrated 21.4 us a layer on the RX 6800): it helps at the measured hit rates (4% rms against 5% after the first segment), not at the estimated ones, and makes the first segment after a load worse, whose extra cost the decode estimate does not model; that comes first. It changes 57 plans, 30 of them to a shorter context: Qwen3-30B-A3B's automatic one from 16384 to 8192 at 10 to 15.2 GiB.
 
 ## Expert copies on a copy queue, with route-ahead
 **Decision (2026-12-21).** `copy-queue=auto` (on for a discrete GPU, off for an integrated or software adapter, where the copy and the kernels share the memory or the engine and nothing measured shows a gain; an `AdapterDefaults` row may override) and `route-ahead=on` are the defaults: a pipelined prefill layer's expert uploads run on a D3D12 copy queue next to the compute queue, and in a super-batch a layer's first MoE block records the layer's other sub-batches' token mixers between submitting its routing readback and waiting for it ([design](design.md#moe-expert-cache)). The planner counts route-ahead's copy of the FFN input (one batch of the embedding width) with the sub-batches' hidden states when the experts go through the slot cache, one Qwen4-35B-A3B slot less on the golden machines. Pre-staging (worker threads copying layer L+1's uncached experts into staging buffers of their own while layer L runs) was built, measured and removed, and so was promoting the scan inserts a prompt's last super-batch hits again.
 
-**Why.** With super-batches the GPU, not the CPU, bounds Qwen4-35B-A3B's prefill: a profiled prefill to 16K (`profile=all`, batches of 2048) counted 8.6 s of kernels in 13.0 s, and the expert copies (about 170 misses of 3 MiB per layer and super-batch) ran in line with them on the one queue. Route-ahead alone could only reorder work on that queue, so it measured neutral; the copy queue alone takes the copies off it but leaves the compute queue idle while the CPU resolves a layer's routing; together the compute queue has the later sub-batches' attention to run while the copies run beside it: the same profile counts 8.8 s of kernels in 10.3 s (85%), and the CPU's wait for the routing fell from 7.6 to 4.0 s. In batch-major order the copy queue gained 2% ([history](history.md)) because the memcpy, not the GPU, bounded the prefill then. Both change only when work runs: `dllm dev parity` gave the same reports as batch-major without either (Qwen4-35B-A3B, Qwen3.5-35B-A3B and Qwen3-30B-A3B at c3072 in batches of 512 under super-batches of 4096, and at c256 in batches of 64 under 256; Qwen4-35B-A3B also batch-major with the copy queue), and `SuperBatchTests` compares the logits bit for bit with the copy queue in both orders and with route-ahead off.
+**Why.** With super-batches the GPU, not the CPU, bounds Qwen4-35B-A3B's prefill: a profiled prefill to 16K (`profile=all`, batches of 2048) counted 8.6 s of kernels in 13.0 s, and the expert copies (about 170 misses of 3 MiB per layer and super-batch) ran in line with them on the one queue. Route-ahead alone could only reorder work on that queue, so it measured neutral; the copy queue alone takes the copies off it but leaves the compute queue idle while the CPU resolves a layer's routing; together the compute queue has the later sub-batches' attention to run while the copies run beside it: the same profile counts 8.8 s of kernels in 10.3 s (85%), and the CPU's wait for the routing fell from 7.6 to 4.0 s. In batch-major order the copy queue gained 2% (474 against 463 tok/s at 32K) because the memcpy, not the GPU, bounded the prefill then. Both change only when work runs: `dllm dev parity` gave the same reports as batch-major without either (Qwen4-35B-A3B, Qwen3.5-35B-A3B and Qwen3-30B-A3B at c3072 in batches of 512 under super-batches of 4096, and at c256 in batches of 64 under 256; Qwen4-35B-A3B also batch-major with the copy queue), and `SuperBatchTests` compares the logits bit for bit with the copy queue in both orders and with route-ahead off.
 
 **Evidence** (RX 6800, ctxbench `--text docs --speculative off --decode 64`, a warm-up run, then the arms alternated twice; master's defaults are the first arm):
 
@@ -1492,7 +1718,7 @@ Only the last case leans to the CPU, by 7% and 16% in a single pair, and its dec
 - Lookahead warming of the next layer's experts from the current activation (ds4).
 - KV prefix reuse (ds4 `session_sync`, `Session.Sync`), and a job queue in front of a single session worker (ds4, `InferenceQueue`), with the OpenAI, Responses and Anthropic endpoints.
 
-Not taken: ds4's disk KV store (open; the prefix cache's disk tier, 2026-12-13, is the engine's own form of it), strata's static hot-expert tier from route traces (+7% decode there; superseded on 2026-12-21 by a list of the cache's own recently used experts, preloaded after a load: [Hot-expert preload](#hot-expert-preload-after-a-load)), and their fixed reserves (strata 15% of free VRAM and 8 GiB of RAM, ds4 8 GiB), which exist because neither adapts after load.
+Not taken: ds4's disk KV store (the prefix cache's disk tier, 2026-12-13, is the engine's own form of it), strata's static hot-expert tier from route traces (+7% decode there; superseded on 2026-12-21 by a list of the cache's own recently used experts, preloaded after a load: [Hot-expert preload](#hot-expert-preload-after-a-load)), and their fixed reserves (strata 15% of free VRAM and 8 GiB of RAM, ds4 8 GiB), which exist because neither adapts after load.
 
 ## Hot-expert preload stays on when the model is larger than RAM
 **Decision (2026-12-21).** The hot-expert preload stays on by default for every model that keeps a VRAM expert cache, including models whose file is larger than the RAM (Qwen4-35B-A3B, 34.7 GiB on 32 GB): no byte cap, no pause beyond the idle rule it has, no skip.
@@ -1506,14 +1732,14 @@ The preload's log said "paused while the engine was busy" after every load of `d
 ## Layer rebuild only at a turn's start
 **Decision (2026-12-22).** The layer rebuild (`memory-rebuild=on`, off by default) acts only at the start of a turn (`Session.Sync`, through `Engine.EnsureReady`, before the turn's prefill). The memory governor's idle check (`EngineBackground`'s memory job) still samples, drops and grows pages and releases the optional items, and its samples still raise a rebuild request, but it no longer performs one.
 
-**Why.** An idle rebuild held the gate for seconds on the background loop and could not be cancelled: a request or `Engine.Dispose` that arrived meanwhile waited for it, the longest gate hold of any background job, and it wrote session state from the scheduler's thread. What it bought is a rebuild before the next request instead of at it, and the trigger never fired under real pressure on the RX 6800 (a second process holding 12-14 GiB took cache pages and never demoted a high-class buffer of ours; [design-memory.md](design-memory.md#5-layer-rebuild)). The turn-start rebuild keeps the feature where it is cheapest to reason about: under the turn's own gate lease, before its prefill, so the reply runs on the new plan from its first token. `LayerRebuildMonitor.MeasuredFor` stays: the last reply before pressure that began while the engine was idle would still refuse the rebuild the next turn considers.
+**Why.** An idle rebuild held the gate for seconds on the background loop and could not be cancelled: a request or `Engine.Dispose` that arrived meanwhile waited for it, the longest gate hold of any background job, and it wrote session state from the scheduler's thread. What it bought is a rebuild before the next request instead of at it, and the trigger never fired under real pressure on the RX 6800 (a second process holding 12-14 GiB took cache pages and never demoted a high-class buffer of ours; [design-memory.md](design-memory.md#layer-rebuild)). The turn-start rebuild keeps the feature where it is cheapest to reason about: under the turn's own gate lease, before its prefill, so the reply runs on the new plan from its first token. `LayerRebuildMonitor.MeasuredFor` stays: the last reply before pressure that began while the engine was idle would still refuse the rebuild the next turn considers.
 
 **What would change it.** A driver or workload where the trigger fires and the first request after an idle spell pays a rebuild that a measured idle rebuild would have hidden; then an idle rebuild that yields to a waiting request (a cancellable build) rather than the one removed.
 
 ## Weights in buffers of 64 MiB, the largest first
 **Decision (2026-12-22).** The weight arena of a GPU build packs the plan's requests into buffers of at most 64 MiB (`GpuArena.PackedChunkSize`), each sized to exactly the tensors it holds, a larger tensor in a buffer of its own, and creates all of them before any other buffer of the model, the largest first (`GpuArena.Reserve`, from `ModelBuilder.ExpectArena`). The plan still counts the arena as 1 GiB chunks (`GpuArena.Simulate`), whose tails now stay free, so no plan moves. No planner bound on what all processes hold, `memory-rebuild` stays off by default, and there is no post-load rebuild.
 
-**Why.** The "cliff at about 14.5 GiB in all" of the dense models at `hog-vram=13G` ([Context and prefill batch weighed on a short turn](#context-and-prefill-batch-weighed-on-a-short-turn)) is not a share of the card. Windows decides at a buffer's creation whether it goes to VRAM or, whole, to system memory, and the free VRAM a buffer needs grows with its size: on the RX 6800 a 1 GiB or 512 MiB buffer was refused with 2,089 MiB free, a 256 MiB one with 1,322, a 128 MiB one with 1,064, a 64 MiB one with 808, while 16 and 4 MiB buffers were still placed with 760 and 628 MiB free ([design-memory.md](design-memory.md#25-where-the-card-refuses-a-buffer)). Neither the DXGI budget (the process ran 15.0 GiB against a 14.6 GiB budget alone on the card with nothing moved) nor the touched bytes (the decision is made before anything is touched) says it. The weights went up in 1 GiB chunks (one 763 MiB chunk for Qwen3.5-0.8B), the head and the last layers' chunk last, when the least was free: a whole chunk went to system memory with 1.9-2.0 GiB still physically free. A plan "fine over the cliff" (Qwen3.5-9B's 31 layers at 9.7G, 15.08 GiB in all) had no large buffer left to create once the card was that full: at 9G its 4 GiB of weights went up in four chunks with 6.3 down to about 3.3 GiB free, and nothing was demoted. A bound at 91% of the card hid the size rule behind a share and cut layers from such plans; packing small and creating large first removes the cause instead: the last buffers a load creates are the smallest, and they need about the 816 MiB the physically free bound already keeps.
+**Why.** The "cliff at about 14.5 GiB in all" of the dense models at `hog-vram=13G` ([Context and prefill batch weighed on a short turn](#context-and-prefill-batch-weighed-on-a-short-turn)) is not a share of the card. Windows decides at a buffer's creation whether it goes to VRAM or, whole, to system memory, and the free VRAM a buffer needs grows with its size: on the RX 6800 a 1 GiB or 512 MiB buffer was refused with 2,089 MiB free, a 256 MiB one with 1,322, a 128 MiB one with 1,064, a 64 MiB one with 808, while 16 and 4 MiB buffers were still placed with 760 and 628 MiB free ([design-memory.md](design-memory.md#where-the-card-refuses-a-buffer)). Neither the DXGI budget (the process ran 15.0 GiB against a 14.6 GiB budget alone on the card with nothing moved) nor the touched bytes (the decision is made before anything is touched) says it. The weights went up in 1 GiB chunks (one 763 MiB chunk for Qwen3.5-0.8B), the head and the last layers' chunk last, when the least was free: a whole chunk went to system memory with 1.9-2.0 GiB still physically free. A plan "fine over the cliff" (Qwen3.5-9B's 31 layers at 9.7G, 15.08 GiB in all) had no large buffer left to create once the card was that full: at 9G its 4 GiB of weights went up in four chunks with 6.3 down to about 3.3 GiB free, and nothing was demoted. A bound at 91% of the card hid the size rule behind a share and cut layers from such plans; packing small and creating large first removes the cause instead: the last buffers a load creates are the smallest, and they need about the 816 MiB the physically free bound already keeps.
 
 **Evidence** (RX 6800, 2026-12-22, `dllm run` of the chat prompt, 128 greedy tokens, `--speculative off`, one run per cell, master bfcc876 against the branch; each arm planned itself, and the plans were the same unless noted; demoted is D3DKMT's figure after the load). Master lost a whole chunk on 15 of the 32 dense loads, and the branch on none:
 
@@ -1552,7 +1778,7 @@ The layer rebuild had these cases to recover; with nothing demoted after the loa
 ## KV cache in tiled buffers
 **Decision (2026-12-22).** Where the device has tiled resources of tier 2 or more and VRAM of its own (`GpuDevice.TiledBuffers`), a GPU KV layer's K and V, and a Qwen4 QSA layer's indexer keys and pools, are reserved resources of the full capacity whose tiles are mapped to heaps of at most 64 MiB as the context grows (`GpuDevice.CreateTiledBuffer`, `MapTiles`); a growth maps the new tiles in place, with no copy and no second buffer, and a shrink releases the heaps past the rows kept. Elsewhere (UMA adapters, WARP) a resize still makes new buffers and copies the rows. The expert cache keeps its pages of up to 1 GiB, and the plan, the KV accounting (`TakeKv`, exact row bytes) and the step sizes do not change.
 
-**Why.** Measured where large buffers are created late on the RX 6800 (`hog-vram` sweeps, another process holding 4.4 GiB, a dense model filling the card at 128K, the KV cache lending and returning expert-cache pages, the MTP head), only one case moved memory to system memory: a KV layer of 200-340 MiB, regrown past about 200K tokens with 1.7-1.9 GiB free. Windows placed the new KV buffer and demoted a whole 586 MiB expert-cache page to make room for it (the lowest residency class, as 4.5 of [design-memory](design-memory.md#45-residency-priorities) intends), which the governor then dropped, at every growth step. The committed resize also held the old and the new storage of a layer at once. With 64 MiB heaps and no copy nothing is demoted and no page is lost. Expert-cache pages, scratch and the MTP head's experts were never demoted at creation: they are created first, or with at least 2.8 GiB free.
+**Why.** Measured where large buffers are created late on the RX 6800 (`hog-vram` sweeps, another process holding 4.4 GiB, a dense model filling the card at 128K, the KV cache lending and returning expert-cache pages, the MTP head), only one case moved memory to system memory: a KV layer of 200-340 MiB, regrown past about 200K tokens with 1.7-1.9 GiB free. Windows placed the new KV buffer and demoted a whole 586 MiB expert-cache page to make room for it (the lowest residency class, as 4.5 of [design-memory](design-memory.md#residency-priorities) intends), which the governor then dropped, at every growth step. The committed resize also held the old and the new storage of a layer at once. With 64 MiB heaps and no copy nothing is demoted and no page is lost. Expert-cache pages, scratch and the MTP head's experts were never demoted at creation: they are created first, or with at least 2.8 GiB free.
 
 **Evidence** (RX 6800, `dllm dev ctxbench` over docs/, `--speculative off`, prefix cache off, decode 64 tokens; master abfa851 against the branch; demoted is D3DKMT's figure, logged at each buffer's creation in a measurement build):
 - Qwen4-35B-A3B at `-c 393216`, nothing else on the card: master demoted a 586 MiB cache page at the KV growths to 233K, 307K and 348K tokens (`dropped expert cache pages 1`); decode at 200K 20.5 tok/s and at 300K 18.6, with 53% and 21% expert hits. The branch demoted nothing: 35.7 and 29.7 tok/s, 63% and 42% hits; prefill 604 / 559 against 626 / 559.
@@ -1583,3 +1809,164 @@ GEMM (8.9 TFLOP/s), copy (14.13 GB/s) and every selector's choice are the same i
 **A remeasure of every selector** takes one load with the shaders cached (13 s of a `dllm run`, the cost model included), two with an empty shader cache (31 and 7 s: the compiles use up the first load's budget and seven selectors wait).
 
 **What would change it.** A device whose cold rates still differ from its warm ones: the shader compiles of `KernelCalibration.PrecompileAsync` overlap the GPU measurements, and could start after them.
+
+# The desktop app
+
+## Which agents get Launch
+**Decision (2026-12).** Claude Code, Codex, opencode, Crush, Grok Build and DeepSeek Harness get a one-click Launch and are the release's test matrix. Claude Code for VS Code, Zed, Kilo Code, Continue, Cline and GitHub Copilot Chat get Apply config or a snippet ([design-app.md](design-app.md#agent-catalog)). Qwen Code and Aider were dropped from the catalog. An agent that cannot use this server is not listed at all.
+
+**Why.** Each launch recipe is a promise that has to be tried again at every release, because agent tools change monthly. The first four were installed on the dev machine and could be run. A card that says only "not supported" helps nobody.
+
+**What would change it.** An agent of the second group that takes its endpoint per process and that users ask for.
+
+## The agent catalog is code, not a downloaded file
+**Decision (2026-12).** `AgentCatalog` is a list of records in the app; adding an agent takes an app update.
+
+**Why.** A remote list that says which programs to start and which files to write would be a way to run code on every user's PC.
+
+**What would change it.** Nothing foreseen; agent changes that come faster than Store updates would first be answered by snippets.
+
+## Launch and Apply config, not a changed default
+**Decision (2026-12).** Launch gives the endpoint to one process and writes no file the user owns. Apply config writes one entry named `directllm`, after a preview and a backup, and never sets the agent's default model. The app may not write the `env` block of Claude Code's global `settings.json`: that is a snippet only ([design-app.md](design-app.md#apply-config)).
+
+**Why.**
+- The user's agent setup must survive DirectLLM, including its uninstall. An entry nobody selects is inert when the server is gone; a changed default is a broken agent.
+- The global `env` block sends every Claude Code session on the PC, the VS Code extension included, to the local model until it is reverted.
+- Files are edited as text, with only the entry's bytes spliced in, because re-serialising a JSONC file loses the user's comments and formatting. Files that cannot be edited reversibly (a YAML list, an undocumented schema) get a snippet.
+
+**Exception.** The Codex desktop app has no way to be told a model other than the default, so Connect sets it, line by line, and Restore gives the user's own back ([design-app.md](design-app.md#desktop-apps)). It is a separate button and never part of Launch: changing the default as a side effect would switch every other use of the agent without saying so.
+
+**What would change it.** A way to select a provider per run in the desktop apps (then the exception goes); for Claude Code's block, users asking for it, behind a stronger warning.
+
+## Agents start through cmd, not wt
+**Decision (2026-12).** Launch runs `cmd.exe /d /k <command>` with the variables in that process's environment.
+
+**Why.** A `wt` invocation hands the tab to the running Windows Terminal process, whose environment the tab then inherits instead of ours. A console child of a window app opens in the user's default terminal anyway, `cmd` runs npm's `.cmd` shims, and `/k` keeps a start-up error readable. The variables, the key among them, are on no command line and in no script file.
+
+**What would change it.** A `wt` option that passes an environment to one tab. In the packaged app the process needs `CreateProcess` with the desktop-app breakaway policy instead, which is not built.
+
+## Agents' background requests stay on, except opencode's title
+**Decision (2026-12-14).** The Claude Code launch no longer sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` and `CLAUDE_CODE_DISABLE_TERMINAL_TITLE`: the prefix cache restores the main conversation after a background request ([design-prefix-cache.md](design-prefix-cache.md)). The opencode launch keeps `"agent": {"title": {"disable": true}}`. A missing `thinking` on `/v1/messages` means off, as on Anthropic's API.
+
+**Evidence before the prefix cache** (`tools/agent-probe.ps1`, Qwen3.5-9B Q4_K_M, 64K context, prefill about 900 tok/s, decode about 60 tok/s, task "create hello.txt containing hi"):
+
+| Agent | Result | Requests besides the conversation |
+|---|---|---|
+| Claude Code 2.1.346 (`claude -p`) | 2 requests, about 27 s, nearly all the first prefill (20.5K tokens at about 850 tok/s); 20.5K of 20.6K tokens cached on the second | none in `-p` mode |
+| Codex 0.174 (`codex exec`, `-c` overrides) | 2 requests, 13 s | none |
+| opencode 2.4.3 (`opencode run --standalone`) | 2 main requests, 10 s with the title off, 98 s with it | one title request: 476 tokens, `reasoning_effort: "low"`, no `max_tokens`; 4,052 to 5,673 tokens of thinking, 64 to 294 s, the first main request waiting behind it |
+| Crush 0.105 (`crush run`) | 4 requests, 42 s, half of it a second prefill | a title request (`max_tokens` 40, 175 tokens) twice per new session; the second evicted the 17K-token prefix, 20 s instead of under 1 s |
+
+For opencode a small-model entry with `options.reasoningEffort: "off"` did not help (it still sent `low`). Crush has no switch for its title, and used the large model for it even with `models.small` set.
+
+**Evidence with the prefix cache** (2026-12-14, Claude Code 2.1.346 interactive and opencode 2.4.3 against `dllm serve --context auto:64K`, two turns each, Qwen3.5-0.8B on the CPU because the GPU was busy, so the request log counts and not the times; CPU prefill made Claude Code cancel its first 20K-token request at 300 s and retry in both setups):
+
+- *Claude Code, background requests off*: the auto-mode classifier (7.4K tokens, `max_tokens` 2112, no `thinking` field) still runs after a Bash call; neither variable stops it. The conversation came back: `restored 23053 of 23053 tokens from RAM`.
+- *Claude Code, background requests on*: also a title request (about 790 tokens, no tools, `max_tokens` 8192, no `thinking` field) before the first main request and after each user turn. While a missing `thinking` meant the server's default, the title took 7,452 tokens of thinking and 281 s and the classifier timed out at 60 s. With it off: 2 tokens in 4.0 s (0.2 s when repeated), and the next main request `restored 25531 of 26289 tokens from RAM`. The other 760 tokens are Claude Code's own change: it drops the previous turn's thinking from the history.
+- *opencode, title on*: 5,265 tokens of thinking, 189 s, the first main request waiting behind it. It comes first, so nothing is evicted and the prefix cache cannot help. Turning its thinking off through an agent `options` entry was not tried.
+
+**What would change it.** opencode giving its title request an output limit or a reasoning effort; a second session that runs side requests in parallel.
+
+## Network access is a switch, off by default
+**Decision (2026-12).** The app's server binds 127.0.0.1. A switch on the Server page binds `::` (IPv4 and IPv6) and then requires an API key, generated if there is none ([design-app.md](design-app.md#network-binding-and-the-api-key)). There is no TLS and there are no per-client limits. `dllm serve --host ::` does the same with a warning instead of a required key.
+
+**Why.** Loopback-only, the first plan, shut out agents in WSL 2 (without mirrored networking) and on another PC. Listening on the network brings a firewall prompt and lets anyone on it use the GPU, so it is the user's explicit choice, and a key is the least it needs.
+
+**What would change it.** Use over untrusted networks, which would need TLS.
+
+## The server is off until the first Start
+**Decision (2026-12).** A fresh install does not listen. The first click on Start or Launch turns the server on, and the choice is remembered across restarts and sign-ins.
+
+**Why.** Opening a port is something the user should have asked for, and an app opened to look around should not do it.
+
+**What would change it.** Users who install the app, start an agent by hand and find nothing listening.
+
+## Port 3556
+**Decision (2026-12).** The app and `dllm serve` listen on 3556 by default; the app offers **Try another port** when it is taken.
+
+**Why.** 8080, the first default, is also llama.cpp's server and many dev tools'. Applied agent configurations record the port, so a clash costs more than a restart.
+
+**What would change it.** A common tool that takes 3556.
+
+## The app runs the engine in its own process
+**Decision (2026-12).** Engine, server and window are one process.
+
+| | In-process (chosen) | Server as a child process, GUI over HTTP |
+|---|---|---|
+| Crash isolation | An engine crash (a driver access violation, an OOM) takes the window with it | The window survives and can restart the child |
+| GPU device loss | The engine rebuilds the device; the failed turn shows its error | Same recovery in the child |
+| Memory | One process | A second .NET runtime |
+| Status and events | Direct: memory status, queue, load progress, plan | Extra HTTP endpoints for plan, load progress, calibration and governor events |
+| Model switch | A method call | Restart the child, or a load endpoint |
+| Packaging | One exe | Single-project MSIX packs one executable, so a separate packaging project |
+
+**Why.** It wins on everything but crash isolation, which saving conversations after every message and the crash logs soften.
+
+**What would change it.** Frequent hard crashes in the field. `IEngineHost` is the seam where an out-of-process host can go without touching the view models.
+
+## One session for the chat and the server
+**Decision (2026-12).** Chat turns and HTTP requests share one session and one first-in, first-out queue; there is no second loaded model and no second KV cache.
+
+**Why.** A second session costs a second KV cache in VRAM for every user, including those who never use the server. What sharing cost was a re-read of the prompt when two clients alternate, and the prefix cache removed that ([design-prefix-cache.md](design-prefix-cache.md)).
+
+**What would change it.** Agents that need parallel requests, such as sub-agents.
+
+## The app is unpackaged in development and MSIX in the Store
+**Decision (2026-12).** One project builds both: `WindowsPackageType=None` by default, `MSIX` for the release.
+
+**Why.**
+- *Not unpackaged only*: the Store's MSIX path gives free signing, hosting and updates. An EXE or MSI submission means hosting, signing with a paid certificate and updating it ourselves.
+- *Not packaged only*: a packaged debug run registers a package on every launch and needs Developer Mode, while the engine tests and `dllm` are unpackaged anyway.
+- *Component packages of the Windows App SDK, not the metapackage*: the metapackage pulls `Microsoft.WindowsAppSDK.ML` and `.AI`, whose own `DirectML.dll` (18.7 MB) would land where the engine's goes. With the components, the output's `DirectML.dll` is the one the engine is tested with.
+
+**What would change it.** Distribution outside the Store; a metapackage without its own DirectML.
+
+## Tray icon: H.NotifyIcon's core package
+**Decision (2026-12).** H.NotifyIcon (core, MIT) with the native popup menu.
+
+**Why.** `H.NotifyIcon.WinUI` depends on the Windows App SDK 1.6 metapackage, which brings back the second `DirectML.dll`. Win32 interop (`Shell_NotifyIconW`, a hidden message window, DPI, theme and Explorer-restart handling) would be about 250 lines of our own. The price is a flat menu: the native popup mode does not clearly support submenus.
+
+**What would change it.** A need the library does not cover; `Platform.TrayIcon` is the one class to replace.
+
+## Chat markdown: Markdig and our own renderer
+**Decision (2026-12).** Markdig parses, App.Core turns the result into plain block records, and a small WinUI view renders them.
+
+| | Labs `MarkdownTextBlock` | WebView2 | Markdig + our renderer (chosen) |
+|---|---|---|---|
+| Maturity | Prerelease only (0.1.251217, 2025-12), experimental, built against Windows App SDK 1.6 | Stable | Markdig is stable; the renderer is ours |
+| Streaming | Setting `Text` re-parses and rebuilds the whole message | Good with incremental DOM updates | Only the last block is rebuilt |
+| Cost | A prerelease dependency on an SDK line it was not built for | A browser process tree (100+ MB), the WebView2 runtime, HTML sanitizing, focus and theme bridging | A few hundred lines and their tests |
+
+**Why.** Answers stream, so per-block updates matter most, and a second process tree does not fit an app whose point is to leave memory for the model.
+
+**What would change it.** A stable control that updates incrementally, or a need for math and syntax highlighting.
+
+## App data in JSON files
+**Decision (2026-12).** Settings, conversations and the agent manifest are JSON files, written whole through a temporary file and a rename. No SQLite.
+
+**Why.** A few hundred small documents need no queries; JSON adds no native library, and a user can read or back up the files.
+
+**What would change it.** Conversation search, or thousands of conversations.
+
+## UI strings in .resw for both sides
+**Decision (2026-12).** XAML and view models read the same `Resources.resw` files; App.Core embeds the English one as its fallback.
+
+**Why.** One key namespace, and one test checks every language. A `.resx` per assembly would have split the strings across two formats and two lookups.
+
+**What would change it.** A second UI that cannot read `.resw`.
+
+## The model catalog stores headers, and ships with the app
+**Decision (2026-12).** Each catalog entry carries the file's reduced GGUF header, not a serialized `ModelInventory`. The catalog is embedded; only a local override file replaces it.
+
+**Why.**
+- An inventory's manifest holds per-layer kernel and arena records, which would freeze the planner logic of the build that wrote the catalog. With the header each build derives the inventory with its own code (`CatalogHeaderPlansLikeTheFile` checks that the plans equal the real file's), at 10-30 KB a file.
+- A remote refresh needs a place to host it and a line in the privacy statement.
+
+**What would change it.** Models that should reach users between app updates.
+
+## Recommendation: 5 and 25 tok/s on the estimate times 0.8
+**Decision (2026-12-10).** *Most capable* is the highest-ranked catalog model at 5 tok/s or more, *Best experience* the highest at 25 or more without disk reads, both counted on the planner's decode estimate times 0.8. Rank is set by hand ([design-app.md](design-app.md#recommendation)).
+
+**Why.** The solver supplies speed; quality it cannot know. The factor covers hardware unlike the machines the estimate was fitted on. When it was chosen, the estimate had no attention term and read 40.9 tok/s for Qwen4-35B-A3B Q4_K_M where about 50 was measured (RX 6800, Ryzen 7 5700X, 32 GB RAM, 2026-12-10); with the attention term and the context half full it was within 5% for that model there a day later. The thresholds themselves are starting points, not measured preferences.
+
+**What would change it.** Measured speeds from other machines, or users who disagree with a pick.

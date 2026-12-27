@@ -16,7 +16,7 @@ public interface IStringProvider
 /// <summary>The UI's strings for code (view models, dialogs, notifications): <see cref="Get"/> and
 /// <see cref="Format"/> look a key up in <see cref="Provider"/> and fall back to English, then to the key itself, so a
 /// missing translation shows English rather than nothing. XAML reads the same keys through x:Uid
-/// (docs/design-app.md 7.8).</summary>
+/// (docs/design-app.md, "Localization").</summary>
 public static class Loc
 {
     /// <summary>The English strings (<c>Strings\en-US\Resources.resw</c>, embedded in this library).</summary>

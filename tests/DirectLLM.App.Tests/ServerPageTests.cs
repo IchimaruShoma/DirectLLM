@@ -10,7 +10,8 @@ using DirectLLM.Runtime;
 namespace DirectLLM.App.Tests;
 
 /// <summary>The page model, the request log, the Server page, the Agents page, the tray's agent entries and the idle
-/// unload (docs/design-app.md 3.1, 3.8, 3.9, 6.2, 6.7), over fakes: no server, no engine, no agent.</summary>
+/// unload (docs/design-app.md, "Main window" and "Tray and server"), over fakes: no server, no engine, no
+/// agent.</summary>
 public class ServerPageTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 13, 14, 0, 0, TimeSpan.Zero);
@@ -703,7 +704,10 @@ public class ServerPageTests
         Assert.Contains("Import configuration", a.S.Dialogs.Texts.Single().Caption);
     }
 
-    // ---- Honest injection (docs/design-agent-context.md 5) ----
+    // ---- What agents are told (docs/design.md, "Promised contexts and stale agents") ----
+    // F1 to F4 in the names are the faults this fixed: F1 a made-up window (65536) while the plan was not known, F2 a
+    // load that chose another context than agents were told, F3 the context that was asked for shown instead of the
+    // planned one, F4 no hint that a launched agent holds an old window.
 
     [Fact]
     public async Task F1_WithNoModelNothingIsToldAndLaunchWaitsForThePlan()
@@ -813,8 +817,9 @@ public class ServerPageTests
         Assert.Contains("was told a window of 30720 tokens; the model now gives agents 15360", a.Agents.StaleText);
     }
 
-    /// <summary>Automatic context (unset) aims at agents while the server is on (docs/design-agent-context.md 7.1):
-    /// the host's options carry auto:64K, and the plan is taken again when the server starts or stops.</summary>
+    /// <summary>Automatic context (unset) aims at agents while the server is on (docs/design.md,
+    /// "Agent context in the app"): the host's options carry auto:64K, and the plan is taken again when the server
+    /// starts or stops.</summary>
     [Fact]
     public async Task AutomaticContextFollowsTheServerSwitch()
     {

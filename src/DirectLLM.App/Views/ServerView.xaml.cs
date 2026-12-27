@@ -6,7 +6,8 @@ using Microsoft.UI.Xaml.Media;
 
 namespace DirectLLM.App.Views;
 
-/// <summary>The Server page (docs/design-app.md 3.8). Two columns of cards in a wide window, one in a narrow one.</summary>
+/// <summary>The Server page (docs/design-app.md, "Server page"). Two columns of cards in a wide window, one in a narrow
+/// one.</summary>
 public sealed partial class ServerView : UserControl
 {
     /// <summary>Below this width the cards stack in one column.</summary>

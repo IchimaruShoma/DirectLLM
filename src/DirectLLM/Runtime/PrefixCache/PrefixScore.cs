@@ -1,23 +1,24 @@
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>A cached object's use statistics in one tier (docs/design-prefix-cache-tiers.md 5.2): the decayed use
-/// count <see cref="F"/> as of <see cref="Last"/>, the time of the last use.</summary>
+/// <summary>A cached object's use statistics in one tier (docs/design-prefix-cache.md, "Eviction score"): the decayed
+/// use count <see cref="F"/> as of <see cref="Last"/>, the time of the last use.</summary>
 internal readonly record struct UseCount(double F, DateTimeOffset Last)
 {
     /// <summary>A new object, used once now.</summary>
     public static UseCount First(DateTimeOffset now) => new(1, now);
 }
 
-/// <summary>An object as the eviction order sees it (R10): numbers only. <see cref="Saved"/> is the seconds the tier
+/// <summary>An object as the eviction order sees it: numbers only. <see cref="Saved"/> is the seconds the tier
 /// saves by holding it (the cost of getting it without the tier minus the cost of serving it from the tier);
 /// <see cref="Parent"/> the index of the object it extends (-1: none), which may not leave before it
 /// (<see cref="PrefixScore.EvictionOrder"/>); <see cref="Pinned"/>: never evicted.</summary>
 internal readonly record struct ScoreView(UseCount Uses, double Saved, long Bytes, int Parent = -1, bool Pinned = false);
 
-/// <summary>The one policy of every tier (docs/design-prefix-cache-tiers.md 5.2): <c>score = F x saved / bytes</c>,
-/// the lowest first, with <c>F</c> the use count decayed exponentially by the tier's half-life (LRFU's count in place of
-/// GDSF's eviction clock, so an idle cache still ages, across restarts). Frequency, recency, size and recompute cost
-/// enter one number: an object used often, recently, that costs a long prefill and few bytes stays. Pure.</summary>
+/// <summary>The one policy of every tier (docs/design-prefix-cache.md, "Eviction score"): <c>score = F x saved /
+/// bytes</c>, the lowest first, with <c>F</c> the use count decayed exponentially by the tier's half-life (LRFU's count
+/// in place of GDSF's eviction clock, so an idle cache still ages, across restarts). Frequency, recency, size and
+/// recompute cost enter one number: an object used often, recently, that costs a long prefill and few bytes stays.
+/// Pure.</summary>
 internal static class PrefixScore
 {
     /// <summary>Half-lives of the use count per tier: a tier that is cheap to refill forgets fast.</summary>
@@ -101,9 +102,9 @@ internal static class PrefixScore
         bytes / Math.Max(1, bytesPerSecond) + latency;
 }
 
-/// <summary>The measured rates the score and the restore plans use (docs/design-prefix-cache-tiers.md 5.2): this
-/// model's prefill rate (a moving average of prefills of 1024 tokens or more), the upload rate to the device, and the
-/// disk's read rate and latency (null without a disk tier).</summary>
+/// <summary>The measured rates the score and the restore plans use (docs/design-prefix-cache.md, "Eviction score"):
+/// this model's prefill rate (a moving average of prefills of 1024 tokens or more), the upload rate to the device, and
+/// the disk's read rate and latency (null without a disk tier).</summary>
 internal sealed record PrefixRates(double PrefillTokensPerSecond, double UploadBytesPerSecond,
     double? DiskBytesPerSecond = null, double DiskLatencySeconds = 0.005)
 {

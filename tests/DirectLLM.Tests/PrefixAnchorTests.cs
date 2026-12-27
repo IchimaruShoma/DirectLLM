@@ -37,7 +37,7 @@ internal static class LongPrompts
     }
 }
 
-/// <summary>Anchors (docs/design-prefix-cache-tiers.md 4.3, 14: anchors) on the hybrid models: copies of the recurrent
+/// <summary>Anchors (docs/design-prefix-cache.md, "Anchors") on the hybrid models: copies of the recurrent
 /// states taken at template marks, on the grid and at wanted positions, so another conversation on the same prefix
 /// resumes there instead of at 0. Run on the tiny Qwen4 (CPU); the GPU models are in
 /// <see cref="PrefixAnchorGpuTests"/>.</summary>

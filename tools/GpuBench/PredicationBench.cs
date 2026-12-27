@@ -4,8 +4,9 @@ using System.Text.Json.Nodes;
 using DirectLLM.Gpu;
 using Vortice.Direct3D12;
 
-/// <summary>Spike for "The decode route wait" (docs/roadmap.md): can several MoE layers go in one submission, with D3D12
-/// predication skipping the rest after a layer whose experts are not all in VRAM? Synthetic buffers, no model.
+/// <summary>Spike for the decode route wait (docs/decisions.md, "Predication cannot pay for the decode route wait"):
+/// can several MoE layers go in one submission, with D3D12 predication skipping the rest after a layer whose experts
+/// are not all in VRAM? Synthetic buffers, no model.
 ///   skip      predicated Dispatch and ExecuteIndirect: do they skip, and what do a skipped and a taken one cost
 ///   boundary  what a submission boundary costs, with and without a wait for it
 ///   poll      is a status word in a mapped readback buffer visible before its submission completes, and is it right
@@ -20,7 +21,7 @@ internal sealed unsafe class PredicationBench
 {
     private const string ShaderFile = "predication_spike.hlsl";
 
-    /// <summary>The roadmap's gate: decode +8%.</summary>
+    /// <summary>The spike's gate: decode +8%.</summary>
     private const double GateGain = 0.08;
 
     private sealed record Options

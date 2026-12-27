@@ -1,6 +1,6 @@
 namespace DirectLLM.App.Storage;
 
-/// <summary>Where the app keeps its data (docs/design-app.md 7.6): <c>%LOCALAPPDATA%\DirectLLM</c> by
+/// <summary>Where the app keeps its data (docs/design-app.md, "Persistence"): <c>%LOCALAPPDATA%\DirectLLM</c> by
 /// default, which a packaged app's redirection turns into package storage. Models are elsewhere (the download
 /// folder).</summary>
 public sealed class AppPaths(string dataDir)

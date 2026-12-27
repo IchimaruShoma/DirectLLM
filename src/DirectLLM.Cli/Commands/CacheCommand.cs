@@ -5,7 +5,8 @@ using DirectLLM.Runtime.PrefixCache;
 
 namespace DirectLLM.Cli.Commands;
 
-/// <summary><c>dllm cache stat|clear|bench</c>: the prefix cache's disk folder (docs/design-prefix-cache-tiers.md 13).</summary>
+/// <summary><c>dllm cache stat|clear|bench</c>: the prefix cache's disk folder
+/// (docs/design-prefix-cache.md, "Cache folder and drive").</summary>
 internal static class CacheCommand
 {
     private static readonly Option<string?> Dir = new("--prefix-cache-dir")

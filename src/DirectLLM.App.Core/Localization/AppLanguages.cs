@@ -4,8 +4,8 @@ namespace DirectLLM.App.Localization;
 /// language.</summary>
 public sealed record AppLanguage(string Tag, string Name);
 
-/// <summary>The UI languages (docs/design-app.md 7.8). The app follows the Windows display language unless the
-/// settings (Settings &gt; Language) or <c>--lang</c> name one of these.</summary>
+/// <summary>The UI languages (docs/design-app.md, "Localization"). The app follows the Windows display language unless
+/// the settings (Settings &gt; Language) or <c>--lang</c> name one of these.</summary>
 public static class AppLanguages
 {
     public static IReadOnlyList<AppLanguage> Supported { get; } =

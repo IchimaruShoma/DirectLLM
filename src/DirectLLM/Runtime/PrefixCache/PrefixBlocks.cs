@@ -68,18 +68,20 @@ internal static class PrefixBlocks
     }
 }
 
-/// <summary>What a saved state can only be restored into (docs/design-prefix-cache-tiers.md 6.5, R4): the same model
-/// file (a hash of the GGUF headers: every metadata value and every tensor's name, type, shape and offset, with the file
-/// length; and a fingerprint of its content, so a fine-tune requantized with the same layout differs), the same vision
-/// encoder, the same LoRA adapters (content and scale, in order), the same state layout, the same KV row format and the
-/// same numerics epoch. Not the context size: a prefix of p tokens fits any context of at least p. The RAM tier never crosses engines and
-/// only stamps entries; the disk tier files states under <see cref="Key"/> and never opens another key's folder.</summary>
+/// <summary>What a saved state can only be restored into (docs/design-prefix-cache.md, "Model identity"): the same
+/// model file (a hash of the GGUF headers: every metadata value and every tensor's name, type, shape and offset, with
+/// the file length; and a fingerprint of its content, so a fine-tune requantized with the same layout differs), the
+/// same vision encoder, the same LoRA adapters (content and scale, in order), the same state layout, the same KV row
+/// format and the same numerics epoch. Not the context size: a prefix of p tokens fits any context of at least p. The
+/// RAM tier never crosses engines and only stamps entries; the disk tier files states under <see cref="Key"/> and never
+/// opens another key's folder.</summary>
 internal sealed record SnapshotIdentity(string ModelHash, string ModelContent, string Vision, string LoraSet,
     string Quant, string Rope, int LayoutVersion, int NumericsEpoch, string KvFormat = SnapshotIdentity.CurrentKvFormat)
 {
     /// <summary>The format of the attention layers' K and V rows: fp16 today. A quantized KV cache (int8 rows with
-    /// per-head scales, docs/design-agent-context.md) gets its own value, so its states file beside the fp16 ones
-    /// under another key instead of needing a layout bump that would empty the disk cache.</summary>
+    /// per-head scales; docs/decisions.md, "KV cache as int8: measured, not built yet") gets its own value, so its
+    /// states file beside the fp16 ones under another key instead of needing a layout bump that would empty the disk
+    /// cache.</summary>
     public const string CurrentKvFormat = "f16";
 
     /// <summary>The version of <see cref="Model.KvCacheState"/>'s layout (and of the disk's row formats); raise it when
@@ -126,7 +128,7 @@ internal sealed record SnapshotIdentity(string ModelHash, string ModelContent, s
     private static string Hash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)))[..32].ToLowerInvariant();
 }
 
-/// <summary>A fingerprint of a file's content without reading it whole (docs/design-prefix-cache-tiers.md 6.5):
+/// <summary>A fingerprint of a file's content without reading it whole (docs/design-prefix-cache.md, "Model identity"):
 /// SHA-256 over the file length and 64 pages of 4 KiB at offsets spread evenly over [<c>start</c>, length), which for a
 /// GGUF is its tensor data. Two files that differ in any sampled page, or in length, differ; a requantization or a
 /// fine-tune changes nearly every page.</summary>

@@ -8,7 +8,7 @@ namespace DirectLLM.Hosting;
 /// <summary>The facts of <c>dllm plan</c> as data: the model, the hardware and the placement plan, read from one
 /// <see cref="PlanReport"/>. <c>dllm plan</c> prints <see cref="Lines"/>; the app's plan dialog shows the rows
 /// (<see cref="Device"/>, <see cref="Placement"/>, <see cref="Vram"/> and the rest). Both come from here so they
-/// cannot drift (docs/design-app.md 3.5).</summary>
+/// cannot drift (docs/design-app.md, "Model menu and plan dialog").</summary>
 public sealed record PlanSummary
 {
     /// <summary>The file name without its extension (the model id).</summary>
@@ -104,7 +104,7 @@ public sealed record PlanSummary
     /// <c>Unfit</c>: "Qwen3.5-9B Q4_K_M (est. 51 tok/s full)".</summary>
     public IReadOnlyList<string> AgentModels { get; init; } = [];
 
-    /// <summary>The agent lines of <c>dllm plan</c> (docs/design-agent-context.md 6).</summary>
+    /// <summary>The agent lines of <c>dllm plan</c> (docs/design.md, "Agent turns, speed lines and fit").</summary>
     public IReadOnlyList<string> AgentLines
     {
         get

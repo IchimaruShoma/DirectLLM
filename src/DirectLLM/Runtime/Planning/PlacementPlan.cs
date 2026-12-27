@@ -232,8 +232,8 @@ internal sealed record PlacementPlan
     /// <summary>Why the stream is reserved (spare VRAM, or the gain that pays for the GPU layers it costs).</summary>
     public string? StreamReason { get; init; }
 
-    /// <summary>The prefix cache's RAM budget (docs/design-prefix-cache.md 6.1): conversations a request would
-    /// replace are parked in RAM up to this many bytes (a ceiling, not a reservation); 0 = off.</summary>
+    /// <summary>The prefix cache's RAM budget (docs/design-prefix-cache.md, "Host memory"): conversations a request
+    /// would replace are parked in RAM up to this many bytes (a ceiling, not a reservation); 0 = off.</summary>
     public ulong PrefixCacheBytes { get; init; }
 
     /// <summary>How <see cref="PrefixCacheBytes"/> was chosen: "auto", "off", "set" (given), or why auto is 0.</summary>
@@ -322,8 +322,8 @@ internal sealed record PlacementPlan
         }
     }
 
-    /// <summary>The speed warnings of an agent plan (docs/design-agent-context.md 3.5): decode with the context
-    /// full under <see cref="ContextSize.AgentDecodeWarn"/> or the cold first request's prefill under
+    /// <summary>The speed warnings of an agent plan (docs/design.md, "Agent turns, speed lines and fit"): decode
+    /// with the context full under <see cref="ContextSize.AgentDecodeWarn"/> or the cold first request's prefill under
     /// <see cref="ContextSize.AgentPrefillWarn"/>, both counted (times <see cref="ContextSize.AgentSafetyFactor"/>).</summary>
     public IReadOnlyList<string> AgentSpeedWarnings
     {

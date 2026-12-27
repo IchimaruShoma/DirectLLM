@@ -1,6 +1,6 @@
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>The disk tier's state for one engine (docs/design-prefix-cache-tiers.md 6 to 9, 11): the cache folder,
+/// <summary>The disk tier's state for one engine (docs/design-prefix-cache.md, "Disk files"): the cache folder,
 /// this model's identity folder, its index, the writer thread and the reads of a restore.
 ///
 /// Thread safety: the index is under a lock; plans and reads run on the forward thread (under the engine's gate),
@@ -127,10 +127,10 @@ internal sealed partial class DiskPrefixStore : IDisposable
 
     // ------------------------------------------------------------------ plan
 
-    /// <summary>Where the prompt's prefix is on disk (docs/design-prefix-cache-tiers.md 8.1): the extents whose blocks
-    /// match it, in chain order, and the restorable positions under <paramref name="limit"/> (at most the prompt length
-    /// minus one): every matched block end and tail end on a KV-only model, the anchors on those extents on a hybrid
-    /// one. <paramref name="hashAt"/> gives the prompt's chain hash at a position.</summary>
+    /// <summary>Where the prompt's prefix is on disk (docs/design-prefix-cache.md, "Restore from disk"): the extents
+    /// whose blocks match it, in chain order, and the restorable positions under <paramref name="limit"/> (at most the
+    /// prompt length minus one): every matched block end and tail end on a KV-only model, the anchors on those extents
+    /// on a hybrid one. <paramref name="hashAt"/> gives the prompt's chain hash at a position.</summary>
     public DiskPlan Plan(Func<int, UInt128> hashAt, int limit, bool recurrent)
     {
         var plan = new DiskPlan();

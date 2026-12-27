@@ -6,8 +6,9 @@ using DirectLLM.Runtime;
 
 namespace DirectLLM.App.ViewModels;
 
-/// <summary>The plan dialog (docs/design-app.md 3.5): the facts of <c>dllm plan</c> for a model that is not
-/// in use yet, computed without loading it. A model that cannot be planned shows the error and only Cancel.</summary>
+/// <summary>The plan dialog (docs/design-app.md, "Model menu and plan dialog"): the facts of <c>dllm plan</c> for a
+/// model that is not in use yet, computed without loading it. A model that cannot be planned shows the error and only
+/// Cancel.</summary>
 public sealed partial class PlanViewModel : ObservableObject
 {
     public PlanViewModel(string path)
@@ -41,8 +42,8 @@ public sealed partial class PlanViewModel : ObservableObject
     public string Context => Summary is { } s ? Loc.Format("Plan_ContextTokens", s.ContextSize) : "";
     public string Speed => Summary?.Speed ?? "";
 
-    /// <summary>The For agents row (docs/design-agent-context.md 7.4): the window agents are told and, for an agent
-    /// goal, the full-context speed and cold start, what the plan gave up, or why agents are short.</summary>
+    /// <summary>The For agents row (docs/design.md, "Agent context in the app"): the window agents are told and, for
+    /// an agent goal, the full-context speed and cold start, what the plan gave up, or why agents are short.</summary>
     public string Agents
     {
         get

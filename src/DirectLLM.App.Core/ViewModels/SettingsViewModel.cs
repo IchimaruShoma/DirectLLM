@@ -12,8 +12,8 @@ using DirectLLM.Runtime.PrefixCache;
 
 namespace DirectLLM.App.ViewModels;
 
-/// <summary>The settings page (docs/design-app.md 3.7): the model options (<see cref="LoadSettings"/>: context,
-/// VRAM and RAM limits, device, CPU threads, speculative decoding and debug keys, as dllm's flags,
+/// <summary>The settings page (docs/design-app.md, "Settings page"): the model options (<see cref="LoadSettings"/>:
+/// context, VRAM and RAM limits, device, CPU threads, speculative decoding and debug keys, as dllm's flags,
 /// applied at the next load), the models (download folder, model folders, Hugging Face endpoint and token,
 /// calibration), the chat's tools and startup. The server's port, key and network access are on the Server page.
 /// Folder, tool and startup changes are saved at once; the text fields with Save.</summary>
@@ -49,7 +49,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string Context { get; set; } = "";
 
-    // The context choice (docs/design-agent-context.md 7.1).
+    // The context choice (docs/design.md, "Agent context in the app").
 
     internal const int ContextAutomatic = 0, ContextAgents = 1, ContextChat = 2, ContextMax = 3, ContextCustom = 4;
 
@@ -131,7 +131,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string PrefixCache { get; set; } = "auto";
 
-    // Conversation cache on disk (docs/design-prefix-cache-tiers.md 9, 12, 13).
+    // Conversation cache on disk (docs/design-prefix-cache.md, "Cache folder and drive").
 
     internal const int DiskModeOff = 0, DiskModeHeads = 1, DiskModeConversations = 2;
 

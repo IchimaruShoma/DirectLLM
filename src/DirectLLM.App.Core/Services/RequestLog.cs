@@ -55,7 +55,7 @@ public sealed record RequestRow
     public string? End => ErrorCode ?? (ContextFull ? Loc.Format("Requests_ContextFull", FinishReason, ContextSize) : FinishReason);
 }
 
-/// <summary>The requests the server ran and the chat's turns (docs/design-app.md 3.8, 6.7): the last
+/// <summary>The requests the server ran and the chat's turns (docs/design-app.md, "Request observer"): the last
 /// <see cref="Capacity"/> finished ones, the running ones, and totals since the server started. It implements the
 /// server's observer; the chat reports its turns through <see cref="ChatStarted"/> and <see cref="ChatFinished"/>.
 /// Thread-safe; <see cref="Changed"/> is raised at most four times a second (by <see cref="IClock"/>), and a change

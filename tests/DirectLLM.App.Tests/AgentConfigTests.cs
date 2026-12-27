@@ -6,7 +6,7 @@ using DirectLLM.App.Agents.Config;
 
 namespace DirectLLM.App.Tests;
 
-/// <summary>The configuration patches (docs/design-app.md 11.4, section 10): golden files per agent under
+/// <summary>The configuration patches (docs/design-app.md, "Apply config"): golden files per agent under
 /// <c>AgentConfigs/&lt;agent&gt;/</c> (<c>&lt;case&gt;.before.*</c> and <c>&lt;case&gt;.after.*</c>; a missing file is the
 /// case <c>missing</c>). Each case checks apply(before) = after byte for byte, revert(apply(before)) = before,
 /// apply twice = apply once, and that the entry is found again. Set <c>DLLM_UPDATE_GOLDEN=1</c> to rewrite the

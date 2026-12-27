@@ -20,9 +20,9 @@
 // head and cell), against 0.8 for attn.hlsl SPARSE.
 // The cell splits (CS = 256 / HD) are added at the end; o and l rescale alike, so the order does not matter.
 // Keys past the chunk end repeat the last key and get p = 0.
-// KV_I8 (docs/design-agent-context.md 4.2): the K and V caches hold int8 rows with one fp16 scale per slot and KV
-// head (KS/VS [slots][n_kv]); a tile stages the int8 rows (half the bytes), the score of a key is multiplied by its K
-// scale after the dot, and the V scale folds into p in P.V.
+// KV_I8 (docs/decisions.md, "KV cache as int8: measured, not built yet"): the K and V caches hold int8 rows with one
+// fp16 scale per slot and KV head (KS/VS [slots][n_kv]); a tile stages the int8 rows (half the bytes), the score of a
+// key is multiplied by its K scale after the dot, and the V scale folds into p in P.V.
 // Define HD (128 or 256), G (query heads per KV head: 4 or 8), SPARSE (0 or 1), KV_I8 (0 or 1).
 // Constants: n_head, kv_dim, q_dim, chunk_len (a multiple of 32), n_chunks, scale (float bits), sel_stride (SPARSE),
 // pos0 (dense). Grid: (n_kv, n_chunks, n_tokens). Bindings: t0 = Q fp32 [n][q_dim], t1 = K cache fp16

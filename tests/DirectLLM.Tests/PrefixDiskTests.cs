@@ -4,7 +4,7 @@ using DirectLLM.Runtime.PrefixCache;
 
 namespace DirectLLM.Tests;
 
-/// <summary>The disk tier without a model (docs/design-prefix-cache-tiers.md 6 to 8, 14): file formats, the plan, reads
+/// <summary>The disk tier without a model (docs/design-prefix-cache.md, "Disk files"): file formats, the plan, reads
 /// and their failures, the index and journals, eviction and the cost model, on synthetic states in a temporary folder.</summary>
 public sealed class PrefixDiskTests : IDisposable
 {

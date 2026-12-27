@@ -406,8 +406,9 @@ internal sealed class GpuArena : IDisposable
     /// otherwise puts all of it in system memory, under budget and silently: on the RX 6800 (15.95 GiB) a 1 GiB or
     /// 512 MiB buffer went to system memory with 2,089 MiB free, a 256 MiB one with 1,322, a 128 MiB one with 1,064
     /// and a 64 MiB one with 808, while a 4 MiB buffer was still placed with 628 MiB free (`dllm dev memory --step`,
-    /// docs/design-memory.md 2.5). A model's weights in 1 GiB chunks next to a full card lost a whole chunk that way
-    /// (Qwen3.5-0.8B beside 13 GiB: 763 MiB of weights in system memory, 17 tok/s).</summary>
+    /// docs/design-memory.md, "Where the card refuses a buffer"). A model's weights in 1 GiB chunks next to a full card
+    /// lost a whole chunk that way (Qwen3.5-0.8B beside 13 GiB: 763 MiB of weights in system memory, 17
+    /// tok/s).</summary>
     public const ulong PackedChunkSize = 64UL << 20;
 
     /// <summary>The buffers a packed layout of <paramref name="requests"/> (in this order) creates: consecutive requests

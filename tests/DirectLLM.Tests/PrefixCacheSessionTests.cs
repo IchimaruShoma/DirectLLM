@@ -5,9 +5,9 @@ using Xunit.Abstractions;
 
 namespace DirectLLM.Tests;
 
-/// <summary>The prefix cache on a real session (docs/design-prefix-cache.md 12, round trip): a conversation A, another
-/// prompt B, then A's next turn. The restored state must give the logits and tokens of an uninterrupted A bit for bit
-/// on the same placement, reuse as much, and be marked restored. Run per model and device by
+/// <summary>The prefix cache on a real session (docs/design-prefix-cache.md, "Parked conversations"): a conversation A,
+/// another prompt B, then A's next turn. The restored state must give the logits and tokens of an uninterrupted A bit
+/// for bit on the same placement, reuse as much, and be marked restored. Run per model and device by
 /// <see cref="SessionTests"/> (Qwen3.5 and Qwen4, with the MTP draft head) and <see cref="PrefixCacheKvTests"/>
 /// (Qwen3, KV only).</summary>
 internal static class PrefixCacheScenarios
@@ -247,10 +247,10 @@ public class PrefixCacheKvTests(ITestOutputHelper output)
         Assert.Equal(SnapshotIdentity.CurrentLayout, id.LayoutVersion);
         Assert.Equal(SnapshotIdentity.CurrentNumerics, id.NumericsEpoch);
         Assert.Contains("Q8_0", id.Quant);
-        // Another context size gives the same key (R4): a prefix fits any context that holds it.
+        // Another context size gives the same key: a prefix fits any context that holds it.
         using Engine again = Load(ComputeDevice.Cpu, prefixCache: 300L << 20, context: 1024);
         Assert.Equal(id.Key, again.PrefixStore!.Identity!.Key);
-        // The context is not part of the key (a prefix fits any context that holds it, R4); the content is.
+        // The context is not part of the key (a prefix fits any context that holds it); the content is.
         Assert.NotEqual(id.Key, (id with { ModelContent = "other" }).Key);
         Assert.NotEqual(id.Key, (id with { NumericsEpoch = id.NumericsEpoch + 1 }).Key);
         Assert.Equal("f16", id.KvFormat);

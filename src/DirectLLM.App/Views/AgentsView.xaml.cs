@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace DirectLLM.App.Views;
 
-/// <summary>The Agents page (docs/design-app.md 3.9).</summary>
+/// <summary>The Agents page (docs/design-app.md, "Agents page").</summary>
 public sealed partial class AgentsView : UserControl
 {
     public AgentsView(AgentsViewModel agents)

@@ -131,7 +131,8 @@ public enum PrefixSource
     /// <summary>A conversation the prefix cache had parked in RAM, restored for this request.</summary>
     Restored,
 
-    /// <summary>A prefix the prefix cache kept on disk, restored for this request (docs/design-prefix-cache-tiers.md).</summary>
+    /// <summary>A prefix the prefix cache kept on disk, restored for this request
+    /// (docs/design-prefix-cache.md, "Restore from disk").</summary>
     Disk,
 }
 
@@ -423,7 +424,7 @@ public sealed partial class Session : IDisposable
                 // tokens before the end of a prompt for the same reason).
                 int head = rest.Length - RecurrentCheckpointTail;
                 // Batches also end at the anchor positions, where the recurrent states are copied out
-                // (docs/design-prefix-cache-tiers.md 4.3, R8).
+                // (docs/design-prefix-cache.md, "Anchors").
                 int at = 0;
                 try
                 {

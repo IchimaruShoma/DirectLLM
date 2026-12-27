@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The MSIX package of DirectLLM.App (docs/design-app.md 7.1, docs/reference.md "MSIX package"): a full-trust
+  The MSIX package of DirectLLM.App (docs/design-app.md, "Packaging modes", docs/reference.md "MSIX package"): a full-trust
   desktop app (runFullTrust) with a startup task that is off until the user turns on "Start at sign-in". The identity
   (Name, Publisher, PublisherDisplayName) is the one Partner Center assigned to Store ID 9NBG99WDNF59.
 -->
@@ -24,7 +24,7 @@
   </Dependencies>
 
   <Resources>
-    <!-- One per Strings\<language> folder, from the resources.pri (docs/design-app.md 7.8). -->
+    <!-- One per Strings\<language> folder, from the resources.pri (docs/design-app.md, "Localization"). -->
     <Resource Language="x-generate" />
   </Resources>
 

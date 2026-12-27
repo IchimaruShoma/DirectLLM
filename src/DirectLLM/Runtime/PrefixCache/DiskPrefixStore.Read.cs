@@ -7,8 +7,8 @@ namespace DirectLLM.Runtime.PrefixCache;
 // DiskPrefixStore: the reads of a restore: extents and anchors, checked block by block.
 internal sealed partial class DiskPrefixStore
 {
-    /// <summary>Reads the files of <paramref name="target"/> (docs/design-prefix-cache-tiers.md 8.2 to 8.4): the anchor
-    /// first on a hybrid model, then the extents in chain order, checking every header and block, until
+    /// <summary>Reads the files of <paramref name="target"/> (docs/design-prefix-cache.md, "Restore from disk"): the
+    /// anchor first on a hybrid model, then the extents in chain order, checking every header and block, until
     /// <paramref name="deadlineSeconds"/>. A failure or the deadline shortens the restore: a KV-only model keeps every
     /// whole block read; a hybrid one falls back to the highest of <paramref name="fallbacks"/> (lower anchors) whose
     /// rows arrived, else nothing. A bad file is deleted.</summary>

@@ -365,7 +365,7 @@ internal sealed class KvCache : IDisposable
 
     /// <summary>Makes this (new, empty) cache hold <paramref name="state"/>: the token log, the M-RoPE positions and
     /// every layer's state, whatever device each layer was on when it was saved and is on now, and whatever context the
-    /// state was saved with as long as its positions fit this one (R9). A state without M-RoPE positions (one assembled
+    /// state was saved with as long as its positions fit this one. A state without M-RoPE positions (one assembled
     /// from disk) gets them from <paramref name="media"/>, the prompt it is a prefix of (null: text only). GPU layers
     /// upload: the caller submits the open list first (a new recurrent layer records the zeroing of its state there).</summary>
     public void Restore(KvCacheState state, PromptMedia? media = null)
@@ -408,11 +408,11 @@ internal sealed class KvCache : IDisposable
         return result;
     }
 
-    /// <summary>What each layer saves per position (R13), in layer order.</summary>
+    /// <summary>What each layer saves per position, in layer order.</summary>
     public KvRowLayout[] Layouts => _layers.Select(l => l.Layout).ToArray();
 
     /// <summary>Every recurrent layer's live state at <see cref="Length"/> (null for the other layers): an anchor
-    /// (docs/design-prefix-cache-tiers.md 4.3). The layers must hold <see cref="Length"/>
+    /// (docs/design-prefix-cache.md, "Anchors"). The layers must hold <see cref="Length"/>
     /// (<see cref="HoldsLength"/>); GPU layers read back submitted work, so the caller submits the open list first.</summary>
     public float[]?[] SaveRecurrent() => _layers.Select(l => l.IsRecurrent ? l.SaveRecurrent(Length) : null).ToArray();
 
@@ -437,7 +437,7 @@ internal sealed class KvCache : IDisposable
 
     /// <summary>Drops positions from <paramref name="length"/> on (at most <see cref="Length"/>) and puts the recurrent
     /// layers in <paramref name="recurrent"/> (per layer its state at <paramref name="length"/>, null for the other
-    /// layers), whatever positions they hold: an anchor taken on this prefix resumes the cache there (R7). Attention
+    /// layers), whatever positions they hold: an anchor taken on this prefix resumes the cache there. Attention
     /// layers keep their rows below <paramref name="length"/>. GPU layers upload: the caller submits the open list
     /// first.</summary>
     public void Truncate(int length, IReadOnlyList<float[]?> recurrent)

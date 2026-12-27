@@ -6,13 +6,13 @@ using DirectLLM.App.Localization;
 
 namespace DirectLLM.App.Agents;
 
-/// <summary>The agents the app knows (docs/design-app.md 11.1), as code: a remote list that says which programs to
-/// start and which files to write would be a way to run code on every user's PC. Tier 1 (Launch, tested each release):
-/// Claude Code, Codex, opencode, Crush, Grok Build and DeepSeek Harness. The others get Apply config or a snippet. An agent
-/// that cannot use this server is not listed.</summary>
+/// <summary>The agents the app knows (docs/design-app.md, "Agent catalog"), as code: a remote list that says which
+/// programs to start and which files to write would be a way to run code on every user's PC. Claude Code, Codex,
+/// opencode, Crush, Grok Build and DeepSeek Harness have Launch and are tested each release; the others get Apply
+/// config or a snippet. An agent that cannot use this server is not listed.</summary>
 public static class AgentCatalog
 {
-    /// <summary>The model name every launch and configuration uses (11.3): the server answers any name with the
+    /// <summary>The model name every launch and configuration uses: the server answers any name with the
     /// loaded model, so a configuration survives a model change.</summary>
     public const string ModelAlias = "directllm";
 
@@ -45,7 +45,7 @@ public static class AgentCatalog
 
     // ---- Claude Code ----
 
-    /// <summary>The variables a Claude Code launch sets (11.2). The base URL and the token are always set together:
+    /// <summary>The variables a Claude Code launch sets. The base URL and the token are always set together:
     /// the base URL alone would send the saved claude.ai sign-in's token to the local server. Claude Code's own
     /// background requests (the session title, the auto-mode classifier) are left on: the prefix cache restores the
     /// main conversation after them, and the server does not think on a request without a <c>thinking</c>
@@ -66,7 +66,7 @@ public static class AgentCatalog
     };
 
     /// <summary>The app-owned settings file a Claude Code launch passes with <c>--settings</c>: the same variables in
-    /// an <c>env</c> block, which ranks above the user's <c>settings.json</c> (phase 0), so the user's own
+    /// an <c>env</c> block, which ranks above the user's <c>settings.json</c>, so the user's own
     /// <c>ANTHROPIC_*</c> settings cannot send the launch elsewhere.</summary>
     public static string ClaudeLaunchSettings(AgentEndpoint e) =>
         Json(new JsonObject { ["env"] = new JsonObject(ClaudeVariables(e).Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))) });
@@ -97,7 +97,7 @@ public static class AgentCatalog
                 Files = [new LaunchFile(settings, ClaudeLaunchSettings(c.Endpoint))],
             };
         },
-        // Decision D2: the env block of settings.json redirects every Claude Code session on the PC, so it is a
+        // The env block of settings.json redirects every Claude Code session on the PC, so it is a
         // snippet, never written.
         Snippet = c => new AgentSnippet(ClaudeSettingsFile(c.Environment),
             Json(new JsonObject { ["env"] = new JsonObject(ClaudeVariables(c.Endpoint).Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))) }),
@@ -166,8 +166,8 @@ public static class AgentCatalog
         KnownFolders = env => [.. NpmFolders(env), Path.Combine(env.LocalAppData, "Programs", "OpenAI", "Codex", "bin")],
         UserAgents = ["codex"],
         Url = "https://developers.openai.com/codex/cli",
-        // Phase 0 (0.174): -c overrides alone configure the provider, with no file. TOML literal strings ('...') keep
-        // double quotes out of the command line.
+        // Checked with Codex 0.174: -c overrides alone configure the provider, with no file. TOML literal strings
+        // ('...') keep double quotes out of the command line.
         Launch = c => new LaunchPlan
         {
             Command = "codex",
@@ -294,7 +294,7 @@ public static class AgentCatalog
         UserAgents = ["opencode"],
         Url = "https://opencode.ai/docs/",
         Notes = [Loc.Get("Agent_Note_SharedModel")],
-        // OPENCODE_CONFIG_CONTENT is merged over the user's configuration for that process (phase 0: 2.4.3 takes the
+        // OPENCODE_CONFIG_CONTENT is merged over the user's configuration for that process (2.4.3 takes the
         // v1 provider schema there). --standalone keeps opencode 2 from handing the run to its background service,
         // which does not see the variable. Session titles are off, not to save the traffic (the prefix cache restores
         // the main conversation after any side request) but because opencode 2.4.3's title request carries neither an
@@ -379,7 +379,7 @@ public static class AgentCatalog
         UserAgents = ["crush", "charm"],
         Url = "https://github.com/charmbracelet/crush",
         Notes = [Loc.Get("Agent_Note_SharedModel")],
-        // Phase 0 (0.105): an app-owned global configuration and data folder for the launch, so the user's own
+        // Checked with Crush 0.105: an app-owned global configuration and data folder for the launch, so the user's own
         // crush.json is neither read for the provider nor changed.
         Launch = c => new LaunchPlan
         {
@@ -634,7 +634,7 @@ public static class AgentCatalog
             Loc.Get("Agent_Copilot_HowToSelect")),
     };
 
-    /// <summary>Every agent, tier 1 first.</summary>
+    /// <summary>Every agent, those with Launch first.</summary>
     public static IReadOnlyList<AgentDefinition> All { get; } =
     [
         ClaudeCode, Codex, Opencode, Crush, Grok, DeepSeekHarness,

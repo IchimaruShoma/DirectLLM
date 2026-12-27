@@ -31,10 +31,10 @@ public sealed record EngineHostOptions
     public Action<string>? Log { get; init; }
 }
 
-/// <summary>The app's engine (docs/design-app.md 6.4): the model in use, loaded on demand and at most one at
-/// a time, and the one job queue that chat turns and the HTTP server share, so a load, a calibration and a generation
-/// never overlap and requests run in arrival order. It is the server's <see cref="IEngineSource"/>: give
-/// <see cref="Queue"/> to the server as well.
+/// <summary>The app's engine (docs/design-app.md, "One engine, loaded on demand"): the model in use, loaded on demand
+/// and at most one at a time, and the one job queue that chat turns and the HTTP server share, so a load, a calibration
+/// and a generation never overlap and requests run in arrival order. It is the server's <see cref="IEngineSource"/>:
+/// give <see cref="Queue"/> to the server as well.
 ///
 /// Changing the model in use takes effect at once for new jobs; the old model is released by a job of its own, so a
 /// generation that is running keeps it until it ends.</summary>

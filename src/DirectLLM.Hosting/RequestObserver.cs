@@ -2,7 +2,7 @@ using DirectLLM.Runtime;
 
 namespace DirectLLM.Hosting;
 
-/// <summary>Where a request stands while it runs (docs/design-app.md 6.7).</summary>
+/// <summary>Where a request stands while it runs (docs/design-app.md, "Request observer").</summary>
 public enum RequestPhase
 {
     /// <summary>Waiting in the queue behind other jobs.</summary>
@@ -40,10 +40,11 @@ public sealed record RequestRecord
     public TimeSpan Duration { get; init; }
 }
 
-/// <summary>Structured request events for the app's dashboard and request log (docs/design-app.md 6.7). The server
-/// raises <see cref="Finished"/> exactly once per <see cref="Started"/>, on every path; <see cref="Progress"/> at most
-/// four times a second per request. Calls come from request threads and the queue's worker; an implementation must
-/// be thread-safe and quick. <c>/health</c> and <c>/v1/models</c> are not reported (pollers would fill the log).</summary>
+/// <summary>Structured request events for the app's dashboard and request log (docs/design-app.md, "Request observer").
+/// The server raises <see cref="Finished"/> exactly once per <see cref="Started"/>, on every path;
+/// <see cref="Progress"/> at most four times a second per request. Calls come from request threads and the queue's
+/// worker; an implementation must be thread-safe and quick. <c>/health</c> and <c>/v1/models</c> are not reported
+/// (pollers would fill the log).</summary>
 public interface IRequestObserver
 {
     void Started(RequestStart start);

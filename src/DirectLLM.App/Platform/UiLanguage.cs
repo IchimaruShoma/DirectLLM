@@ -4,8 +4,8 @@ using Microsoft.Windows.ApplicationModel.Resources;
 
 namespace DirectLLM.App.Platform;
 
-/// <summary>The UI language (docs/design-app.md 7.8): the Windows display language, or the one the settings or
-/// <c>--lang</c> name. Applied once at start, before the first window: x:Uid and <see cref="Loc"/> then read the
+/// <summary>The UI language (docs/design-app.md, "Localization"): the Windows display language, or the one the settings
+/// or <c>--lang</c> name. Applied once at start, before the first window: x:Uid and <see cref="Loc"/> then read the
 /// same strings from the app's resources.pri.</summary>
 internal static class UiLanguage
 {

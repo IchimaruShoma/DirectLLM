@@ -1,7 +1,7 @@
 namespace DirectLLM.Hosting;
 
-/// <summary>What a code agent is told about the server's context (docs/design-agent-context.md 5.1), computed in one
-/// place so every launch, configuration and snippet says the same. <see cref="Advertised"/> is the context less a
+/// <summary>What a code agent is told about the server's context (docs/design.md, "The agent window"), computed in
+/// one place so every launch, configuration and snippet says the same. <see cref="Advertised"/> is the context less a
 /// <see cref="Headroom"/> for the agent's own extra requests: Claude Code compacts below the window it was told, and
 /// its compaction request (the conversation, an instruction and room for the summary) must still fit the real
 /// context. <see cref="Output"/> is the reply limit agents ask for, <see cref="Input"/> what is left of the window for

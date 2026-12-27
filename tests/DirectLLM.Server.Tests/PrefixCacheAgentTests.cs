@@ -11,11 +11,11 @@ using static DirectLLM.Server.Tests.ApiTestSupport;
 
 namespace DirectLLM.Server.Tests;
 
-/// <summary>The prefix cache under the recorded agent traffic (docs/design-prefix-cache.md 12): Crush's main request,
-/// its title request with another prompt, and the main request again; Claude Code's first turn, an opencode request
-/// in between, and Claude Code's next turn. A real session on the tiny long-context model (byte tokens, so the
-/// prompts are 30K to 90K tokens), generating two tokens a request. With the cache the agent's next request comes back
-/// from RAM; without it only the prompts' common start is reused.</summary>
+/// <summary>The prefix cache under the recorded agent traffic (docs/design-prefix-cache.md, "Measured agent requests"):
+/// Crush's main request, its title request with another prompt, and the main request again; Claude Code's first turn,
+/// an opencode request in between, and Claude Code's next turn. A real session on the tiny long-context model (byte
+/// tokens, so the prompts are 30K to 90K tokens), generating two tokens a request. With the cache the agent's next
+/// request comes back from RAM; without it only the prompts' common start is reused.</summary>
 [Trait("Category", "Model")]
 public sealed class PrefixCacheAgentTests(ITestOutputHelper output)
 {

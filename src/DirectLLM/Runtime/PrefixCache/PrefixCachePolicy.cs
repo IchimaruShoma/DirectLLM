@@ -1,6 +1,7 @@
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>The thresholds of the prefix cache's decision (docs/design-prefix-cache.md 5.4).</summary>
+/// <summary>The thresholds of the prefix cache's decision
+/// (docs/design-prefix-cache.md, "The park and restore rule").</summary>
 internal sealed record PrefixCacheOptions
 {
     /// <summary>An entry is restored only when it keeps at least this many more tokens than the live state: what the
@@ -41,8 +42,9 @@ internal readonly record struct EntryView(long Id, int Keep);
 /// ("continuation", "covered", "over budget"; null: it is parked or loses too little).</summary>
 internal readonly record struct PrefixDecision(bool ParkLive, long RestoreEntryId, string Reason, string? NotParked = null);
 
-/// <summary>When to park the live state and when to restore an entry (docs/design-prefix-cache.md 5.4). Pure, tested
-/// like <see cref="Memory.MemoryPolicy"/>.</summary>
+/// <summary>When to park the live state and when to restore an entry
+/// (docs/design-prefix-cache.md, "The park and restore rule"). Pure, tested like
+/// <see cref="Memory.MemoryPolicy"/>.</summary>
 internal static class PrefixCachePolicy
 {
     /// <param name="budget">The store's budget in bytes (a state larger than it is not parked).</param>

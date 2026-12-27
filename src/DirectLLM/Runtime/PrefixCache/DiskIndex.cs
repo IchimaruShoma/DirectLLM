@@ -9,9 +9,9 @@ internal enum DiskNodeKind : byte
     Anchor = 2,
 }
 
-/// <summary>A file of the disk tier as the index knows it (docs/design-prefix-cache-tiers.md 6.3): an extent (blocks
-/// [<see cref="First"/>, <see cref="End"/>) of a chain) or an anchor (the recurrent states at <see cref="First"/>),
-/// with the statistics the eviction score reads.</summary>
+/// <summary>A file of the disk tier as the index knows it (docs/design-prefix-cache.md, "Index and journals"): an
+/// extent (blocks [<see cref="First"/>, <see cref="End"/>) of a chain) or an anchor (the recurrent states at
+/// <see cref="First"/>), with the statistics the eviction score reads.</summary>
 internal sealed class DiskNode
 {
     public required DiskNodeKind Kind { get; init; }
@@ -135,9 +135,10 @@ internal sealed class DiskNode
     }
 }
 
-/// <summary>The disk tier's index of one identity folder (docs/design-prefix-cache-tiers.md 6.3): <c>index.bin</c>
-/// (the last compaction) and the journals of every process that wrote since, merged; plus the doorkeeper's counts.
-/// The files are the truth: <see cref="DiskPrefixStore"/> reconciles this with the folder.</summary>
+/// <summary>The disk tier's index of one identity folder (docs/design-prefix-cache.md, "Index and journals"):
+/// <c>index.bin</c> (the last compaction) and the journals of every process that wrote since, merged; plus the
+/// doorkeeper's counts. The files are the truth: <see cref="DiskPrefixStore"/> reconciles this with the
+/// folder.</summary>
 internal sealed class DiskIndex
 {
     public const string IndexFile = "index.bin";
@@ -146,7 +147,8 @@ internal sealed class DiskIndex
 
     public Dictionary<(DiskNodeKind, UInt128), DiskNode> Nodes { get; } = new();
 
-    /// <summary>Chain hashes at anchor positions that requests reached, with their decayed count (7.1, T2).</summary>
+    /// <summary>Chain hashes at anchor positions that requests reached, with their decayed count (written with
+    /// trigger T2, <see cref="DiskTriggers.SeenTwice"/>).</summary>
     public Dictionary<UInt128, UseCount> Doorkeeper { get; } = new();
 
     public const int DoorkeeperCapacity = 4096;

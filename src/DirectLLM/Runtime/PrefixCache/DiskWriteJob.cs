@@ -2,7 +2,8 @@ using DirectLLM.Model;
 
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>The disk tier's thresholds (docs/design-prefix-cache-tiers.md 7, 8). Tests lower them.</summary>
+/// <summary>The disk tier's thresholds (docs/design-prefix-cache.md, "Write triggers", "Restore from disk"). Tests
+/// lower them.</summary>
 internal sealed record DiskTierOptions
 {
     /// <summary>Where the volume's read rate is cached (<see cref="CostCalibration"/>); null: the process
@@ -41,8 +42,8 @@ internal sealed record DiskTierOptions
     public long FreeSpaceFloor { get; init; } = 8L << 30;
 }
 
-/// <summary>What the writer writes (docs/design-prefix-cache-tiers.md 7.2): rows [0, <see cref="Length"/>) of an
-/// immutable host state (a parked snapshot or a readback of the live cache), named by the prompt's chain hashes, and
+/// <summary>What the writer writes (docs/design-prefix-cache.md, "Write triggers"): rows [0, <see cref="Length"/>) of
+/// an immutable host state (a parked snapshot or a readback of the live cache), named by the prompt's chain hashes, and
 /// anchors at positions up to it.</summary>
 internal sealed class DiskWriteJob
 {
@@ -93,7 +94,8 @@ internal sealed class DiskWriteJob
             : 0;
 }
 
-/// <summary>Where a prompt's prefix is on disk: per restorable position the files to read (docs/design-prefix-cache-tiers.md 8.1).</summary>
+/// <summary>Where a prompt's prefix is on disk: per restorable position the files to read
+/// (docs/design-prefix-cache.md, "Restore from disk").</summary>
 internal sealed class DiskPlan
 {
     /// <summary>The extents in chain order with the blocks of each that the prompt matches.</summary>
@@ -111,7 +113,7 @@ internal readonly record struct DiskCandidate(int Position, long Bytes, int File
     public IReadOnlyList<(DiskNode Extent, int Blocks)> Pieces { get; init; } = [];
 }
 
-/// <summary>The restore decision for the disk (docs/design-prefix-cache-tiers.md 8.1, 8.2): pure.</summary>
+/// <summary>The restore decision for the disk (docs/design-prefix-cache.md, "Restore from disk"): pure.</summary>
 internal static class DiskRestorePolicy
 {
     /// <summary>The candidate with the largest gain over prefilling from <paramref name="keepLive"/>, if it saves at

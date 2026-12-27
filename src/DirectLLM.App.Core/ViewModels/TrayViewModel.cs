@@ -23,7 +23,8 @@ public enum TrayAction
     Quit,
 }
 
-/// <summary>One line of the tray menu (docs/design-app.md 6.1). A null <see cref="Text"/> is a separator.</summary>
+/// <summary>One line of the tray menu (docs/design-app.md, "Tray icon and menu"). A null <see cref="Text"/> is a
+/// separator.</summary>
 public sealed record TrayItem(string? Text, TrayAction Action = TrayAction.None, string? Path = null, bool Enabled = true,
     bool? Checked = null)
 {
@@ -44,9 +45,11 @@ public enum TrayIconState
     Error,
 }
 
-/// <summary>The tray icon and its menu (docs/design-app.md 6.1): the model and server state, Open (the Server
-/// page), Start or Stop server, Load now or Unload, Copy endpoint and API key, the agents launched from the window (up
-/// to 3, in their last folder, and a line for each that needs a restart because the model's window shrank), the models on this PC (up to 5), Start at sign-in and Quit. The menu is rebuilt whenever the shell or the server changes; the app turns it into the native menu.</summary>
+/// <summary>The tray icon and its menu (docs/design-app.md, "Tray icon and menu"): the model and server state, Open
+/// (the Server page), Start or Stop server, Load now or Unload, Copy endpoint and API key, the agents launched from the
+/// window (up to 3, in their last folder, and a line for each that needs a restart because the model's window shrank),
+/// the models on this PC (up to 5), Start at sign-in and Quit. The menu is rebuilt whenever the shell or the server
+/// changes; the app turns it into the native menu.</summary>
 public sealed class TrayViewModel
 {
     /// <summary>The most models the menu lists.</summary>
@@ -138,7 +141,8 @@ public sealed class TrayViewModel
             items.Add(new(Loc.Get("Tray_CopyApiKey"), TrayAction.CopyApiKey));
         }
         items.Add(TrayItem.Separator);
-        // Agents launched with a larger window than the model now gives (docs/design-agent-context.md 5.4).
+        // Agents launched with a larger window than the model now gives (docs/design.md,
+        // "Promised contexts and stale agents").
         IReadOnlyList<AgentLaunch> staleAgents = _agents?.StaleLaunches ?? [];
         foreach (AgentLaunch stale in staleAgents)
         {
@@ -175,7 +179,8 @@ public sealed class TrayViewModel
     }
 
     /// <summary>Whether closing the window hides it to the tray (and the app keeps running) instead of quitting:
-    /// "keep running in the tray" is on and the server listens or a download runs (docs/design-app.md 6.2).</summary>
+    /// "keep running in the tray" is on and the server listens or a download runs
+    /// (docs/design-app.md, "Lifecycle").</summary>
     public bool HidesOnClose(bool downloading) => _shell.Settings.KeepInTray && (_server.IsRunning || downloading);
 
     /// <summary>True the first time the window is hidden to the tray (the app then says it is still running).</summary>

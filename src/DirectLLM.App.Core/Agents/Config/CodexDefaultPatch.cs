@@ -4,8 +4,8 @@ using DirectLLM.App.Localization;
 namespace DirectLLM.App.Agents.Config;
 
 /// <summary>Makes DirectLLM the default of Codex's <c>config.toml</c>, which the ChatGPT desktop app reads and which has
-/// no way to be told a model for one run (docs/design-app.md 11.8). Four top-level keys go first in the file, the
-/// user's own lines of those keys become comments where they stand, and the provider's table goes last.
+/// no way to be told a model for one run (docs/design-app.md, "Desktop apps"). Four top-level keys go first in the
+/// file, the user's own lines of those keys become comments where they stand, and the provider's table goes last.
 /// <para>The desktop app rewrites this file while it runs: it puts keys between ours and appends tables. So every line
 /// of ours is recognised by itself (a <see cref="Mark"/> at its end), and <see cref="Revert"/> takes those lines out and
 /// nothing else, whatever now stands between them. In a file nobody changed since, that gives the original back byte

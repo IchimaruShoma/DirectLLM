@@ -10,9 +10,9 @@ using DirectLLM.Hosting;
 
 namespace DirectLLM.App.ViewModels;
 
-/// <summary>The server as the Server page, the tray and the agents see it (docs/design-app.md 3.8, 6): start and
-/// stop, the port, the API key, network access and the endpoint. The server binds to 127.0.0.1, or with Network
-/// access to every interface (::) with a key required; the key is kept encrypted.</summary>
+/// <summary>The server as the Server page, the tray and the agents see it (docs/design-app.md, "Tray and server"):
+/// start and stop, the port, the API key, network access and the endpoint. The server binds to 127.0.0.1, or with
+/// Network access to every interface (::) with a key required; the key is kept encrypted.</summary>
 public sealed partial class ServerViewModel : ObservableObject
 {
     private readonly IServerControl _server;

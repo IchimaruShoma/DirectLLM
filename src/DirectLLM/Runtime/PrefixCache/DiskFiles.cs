@@ -3,9 +3,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>Unbuffered file IO for the disk tier (docs/design-prefix-cache-tiers.md 6.4, 8.3): reads and writes of
-/// 4 KiB-aligned parts from sector-aligned native buffers, so a cold restore or a write-behind leaves no trace in the
-/// standby list (which on the MoE models holds the mapped experts). Falls back to buffered IO where the volume refuses.</summary>
+/// <summary>Unbuffered file IO for the disk tier (docs/design-prefix-cache.md, "Crash safety" and "Restore from disk"):
+/// reads and writes of 4 KiB-aligned parts from sector-aligned native buffers, so a cold restore or a write-behind
+/// leaves no trace in the standby list (which on the MoE models holds the mapped experts). Falls back to buffered IO
+/// where the volume refuses.</summary>
 internal static class DiskFiles
 {
     private const FileOptions NoBuffering = (FileOptions)0x20000000;

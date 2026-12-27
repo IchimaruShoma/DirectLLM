@@ -195,8 +195,8 @@ public class SettingsViewModelTests
         Assert.Equal(SpeculativeMode.Off, options.Speculative.Mode);
     }
 
-    /// <summary>The Context choice (docs/design-agent-context.md 7.1): Automatic is unset, the others store their
-    /// goal, and a stored value shows as its choice (an existing explicit auto is For chat).</summary>
+    /// <summary>The Context choice (docs/design.md, "Agent context in the app"): Automatic is unset, the others store
+    /// their goal, and a stored value shows as its choice (an existing explicit auto is For chat).</summary>
     [Fact]
     public async Task TheContextChoiceStoresItsGoal()
     {

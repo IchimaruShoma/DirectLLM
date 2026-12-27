@@ -8,9 +8,9 @@ using DirectLLM.Gpu;
 using SharpGen.Runtime;
 using Vortice.Direct3D12;
 
-/// <summary>Spike for "Fewer readback copies in decode" (docs/roadmap.md): what a MoE decode step gains when a layer's
-/// routing reaches the CPU in fewer copies, or without one. Synthetic buffers, no model; the engine's device, top-k and
-/// slot map kernels (ReadbackChain.cs).
+/// <summary>Spike for fewer readback copies in decode (docs/decisions.md, "Decode readback"): what a MoE decode step
+/// gains when a layer's routing reaches the CPU in fewer copies, or without one. Synthetic buffers, no model; the
+/// engine's device, top-k and slot map kernels (ReadbackChain.cs).
 ///   forms  which CPU-visible buffers a shader may write: HRESULT, debug layer messages, the bytes the CPU sees
 ///   read   CPU ns to read a layer's results from a readback heap, a write-back and a write-combined buffer
 ///   tail   GPU us of one layer's top-k, slot map and readback, by timestamps (support only)

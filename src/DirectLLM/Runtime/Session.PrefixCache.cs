@@ -23,8 +23,8 @@ internal readonly record struct PrefixEvent
     public long WrittenBytes { get; init; }
 }
 
-// Session: the prefix cache's decision at the start of a turn (docs/design-prefix-cache.md 5.3) and its anchors
-// (docs/design-prefix-cache-tiers.md 4.3).
+// Session: the prefix cache's decision at the start of a turn
+// (docs/design-prefix-cache.md, "The park and restore rule") and its anchors ("Anchors" there).
 public sealed partial class Session
 {
     /// <summary>The prompt of the running <see cref="Sync"/> with its chain hashes (null without a prefix cache).</summary>
@@ -124,7 +124,7 @@ public sealed partial class Session
         }
         else if (cachePrompt && liveKeep > 0)
         {
-            // The request reuses the live state: a use of the entries that hold it (R3).
+            // The request reuses the live state: a use of the entries that hold it.
             foreach (PrefixEntry e in covering)
             {
                 store.Use(e);
@@ -160,7 +160,7 @@ public sealed partial class Session
     /// <summary>When the KV rows of the prompt reach <paramref name="kvReach"/> but the state can only resume at
     /// <paramref name="resume"/>, far below: remembers the block boundary at or below the reach as wanted, so the
     /// prefill that follows (which passes through it) takes an anchor there and the next divergence there costs
-    /// nothing (docs/design-prefix-cache-tiers.md 4.3, wanted positions).</summary>
+    /// nothing (docs/design-prefix-cache.md, "Anchors", "Wanted").</summary>
     private void WantAnchor(PrefixStore store, int kvReach, int resume)
     {
         int q = kvReach / PrefixChain.BlockTokens * PrefixChain.BlockTokens;
@@ -336,7 +336,7 @@ public sealed partial class Session
     private readonly record struct Cut(int Position, AnchorKind Kind);
 
     /// <summary>The anchor positions in (<paramref name="from"/>, <paramref name="until"/>) of the running prompt
-    /// (docs/design-prefix-cache-tiers.md 4.3): its template marks and the grid snapped down to block boundaries, and
+    /// (docs/design-prefix-cache.md, "Anchors"): its template marks and the grid snapped down to block boundaries, and
     /// the block boundaries the store wants; none below <see cref="PrefixAnchor.MinPosition"/>, none without a prefix
     /// cache or with anchors off.</summary>
     private List<Cut> AnchorCuts(int from, int until)

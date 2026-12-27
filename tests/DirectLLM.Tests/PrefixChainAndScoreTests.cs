@@ -3,8 +3,8 @@ using DirectLLM.Runtime.PrefixCache;
 
 namespace DirectLLM.Tests;
 
-/// <summary>The chained hash every tier names prefixes by and the one eviction score (docs/design-prefix-cache-tiers.md
-/// 4.1, 5.2, 14: chain and score), no model.</summary>
+/// <summary>The chained hash every tier names prefixes by and the one eviction score
+/// (docs/design-prefix-cache.md, "Chains and blocks", "Eviction score"), no model.</summary>
 public class PrefixChainAndScoreTests
 {
     private static readonly PrefixChain Chain = new(new byte[16]);

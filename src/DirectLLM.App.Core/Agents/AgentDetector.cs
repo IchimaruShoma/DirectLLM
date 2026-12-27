@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace DirectLLM.App.Agents;
 
-/// <summary>The machine as detection sees it (docs/design-app.md 11.7): folders, files, variables and running a
+/// <summary>The machine as detection sees it (docs/design-app.md, "Detection"): folders, files, variables and running a
 /// command with a timeout. The app's implementation reads this PC; tests fake it with a temporary folder.</summary>
 public interface IAgentEnvironment
 {
@@ -53,8 +53,8 @@ public sealed record AgentDetection(bool Installed, string? Executable = null, s
     public bool AtLeast(Version required) => Version is null || !System.Version.TryParse(Version, out Version? v) || v >= required;
 }
 
-/// <summary>Runs each definition's probes (docs/design-app.md 11.7): an executable on the PATH or in a known folder
-/// (its <c>--version</c> with a 5 s timeout, once per executable and session), a VS Code extension folder, or a
+/// <summary>Runs each definition's probes (docs/design-app.md, "Detection"): an executable on the PATH or in a known
+/// folder (its <c>--version</c> with a 5 s timeout, once per executable and session), a VS Code extension folder, or a
 /// desktop program's file. A configuration folder alone does not count. Reads names and versions only; writes
 /// nothing.</summary>
 public sealed partial class AgentDetector(IAgentEnvironment env)

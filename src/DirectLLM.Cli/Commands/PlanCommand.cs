@@ -52,8 +52,8 @@ internal static class PlanCommand
         return cmd;
     }
 
-    /// <summary>The prefix cache's disk tier as a load would open it (docs/design-prefix-cache-tiers.md 13): budget,
-    /// folder, drive kind and its measured read rate.</summary>
+    /// <summary>The prefix cache's disk tier as a load would open it (docs/design-prefix-cache.md, "Disk budget"):
+    /// budget, folder, drive kind and its measured read rate.</summary>
     internal static string DiskLine(EngineOptions options)
     {
         if (options.PrefixCacheDirectory is null)

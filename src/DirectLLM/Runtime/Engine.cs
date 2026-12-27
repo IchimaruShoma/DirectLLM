@@ -67,7 +67,7 @@ public sealed record EngineOptions
     /// else the most bytes it holds.</summary>
     public long? PrefixCacheBytes { get; init; }
 
-    /// <summary>Disk for the prefix cache (docs/design-prefix-cache-tiers.md): long prefixes (an agent's system prompt
+    /// <summary>Disk for the prefix cache (docs/design-prefix-cache.md): long prefixes (an agent's system prompt
     /// and tools, conversations that were returned to) are kept in <see cref="PrefixCacheDirectory"/> across restarts
     /// and restored instead of read again. Null = auto (min(16 GiB, 10% of the volume's free space), off below
     /// 2 GiB), 0 = off, else the most bytes the folder holds for every model together. Needs the RAM tier
@@ -444,7 +444,7 @@ public sealed partial class Engine : IDisposable
     };
 
     /// <summary>The token ids that end a turn of the chat template (its stop tags): the template marks of a prompt
-    /// (R6, <see cref="TemplateMarks"/>).</summary>
+    /// (<see cref="TemplateMarks"/>).</summary>
     internal IReadOnlySet<int> TurnEndTokens { get; } = new HashSet<int>();
 
     private double _prefillRate;
@@ -457,7 +457,8 @@ public sealed partial class Engine : IDisposable
         DiskStore?.ReadBytesPerSecond ?? 1e9,
         DiskStore?.LatencySeconds ?? 0.005);
 
-    /// <summary>The prefix cache's disk tier (docs/design-prefix-cache-tiers.md); null when it is off.</summary>
+    /// <summary>The prefix cache's disk tier (docs/design-prefix-cache.md, "Disk files"); null when it is
+    /// off.</summary>
     internal DiskPrefixStore? DiskStore { get; private set; }
 
     private long _kvBytesPerToken, _anchorBytes;
@@ -525,10 +526,11 @@ public sealed partial class Engine : IDisposable
 
     private System.Diagnostics.Stopwatch? _unloadWrites;
 
-    /// <summary>Trigger T5 (docs/design-prefix-cache-tiers.md 7.1): queues the live conversations of the open sessions and
-    /// the parked ones for the disk prefix cache, to be written within <see cref="DiskTierOptions.UnloadWriteSeconds"/>
-    /// by <see cref="Dispose"/>. A host that disposes its sessions before the engine calls this first; Dispose calls it
-    /// when nobody did. Does nothing without a disk tier, or the second time.</summary>
+    /// <summary>Trigger T5 (docs/design-prefix-cache.md, "Write triggers"): queues the live conversations of the open
+    /// sessions and the parked ones for the disk prefix cache, to be written within
+    /// <see cref="DiskTierOptions.UnloadWriteSeconds"/> by <see cref="Dispose"/>. A host that disposes its sessions
+    /// before the engine calls this first; Dispose calls it when nobody did. Does nothing without a disk tier, or the
+    /// second time.</summary>
     internal void QueueUnloadWrites()
     {
         if (DiskStore is not { } disk || _unloadWrites is not null)

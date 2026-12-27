@@ -144,7 +144,7 @@ To build from source you need the .NET 10 SDK: `dotnet build -c Release` puts `d
 - [`docs/app.md`](docs/app.md): the desktop app's user guide: first run, getting models, chatting, settings, the server and tray, logs and troubleshooting.
 - [`docs/reference.md`](docs/reference.md): building and testing, every CLI command and option, environment variables, the HTTP endpoints, the desktop app, the library API and the source layout.
 - [`docs/design.md`](docs/design.md): architecture, the planner, the GPU kernels, the MoE cache, measured performance and known limits.
-- [`docs/README.md`](docs/README.md): an index of all the docs, with the contributor guides, the decisions log, the roadmap and the history.
+- [`docs/README.md`](docs/README.md): an index of all the docs, with the contributor guides, the decisions log and the roadmap.
 
 ## Contributing performance data
 

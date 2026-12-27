@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Runs one code agent non-interactively against a local `dllm serve` and records every request it sends
-  (docs/design-app.md, phase 0).
+  (docs/design-app.md, "What agents need from the server").
 
 .DESCRIPTION
   Starts `dllm serve` on a free 127.0.0.1 port with --dump-requests (unless -BaseUrl names a running server), then
@@ -28,7 +28,7 @@ param(
     [string[]]$ExtraArgs = @(),
     [hashtable]$ExtraEnv = @{},
     # opencode, Crush: point the agent's small model (titles) at a second model entry that asks for no thinking, so a
-    # thinking model does not reason at length over a title (docs/design-app.md 12, S6).
+    # thinking model does not reason at length over a title (docs/design-app.md, "What agents need from the server").
     [switch]$FastSmallModel
 )
 $ErrorActionPreference = 'Stop'

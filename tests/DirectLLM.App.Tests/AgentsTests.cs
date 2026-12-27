@@ -4,7 +4,7 @@ using DirectLLM.Hosting;
 
 namespace DirectLLM.App.Tests;
 
-/// <summary>The agent catalog, detection and launch plans (docs/design-app.md 11, section 10). Everything runs
+/// <summary>The agent catalog, detection and launch plans (docs/design-app.md, "Agent integration"). Everything runs
 /// against <see cref="FakeAgentEnvironment"/>: no process is started and no real profile is read.</summary>
 public class AgentsTests
 {

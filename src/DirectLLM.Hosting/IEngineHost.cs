@@ -3,8 +3,8 @@ using DirectLLM.Tokenizer;
 
 namespace DirectLLM.Hosting;
 
-/// <summary>Where the host's model stands (docs/design-app.md 4.6). The status bar, the input box and the
-/// landing screen bind to it.</summary>
+/// <summary>Where the host's model stands (docs/design-app.md, "Loading on first use"). The status bar, the input box
+/// and the landing screen bind to it.</summary>
 public enum HostState
 {
     /// <summary>No model is in use.</summary>

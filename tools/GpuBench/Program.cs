@@ -13,7 +13,7 @@ using DirectLLM.Gpu;
 // Decode attention, per query head (attn.hlsl) vs per GQA group (attn_group.hlsl), over cold KV:
 //   [attndecode --keys 1024,8192,32768 --models 8B,30B-A3B]
 // Decode attention with an int8 KV cache (one fp16 scale per slot and KV head, Shaders/attn_group_q8.hlsl) against the
-// fp16 grouped kernel, dense and sparse (docs/design-agent-context.md 4.3, H1):
+// fp16 grouped kernel, dense and sparse (docs/decisions.md, "KV cache as int8: measured, not built yet"):
 //   [attnq8 --keys 1024,16384,65536 --models 8B,30B-A3B,35B-A3B]
 // Causal prefill attention, the grouped or per-head kernel against every candidate tile shape of attn_tile.hlsl, at
 // pos0 = keys - rows (the last batch of a prompt of `keys` tokens):

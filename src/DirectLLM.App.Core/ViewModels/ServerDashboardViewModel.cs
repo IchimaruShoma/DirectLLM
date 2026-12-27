@@ -80,10 +80,10 @@ public sealed class RequestRowViewModel(RequestRow row)
     };
 }
 
-/// <summary>The Server page (docs/design-app.md 3.8): the server card (start, stop, the failure and Try another
-/// port), the model card (the model in use, its state, capabilities, the context warning and Use 64K), the Connect
-/// card (base URLs, model id, key, port, Network access), the Now card and the request log. It reads the request
-/// log on the window's one-second timer (<see cref="Tick"/>), which stops while the window is hidden.</summary>
+/// <summary>The Server page (docs/design-app.md, "Server page"): the server card (start, stop, the failure and Try
+/// another port), the model card (the model in use, its state, capabilities, the context warning and its fixes), the
+/// Connect card (base URLs, model id, key, port, Network access), the Now card and the request log. It reads the
+/// request log on the window's one-second timer (<see cref="Tick"/>), which stops while the window is hidden.</summary>
 public sealed partial class ServerDashboardViewModel : ObservableObject
 {
     private readonly ServerViewModel _server;
@@ -212,8 +212,9 @@ public sealed partial class ServerDashboardViewModel : ObservableObject
     [ObservableProperty]
     public partial string? PlanError { get; private set; }
 
-    /// <summary>How well the load or plan of the model in use serves code agents (docs/design-agent-context.md 3.6):
-    /// set for an agent goal (<c>auto:N</c>), null for a chat goal or while unknown.</summary>
+    /// <summary>How well the load or plan of the model in use serves code agents (docs/design.md,
+    /// "Agent turns, speed lines and fit"): set for an agent goal (<c>auto:N</c>), null for a chat goal or while
+    /// unknown.</summary>
     [ObservableProperty]
     internal partial AgentFit? Fit { get; private set; }
 
@@ -221,7 +222,7 @@ public sealed partial class ServerDashboardViewModel : ObservableObject
     [ObservableProperty]
     public partial double FullSpeed { get; private set; }
 
-    /// <summary>The line under the model card (docs/design-agent-context.md 7.2): for an agent goal that is
+    /// <summary>The line under the model card (docs/design.md, "Agent context in the app"): for an agent goal that is
     /// <c>Slow</c>, <c>Short</c> or <c>Unfit</c>, what agents get; for a chat goal, a context below
     /// <see cref="AgentCatalog.WarnContext"/>; null otherwise.</summary>
     public string? ContextWarning => Context is not { } c ? null : Fit switch
@@ -385,9 +386,10 @@ public sealed partial class ServerDashboardViewModel : ObservableObject
         }
     }
 
-    /// <summary>The context to tell agents now (docs/design-agent-context.md 5.3): the loaded model's, else a fresh
-    /// plan of the model in use with the current load settings (which holds the context already promised), or null
-    /// with <see cref="PlanError"/> set when there is no model or the plan fails. Never a guess.</summary>
+    /// <summary>The context to tell agents now (docs/design.md, "Promised contexts and stale agents"): the loaded
+    /// model's, else a fresh plan of the model in use with the current load settings (which holds the context already
+    /// promised), or null with <see cref="PlanError"/> set when there is no model or the plan fails. Never a
+    /// guess.</summary>
     public async Task<int?> ContextForAgentsAsync(CancellationToken ct = default)
     {
         if (_shell.Host.Loaded is { } loaded)
@@ -621,7 +623,7 @@ public sealed partial class ServerDashboardViewModel : ObservableObject
     [RelayCommand]
     private void MoreModels() => NavigateRequested?.Invoke(AppPage.Models);
 
-    /// <summary>Models for agents…: the Models page, whose picks include Best for agents.</summary>
+    /// <summary>Models for agents…: the Models page.</summary>
     [RelayCommand]
     private void ModelsForAgents() => NavigateRequested?.Invoke(AppPage.Models);
 

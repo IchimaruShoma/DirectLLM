@@ -6,7 +6,7 @@ public sealed record DiffLine(char Kind, string Text)
     public override string ToString() => $"{Kind} {Text}";
 }
 
-/// <summary>A line diff for the configuration preview (docs/design-app.md 11.4, rule 3): the longest common
+/// <summary>A line diff for the configuration preview (docs/design-app.md, "Apply config", rule 3): the longest common
 /// subsequence of the lines, with unchanged runs shortened to <paramref name="context"/> lines around each change.</summary>
 public static class LineDiff
 {

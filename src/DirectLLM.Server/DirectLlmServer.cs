@@ -436,7 +436,7 @@ public sealed class DirectLlmServer : IAsyncDisposable
         return WriteJson(ctx, health);
     }
 
-    /// <summary>The context of /health (docs/design-agent-context.md 5.2): its size, what agents are told of it
+    /// <summary>The context of /health (docs/design.md, "The agent window"): its size, what agents are told of it
     /// (<see cref="AgentWindow"/>), the least output a prompt must leave room for, the KV cache's type, the goal it was
     /// chosen by, and whether it is a plan (the model is not loaded). Null when not known.</summary>
     internal static JsonObject? ContextJson(ServerContext? c)
@@ -548,8 +548,8 @@ public sealed class DirectLlmServer : IAsyncDisposable
         };
     }
 
-    /// <summary>The model name agent configurations use (docs/design-app.md 11.3): listed by /v1/models beside the
-    /// model's own id, so a configuration that names it keeps working whatever model is loaded. Like every other
+    /// <summary>The model name agent configurations use (docs/design-app.md, "Model name"): listed by /v1/models beside
+    /// the model's own id, so a configuration that names it keeps working whatever model is loaded. Like every other
     /// name, it is served by the model in use: requests are not checked against the list.</summary>
     public const string AgentAlias = "directllm";
 

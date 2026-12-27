@@ -9,9 +9,9 @@ using static DirectLLM.Server.Tests.ServerTests;
 
 namespace DirectLLM.Server.Tests;
 
-/// <summary>The request observer's contract (docs/design-app.md 6.7): exactly one <c>Finished</c> per <c>Started</c>
-/// on every path (success, a 400, a full queue, a client that goes away, a failed load, a server stop), the error
-/// code of a failure, the statistics of a reply, and no events for the polled endpoints.</summary>
+/// <summary>The request observer's contract (docs/design-app.md, "Request observer"): exactly one <c>Finished</c> per
+/// <c>Started</c> on every path (success, a 400, a full queue, a client that goes away, a failed load, a server stop),
+/// the error code of a failure, the statistics of a reply, and no events for the polled endpoints.</summary>
 public class RequestObserverTests
 {
     private sealed class Recorder : IRequestObserver

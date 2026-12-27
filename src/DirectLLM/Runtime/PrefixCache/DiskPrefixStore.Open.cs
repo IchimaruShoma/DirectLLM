@@ -174,7 +174,7 @@ internal sealed partial class DiskPrefixStore
     }
 
     /// <summary>Loads the index, merges the journals, reconciles it with the files, compacts when the lock is free and
-    /// opens this process's journal (docs/design-prefix-cache-tiers.md 6.3, 11).</summary>
+    /// opens this process's journal (docs/design-prefix-cache.md, "Index and journals").</summary>
     private void Load()
     {
         try

@@ -21,7 +21,7 @@ public sealed class AppSettings
     /// <summary>GGUF files opened from elsewhere ("Open a GGUF"), most recent first.</summary>
     [JsonPropertyName("openedModels")] public List<string> OpenedModels { get; set; } = [];
 
-    /// <summary>The decode speed of the last turn per model file (tok/s), shown beside the estimate.</summary>
+    /// <summary>The decode speed of the last turn per model file (tok/s); not shown yet.</summary>
     [JsonPropertyName("measuredSpeed")] public Dictionary<string, double> MeasuredSpeed { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A Hugging Face mirror; null: <c>HF_ENDPOINT</c> or huggingface.co.</summary>

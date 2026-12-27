@@ -5,7 +5,7 @@ using DirectLLM.Hosting;
 
 namespace DirectLLM.App.Tests;
 
-/// <summary>What agents are told about the server's context (docs/design-agent-context.md 5.1): the window
+/// <summary>What agents are told about the server's context (docs/design.md, "The agent window"): the window
 /// arithmetic, and every launch, configuration and snippet of the catalog against it.</summary>
 public class AgentWindowTests
 {
@@ -72,9 +72,10 @@ public class AgentWindowTests
 
     private static bool Says(string text, int n) => Regex.IsMatch(text, $@"(?<![0-9]){n}(?![0-9])");
 
-    /// <summary>The invariant of section 5, as far as the app writes it: no agent is told the whole context; every
-    /// agent that is told a window is told <see cref="AgentWindow.Advertised"/> (or, for an input limit,
-    /// <see cref="AgentWindow.Input"/>), with or without a key.</summary>
+    /// <summary>What an agent believes it may send and ask for must fit the server's context. As far as the app
+    /// writes it: no agent is told the whole context; every agent that is told a window is told
+    /// <see cref="AgentWindow.Advertised"/> (or, for an input limit, <see cref="AgentWindow.Input"/>), with or without
+    /// a key.</summary>
     [Theory]
     [MemberData(nameof(Contexts))]
     public void NoAgentIsToldTheWholeContext(int context)

@@ -8,8 +8,9 @@ using Microsoft.AspNetCore.Http;
 
 namespace DirectLLM.Server;
 
-/// <summary>One request as <see cref="DirectLlmServerOptions.Observer"/> sees it (docs/design-app.md 6.7): the
-/// middleware <see cref="Run"/> raises <see cref="IRequestObserver.Started"/> and, in its <c>finally</c>, exactly one
+/// <summary>One request as <see cref="DirectLlmServerOptions.Observer"/> sees it
+/// (docs/design-app.md, "Request observer"): the middleware <see cref="Run"/> raises
+/// <see cref="IRequestObserver.Started"/> and, in its <c>finally</c>, exactly one
 /// <see cref="IRequestObserver.Finished"/>; the request pipeline adds the phase, the error and the reply through
 /// <see cref="Of"/>. An observer that throws never fails the request.</summary>
 internal sealed class RequestObservation

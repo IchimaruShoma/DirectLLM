@@ -68,7 +68,7 @@ public class MemoryGovernorRamTests
     }
 
     /// <summary>Under RAM pressure the parked conversations of the prefix cache go first, all but the newest; the
-    /// arena next; the newest parked conversation last (docs/design-prefix-cache.md 6.2).</summary>
+    /// arena next; the newest parked conversation last (docs/design-prefix-cache.md, "Host memory").</summary>
     [Fact]
     public void RamPressureReleasesParkedConversationsBeforeTheArenaAndTheNewestLast()
     {

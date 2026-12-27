@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace DirectLLM.Runtime;
 
-/// <summary>The context of <c>--context auto:N</c> (docs/design-agent-context.md 3.2).</summary>
+/// <summary>The context of <c>--context auto:N</c> (docs/design.md, "The agent context goal").</summary>
 internal static partial class PlacementSolver
 {
     /// <summary>The options of an <c>auto:N</c> plan: the context, its note, the agent fit and what it paid up front,

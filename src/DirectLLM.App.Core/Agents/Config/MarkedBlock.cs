@@ -2,9 +2,9 @@ namespace DirectLLM.App.Agents.Config;
 
 /// <summary>A block of lines between <see cref="Begin"/> and <see cref="End"/> at the end of a text file whose
 /// comments start with <c>#</c> (TOML, shell-style rc files): appended after a blank line, replaced in place, removed
-/// with the blank line before it (docs/design-app.md 11.4). Text outside the markers is untouched, and removing an
-/// appended block gives the file back byte for byte. A file without a final line break gets one line break before the
-/// block instead of a blank line, which is how removing it knows to take that line break away too.</summary>
+/// with the blank line before it (docs/design-app.md, "Apply config"). Text outside the markers is untouched, and
+/// removing an appended block gives the file back byte for byte. A file without a final line break gets one line break
+/// before the block instead of a blank line, which is how removing it knows to take that line break away too.</summary>
 public static class MarkedBlock
 {
     public const string Begin = "# >>> DirectLLM >>>";

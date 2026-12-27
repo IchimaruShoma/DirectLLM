@@ -5,7 +5,7 @@ using DirectLLM.Model;
 
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>The disk tier's file formats (docs/design-prefix-cache-tiers.md 6.2): extents of KV blocks and anchors.
+/// <summary>The disk tier's file formats (docs/design-prefix-cache.md, "Disk files"): extents of KV blocks and anchors.
 /// Little-endian, every part padded to 4 KiB so files are read and written unbuffered; checksums are XXH3-64.</summary>
 internal static class DiskFormat
 {
@@ -218,8 +218,8 @@ internal static class DiskFormat
     }
 }
 
-/// <summary>The header of an extent file (docs/design-prefix-cache-tiers.md 6.2): consecutive blocks of one chain from
-/// <see cref="First"/>, the last one possibly partial (a conversation's tail), named by the chain hash at its end.
+/// <summary>The header of an extent file (docs/design-prefix-cache.md, "Disk files"): consecutive blocks of one chain
+/// from <see cref="First"/>, the last one possibly partial (a conversation's tail), named by the chain hash at its end.
 /// Self-describing: the layer table says what each block holds, so a reader that expects other shapes rejects the file.</summary>
 internal sealed record ExtentHeader(UInt128 Identity, int First, int BlockCount, int LastBlockTokens, UInt128 Parent,
     int DraftRows, KvRowLayout[] Layers, KvRowLayout[]? DraftLayers, UInt128[] BlockHashes, ulong[] BlockChecksums,
@@ -369,8 +369,8 @@ internal sealed record ExtentHeader(UInt128 Identity, int First, int BlockCount,
     }
 }
 
-/// <summary>The header of an anchor file (docs/design-prefix-cache-tiers.md 6.2): the recurrent states of every layer
-/// at one position, named by the chain hash there, and a checksum of the states.</summary>
+/// <summary>The header of an anchor file (docs/design-prefix-cache.md, "Disk files"): the recurrent states of every
+/// layer at one position, named by the chain hash there, and a checksum of the states.</summary>
 internal sealed record AnchorHeader(UInt128 Identity, int Position, UInt128 Hash, int[] LayerIndex, long[] Floats,
     ulong StatesChecksum)
 {

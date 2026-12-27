@@ -1,6 +1,6 @@
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>Why an anchor was taken where it was (docs/design-prefix-cache-tiers.md 4.3).</summary>
+/// <summary>Why an anchor was taken where it was (docs/design-prefix-cache.md, "Anchors").</summary>
 internal enum AnchorKind
 {
     /// <summary>A template mark: the end of the system block, or of the last message before the final user turn.</summary>
@@ -16,7 +16,7 @@ internal enum AnchorKind
     Tail,
 }
 
-/// <summary>An anchor (docs/design-prefix-cache-tiers.md 4.3): a host copy of every recurrent layer's state at one
+/// <summary>An anchor (docs/design-prefix-cache.md, "Anchors"): a host copy of every recurrent layer's state at one
 /// position of a prefix, named by the chain hash there. A hybrid model's prefix [0, p) is restorable when the KV rows
 /// before p and an anchor at p are at hand: the rows from the live cache, a parked entry or the disk, the anchor from
 /// the RAM tier's anchor set or the disk. Immutable but releasable: <see cref="Release"/> drops the states (the store
@@ -62,7 +62,7 @@ internal sealed class PrefixAnchor(int position, UInt128 hash, float[]?[] states
     public void Release() => Volatile.Write(ref _states, null);
 }
 
-/// <summary>The template marks of a prompt (R6): the position after each end-of-turn tag of the chat template (its
+/// <summary>The template marks of a prompt: the position after each end-of-turn tag of the chat template (its
 /// stop tags, such as <c>&lt;|im_end|&gt;</c>), found by scanning the token ids. Message contents cannot contain the
 /// tag as a token (the template's data is never parsed as tags), so every such token ends a turn. A raw prompt without
 /// the tags has none.</summary>

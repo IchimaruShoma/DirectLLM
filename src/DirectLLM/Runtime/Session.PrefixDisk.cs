@@ -4,8 +4,8 @@ using DirectLLM.Runtime.PrefixCache;
 
 namespace DirectLLM.Runtime;
 
-// Session: the disk tier (docs/design-prefix-cache-tiers.md 7, 8): the restore plan beside the RAM tier's entries, the
-// restore from disk, and the writes a turn queues (T1, T2) or a park hands over (T3).
+// Session: the disk tier (docs/design-prefix-cache.md, "Restore from disk", "Write triggers"): the restore plan beside
+// the RAM tier's entries, the restore from disk, and the writes a turn queues (T1, T2) or a park hands over (T3).
 public sealed partial class Session
 {
     /// <summary>The policy's entry id of a restore from disk.</summary>
@@ -55,8 +55,8 @@ public sealed partial class Session
         return c;
     }
 
-    /// <summary>Reads <paramref name="c"/> from disk and makes the live cache hold it (8.3, phase 1: read everything,
-    /// assemble a snapshot, resume). The live state is untouched until the read succeeded; a shorter read restores what
+    /// <summary>Reads <paramref name="c"/> from disk and makes the live cache hold it: reads everything, assembles
+    /// a snapshot and resumes it. The live state is untouched until the read succeeded; a shorter read restores what
     /// arrived whole.</summary>
     private PrefixEvent RestoreFromDisk(PrefixStore store, DiskCandidate c, ReadOnlySpan<int> prompt, PromptMedia? media,
         int keepLive, PrefixEvent ev)
@@ -140,7 +140,7 @@ public sealed partial class Session
 
     /// <summary>After a generation (under the gate): T1, the prompt's stable head (up to its first template mark), and
     /// T2, the position where it diverged from another conversation, when not on disk yet: a readback of their rows and
-    /// a job for the writer (7.1, 7.2). Nothing for a request with <c>cache_prompt: false</c>.</summary>
+    /// a job for the writer. Nothing for a request with <c>cache_prompt: false</c>.</summary>
     private void QueueTurnWrites(bool cachePrompt)
     {
         if (!cachePrompt || _engine.DiskStore is not { Ready: true } disk || _prompt is not { } prompt ||

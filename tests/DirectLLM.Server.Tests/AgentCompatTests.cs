@@ -10,11 +10,12 @@ using static DirectLLM.Server.Tests.ApiTestSupport;
 
 namespace DirectLLM.Server.Tests;
 
-/// <summary>What code agents send (docs/design-app.md 12): the request bodies recorded from Claude Code, Codex,
-/// opencode and Crush against <c>dllm serve</c> (Fixtures/Agents, sanitized), replayed against the fake engine, and one
-/// test per compatibility fix: system messages inside Messages, tool results with images and documents, server and
-/// built-in tools, Codex's namespace and custom tools and item types, the Anthropic context-overflow wording, the body
-/// limit, the <c>directllm</c> model alias, and binding to every interface.</summary>
+/// <summary>What code agents send (docs/design-app.md, "What agents need from the server"): the request bodies recorded
+/// from Claude Code, Codex, opencode and Crush against <c>dllm serve</c> (Fixtures/Agents, sanitized), replayed against
+/// the fake engine, and one test per compatibility fix: system messages inside Messages, tool results with images and
+/// documents, server and built-in tools, Codex's namespace and custom tools and item types, the Anthropic
+/// context-overflow wording, the body limit, the <c>directllm</c> model alias, and binding to every
+/// interface.</summary>
 public class AgentCompatTests
 {
 

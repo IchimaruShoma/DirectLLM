@@ -7,11 +7,11 @@ using DirectLLM.App.Localization;
 
 namespace DirectLLM.App.Agents.Config;
 
-/// <summary>Sets and removes one property of a JSON or JSONC file without re-serialising it (docs/design-app.md
-/// 11.4, rule 1): <see cref="Utf8JsonReader"/> (comments and trailing commas allowed) finds the byte ranges of the
-/// objects on the path, and the new text is spliced in with the file's own indentation and line endings, so comments,
-/// key order and formatting outside the entry stay as they were. A file that does not parse, or whose path runs
-/// through a value that is not an object, is refused with a <see cref="FormatException"/>.</summary>
+/// <summary>Sets and removes one property of a JSON or JSONC file without re-serialising it
+/// (docs/design-app.md, "Apply config"): <see cref="Utf8JsonReader"/> (comments and trailing commas allowed) finds the
+/// byte ranges of the objects on the path, and the new text is spliced in with the file's own indentation and line
+/// endings, so comments, key order and formatting outside the entry stay as they were. A file that does not parse, or
+/// whose path runs through a value that is not an object, is refused with a <see cref="FormatException"/>.</summary>
 public static partial class JsoncEditor
 {
     private static readonly JsonReaderOptions Reader = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };

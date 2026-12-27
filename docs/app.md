@@ -99,7 +99,7 @@ The Agents page shows a card for each agent DirectLLM knows, the ones installed 
 - **Restart after a smaller context.** A launched agent keeps the window it was told until it is restarted. When the model's window becomes smaller (another model, a smaller context setting, a load that could not keep the promised context), the page says which agents launched in this session need a restart, their card says "restart needed", and the tray menu has a line for each. Launch them again, or **Dismiss** the message. A configuration written by Apply config shows "config out of date" (**Update config…**) instead.
 - **Settings > Agents > Remove all agent configurations** reverts everything the app wrote. Do it before uninstalling.
 
-Agents send long prompts (system prompt, tool definitions, files): use a model with tools and a context of 32K or more, 64K for comfort. While an agent works, the chat shows a line saying that chatting slows it down: the agent and the chat share the one model and take turns.
+Agents send long prompts (system prompt, tool definitions, files): use a model with tools and a context of 32K or more, 64K for comfort. The agent and the chat share the one model and take turns.
 
 ## Chatting
 
@@ -145,7 +145,7 @@ Tools are offered only to models whose chat template takes tool calls (Qwen3, Qw
 
 On the Chat page, the list on the left keeps your conversations, newest first, under Today, Yesterday and Earlier. A new chat is saved with its first message and named after it. Right-click a conversation to **Rename** or **Delete** it (deleting asks first and cannot be undone). You can switch to another conversation while one is still answering; it keeps going.
 
-Conversations are JSON files in `%LOCALAPPDATA%\DirectLLM\conversations`, and their images are in its `images` folder. All conversations share the one loaded model, so switching costs a moment the next time you send, while the model reads the conversation again.
+Conversations are JSON files in `%LOCALAPPDATA%\DirectLLM\conversations`, and their images are in its `images` folder. All conversations share the one loaded model, and the conversation cache keeps the ones you leave in RAM (and long ones on disk), so coming back to one usually costs a moment. A conversation that is no longer in the cache is read again from the start when you next send.
 
 ## Settings
 

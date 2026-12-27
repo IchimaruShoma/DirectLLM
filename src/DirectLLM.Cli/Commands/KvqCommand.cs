@@ -6,12 +6,12 @@ using DirectLLM.Tokenizer;
 
 namespace DirectLLM.Cli.Commands;
 
-/// <summary><c>dllm dev kvq</c>: the quality of a simulated int8 KV cache against fp16 (docs/design-agent-context.md,
-/// phase 0.2). The model is loaded once per variant of the debug key kv-sim (fp16 first, as the reference); each run
-/// reads the same text (the repository's docs in path order) teacher-forced and scores the windows of
-/// <c>--positions</c> tokens that end at each <c>--at</c> key count: top-1 agreement with fp16 and the KL divergence
-/// of the variant from it. With <c>--needle</c> it then asks for a fact planted at 10%, 50% and 90% of a prompt as
-/// long as the largest key count, as the long-context tests do.</summary>
+/// <summary><c>dllm dev kvq</c>: the quality of a simulated int8 KV cache against fp16 (docs/decisions.md,
+/// "KV cache as int8: measured, not built yet"). The model is loaded once per variant of the debug key kv-sim (fp16
+/// first, as the reference); each run reads the same text (the repository's docs in path order) teacher-forced and
+/// scores the windows of <c>--positions</c> tokens that end at each <c>--at</c> key count: top-1 agreement with fp16
+/// and the KL divergence of the variant from it. With <c>--needle</c> it then asks for a fact planted at 10%, 50% and
+/// 90% of a prompt as long as the largest key count, as the long-context tests do.</summary>
 internal static class KvqCommand
 {
     private const string Code = "73914";
@@ -171,7 +171,7 @@ internal static class KvqCommand
     {
         for (string? d = AppContext.BaseDirectory; d is not null; d = Path.GetDirectoryName(d))
         {
-            if (File.Exists(Path.Combine(d, "docs", "design-agent-context.md")))
+            if (File.Exists(Path.Combine(d, "docs", "design.md")))
             {
                 return Path.Combine(d, "docs");
             }

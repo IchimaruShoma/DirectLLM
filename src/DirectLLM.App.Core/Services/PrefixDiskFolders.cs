@@ -3,8 +3,8 @@ using DirectLLM.Runtime.PrefixCache;
 
 namespace DirectLLM.App.Services;
 
-/// <summary>The prefix cache's disk folder as Settings sees it (docs/design-prefix-cache-tiers.md 9, 12, 13): what a
-/// folder holds, clearing it, its volume's read speed, and what the loaded model's engine reports. The app uses
+/// <summary>The prefix cache's disk folder as Settings sees it (docs/design-prefix-cache.md, "Cache folder and drive"):
+/// what a folder holds, clearing it, its volume's read speed, and what the loaded model's engine reports. The app uses
 /// <see cref="PrefixDiskFolders"/>; tests fake it (a measurement may write and read a 256 MiB file).
 /// Every member but <see cref="Resolve"/> and <see cref="UserProfile"/> may touch the disk: call them off the UI
 /// thread.</summary>

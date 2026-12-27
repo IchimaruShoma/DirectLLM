@@ -9,8 +9,9 @@ using DirectLLM.App.Localization;
 
 namespace DirectLLM.App.Agents.Config;
 
-/// <summary>One configuration the app wrote (<c>agents\applied.json</c>, docs/design-app.md 11.5): the file, the
-/// entry as written, the file's hashes before and after, the backup, and the endpoint values it was written for.</summary>
+/// <summary>One configuration the app wrote (<c>agents\applied.json</c>,
+/// docs/design-app.md, "Backup, revert and the manifest"): the file, the entry as written, the file's hashes before and
+/// after, the backup, and the endpoint values it was written for.</summary>
 public sealed record AppliedConfig
 {
     [JsonPropertyName("agent")] public required string Agent { get; init; }
@@ -57,8 +58,8 @@ public enum ConfigState
     Modified,
 }
 
-/// <summary>The preview dialog's content (docs/design-app.md 11.4, rule 3): the file, a diff of before and after
-/// (the key masked), the backup, what Revert will do, or why nothing can be written.</summary>
+/// <summary>The preview dialog's content (docs/design-app.md, "Apply config", rule 3): the file, a diff of before and
+/// after (the key masked), the backup, what Revert will do, or why nothing can be written.</summary>
 public sealed record ConfigPreview
 {
     public required string Agent { get; init; }
@@ -98,9 +99,10 @@ public sealed record ConfigPreview
 public sealed class ConfigChangedException(string file)
     : IOException(Loc.Format("Agents_Config_ChangedMeanwhile", file));
 
-/// <summary>Writes and reverts agents' configurations (docs/design-app.md 11.4, 11.5): previews first, a backup
-/// before each write (the last five per file), the write through <see cref="AtomicFile"/>, and the manifest that the
-/// cards' states and Revert come from. A file's encoding and its UTF-8 byte-order mark are kept.</summary>
+/// <summary>Writes and reverts agents' configurations (docs/design-app.md, "Apply config" and "Backup, revert and the
+/// manifest"): previews first, a backup before each write (the last five per file), the write through
+/// <see cref="AtomicFile"/>, and the manifest that the cards' states and Revert come from. A file's encoding and its
+/// UTF-8 byte-order mark are kept.</summary>
 public sealed class AppliedConfigStore(string agentsDir, IClock clock)
 {
     public const int BackupsPerFile = 5;

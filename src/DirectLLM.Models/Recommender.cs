@@ -5,7 +5,7 @@ using DirectLLM.Runtime;
 
 namespace DirectLLM.Models;
 
-/// <summary>How a plan places the model (docs/design-app.md 4.1).</summary>
+/// <summary>How a plan places the model (docs/design-app.md, "Models page").</summary>
 public enum FitKind
 {
     /// <summary>Every layer and expert on the GPU.</summary>
@@ -177,8 +177,8 @@ public sealed record Recommendation
     public Estimate? BestExperience { get; init; }
 
     /// <summary>The most capable model whose agent plan is <see cref="AgentFit.Ok"/> (else <see cref="AgentFit.Slow"/>):
-    /// the one to serve code agents with (docs/design-agent-context.md 3.6); null when none reaches the agent
-    /// minimum at a usable speed.</summary>
+    /// the one to serve code agents with (docs/design.md, "Agent context in the app"); null when none reaches the
+    /// agent minimum at a usable speed.</summary>
     public Estimate? BestForAgents { get; init; }
 
     /// <summary>Every entry, catalog order (best rank first).</summary>
@@ -197,9 +197,9 @@ public sealed record Recommendation
 }
 
 /// <summary>Plans every catalog entry on this machine with the real solver (from the header each entry carries, no
-/// file and no network) and picks two (docs/design-app.md 4.3).
+/// file and no network) and picks two (docs/design-app.md, "Recommendation").
 ///
-/// The planner's decode estimate is known to be off (no attention term), so thresholds apply to the estimate times
+/// The planner's estimate can be off on hardware it was not fitted on, so thresholds apply to the estimate times
 /// <see cref="SafetyFactor"/>; the numbers shown are the plain estimates, marked as estimates, and as rough when the
 /// cost model was not calibrated here. The thresholds are starting points, not measured preferences.</summary>
 public static class Recommender

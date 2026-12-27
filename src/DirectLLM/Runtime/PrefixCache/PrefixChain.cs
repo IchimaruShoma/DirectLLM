@@ -3,14 +3,14 @@ using System.Security.Cryptography;
 
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>The chained hash every tier names prefixes by (docs/design-prefix-cache-tiers.md 4.1): the hash at position
-/// <c>p</c> names the tokens and media keys of [0, p). <c>h(0) = H(salt)</c>; <c>h(p) = H(h(b), tokens [b, p), their
-/// media keys)</c> with <c>b</c> the block boundary before <c>p</c> (the largest multiple of <see cref="BlockTokens"/>
-/// below it), so two logs have the same hash at <c>p</c> exactly when they share that prefix, and a position that is
-/// not a boundary chains from the boundary before it. <c>H</c> is SHA-256 truncated to 128 bits over the parent hash
-/// and, per position, its token id (int32, little-endian) and, for a media position, a -1 marker and its 64-bit key.
-/// The salt is the cache folder's (so names cannot be computed without the folder) or, without a disk tier, random per
-/// process. This is the one hash function of the prefix cache (R1).</summary>
+/// <summary>The chained hash every tier names prefixes by (docs/design-prefix-cache.md, "Chains and blocks"): the hash
+/// at position <c>p</c> names the tokens and media keys of [0, p). <c>h(0) = H(salt)</c>; <c>h(p) = H(h(b), tokens [b,
+/// p), their media keys)</c> with <c>b</c> the block boundary before <c>p</c> (the largest multiple of
+/// <see cref="BlockTokens"/> below it), so two logs have the same hash at <c>p</c> exactly when they share that prefix,
+/// and a position that is not a boundary chains from the boundary before it. <c>H</c> is SHA-256 truncated to 128 bits
+/// over the parent hash and, per position, its token id (int32, little-endian) and, for a media position, a -1 marker
+/// and its 64-bit key. The salt is the cache folder's (so names cannot be computed without the folder) or, without a
+/// disk tier, random per process. This is the one hash function of the prefix cache.</summary>
 internal sealed class PrefixChain
 {
     /// <summary>Tokens between block boundaries: the unit of the hash, of a disk extent and of the RAM tier's names.</summary>

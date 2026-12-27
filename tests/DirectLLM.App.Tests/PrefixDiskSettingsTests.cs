@@ -8,7 +8,8 @@ using DirectLLM.Runtime.PrefixCache;
 
 namespace DirectLLM.App.Tests;
 
-/// <summary>The disk tier of the conversation cache in Settings (docs/design-prefix-cache-tiers.md 9, 12, 13).</summary>
+/// <summary>The disk tier of the conversation cache in Settings
+/// (docs/design-prefix-cache.md, "Cache folder and drive").</summary>
 public class PrefixDiskSettingsTests
 {
     private const string DefaultDir = @"C:\Users\me\AppData\Local\DirectLLM\prefix-cache";

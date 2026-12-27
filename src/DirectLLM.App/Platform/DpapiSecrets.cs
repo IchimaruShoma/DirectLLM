@@ -4,8 +4,8 @@ using DirectLLM.App.Services;
 
 namespace DirectLLM.App.Platform;
 
-/// <summary>Secrets encrypted with DPAPI for the current user (docs/design-app.md 6.6): the settings file
-/// holds only ciphertext, readable by this user on this machine.</summary>
+/// <summary>Secrets encrypted with DPAPI for the current user (docs/design-app.md, "Network binding and the API key"):
+/// the settings file holds only ciphertext, readable by this user on this machine.</summary>
 public sealed class DpapiSecrets : ISecrets
 {
     private static readonly byte[] Entropy = "DirectLLM settings"u8.ToArray();

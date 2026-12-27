@@ -248,12 +248,12 @@ internal interface IKvLayer : IDisposable
     /// shape saved on either device. A GPU layer uploads it: the caller submits the open list first.</summary>
     void Load(KvLayerState state);
 
-    /// <summary>What a saved row of this layer holds (R13): the layout a disk extent's layer table records, so a reader
+    /// <summary>What a saved row of this layer holds: the layout a disk extent's layer table records, so a reader
     /// that expects other shapes rejects a file instead of misreading it.</summary>
     KvRowLayout Layout => default;
 
     /// <summary>A recurrent layer's live state at <paramref name="length"/> (its position) without its checkpoints: an
-    /// anchor of the prefix cache (docs/design-prefix-cache-tiers.md 4.3). Null for a layer without recurrent state.
+    /// anchor of the prefix cache (docs/design-prefix-cache.md, "Anchors"). Null for a layer without recurrent state.
     /// A GPU layer reads back submitted work: the caller submits the open list first.</summary>
     float[]? SaveRecurrent(int length) => null;
 }

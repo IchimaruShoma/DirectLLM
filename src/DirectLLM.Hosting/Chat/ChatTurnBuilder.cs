@@ -134,7 +134,7 @@ internal static class ChatTurnBuilder
     }
 
     /// <summary>The most a request's output floor asks for: a prompt must leave this many tokens of the context for
-    /// the reply (docs/design-agent-context.md 5.2).</summary>
+    /// the reply (docs/design.md, "The agent window").</summary>
     public const int MaxOutputFloor = 1024;
 
     /// <summary>The output a prompt must leave room for: <see cref="MaxOutputFloor"/>, or the request's own smaller

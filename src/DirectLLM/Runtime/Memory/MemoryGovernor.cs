@@ -3,10 +3,10 @@ using System.Diagnostics;
 namespace DirectLLM.Runtime.Memory;
 
 /// <summary>Watches the memory signals at step boundaries and shrinks elastic memory that Windows demoted
-/// (docs/design-memory.md 4.2, 4.3 level 1). Runs on the forward thread under the engine gate, so it never
-/// races the device: <see cref="OnStepBoundary"/> is a timestamp compare except about once a second, when it samples
-/// the probe and asks <see cref="MemoryPolicy.Decide"/> whether a read probe is due; a probe releases the
-/// expert-cache pages found in system memory at once (a demoted page is worse than none: its hits read over PCIe at
+/// (docs/design-memory.md, "When to check" and "How to shrink" level 1). Runs on the forward thread under the engine
+/// gate, so it never races the device: <see cref="OnStepBoundary"/> is a timestamp compare except about once a second,
+/// when it samples the probe and asks <see cref="MemoryPolicy.Decide"/> whether a read probe is due; a probe releases
+/// the expert-cache pages found in system memory at once (a demoted page is worse than none: its hits read over PCIe at
 /// about 10 GB/s, a miss runs on the CPU at 25). It never touches KV or recurrent state.
 ///
 /// When the engine has been idle for <see cref="MemoryPolicy.IdleAfter"/>, its background scheduler
@@ -16,7 +16,7 @@ namespace DirectLLM.Runtime.Memory;
 /// DirectML attention reservation, the prefill stream, a prefill-only cache) go whole before a layer rebuild is asked
 /// (4.3 level 3).
 ///
-/// Growing back (4.4) is slow on purpose: one unit per <see cref="MemoryPolicy.GrowInterval"/>, only after a quiet
+/// Growing back is slow on purpose: one unit per <see cref="MemoryPolicy.GrowInterval"/>, only after a quiet
 /// period without a shrink, only while the item misses, and only with a dead band of free memory above the unit
 /// (<see cref="MemoryPolicy.GrowRefusal"/>). A grow that fails, or a unit shrunk again soon after it was added,
 /// doubles the quiet period (up to <see cref="MemoryPolicy.MaxGrowQuiet"/>); a unit that survives
@@ -357,7 +357,7 @@ internal sealed class MemoryGovernor : IDisposable
         g.LastShrink = now;
     }
 
-    /// <summary>Grows at most one item by one step when the policy allows it (4.4).</summary>
+    /// <summary>Grows at most one item by one step when the policy allows it.</summary>
     private void TryGrow(long now, MemorySnapshot s, bool idle)
     {
         foreach (IElasticMemory item in _items)
@@ -420,7 +420,7 @@ internal sealed class MemoryGovernor : IDisposable
 
     /// <summary>Warns once per rise when buffers of the high priority classes (dense weights, KV, scratch) sit in
     /// system memory: the expert cache, below normal priority, should have gone first, and dropping its pages cannot
-    /// bring them back. A layer rebuild is the remedy (docs/design-memory.md 4.3 level 4).</summary>
+    /// bring them back. A layer rebuild is the remedy (docs/design-memory.md, "How to shrink" level 4).</summary>
     private void WarnCritical(MemorySnapshot s)
     {
         if (s.KmtDemotedCritical is not { } c)

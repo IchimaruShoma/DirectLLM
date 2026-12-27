@@ -3,9 +3,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>What the disk tier asks of the volume holding its folder (docs/design-prefix-cache-tiers.md 9.1): whether
-/// its device has a seek penalty (a hard disk), whether it is removable or remote, and its free space. Storage queries
-/// need no administrator rights.</summary>
+/// <summary>What the disk tier asks of the volume holding its folder
+/// (docs/design-prefix-cache.md, "Cache folder and drive"): whether its device has a seek penalty (a hard disk),
+/// whether it is removable or remote, and its free space. Storage queries need no administrator rights.</summary>
 internal static partial class VolumeProbe
 {
     /// <summary>True for a hard disk, false for an SSD, null when Windows does not say (or not Windows).</summary>

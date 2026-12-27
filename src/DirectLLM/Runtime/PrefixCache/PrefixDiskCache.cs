@@ -16,8 +16,8 @@ internal sealed record PrefixDiskModel(string Key, string? ModelFile, string? Qu
 internal sealed record PrefixDiskFolder(string Path, bool Exists, long Bytes, long FreeBytes, bool? HardDisk,
     IReadOnlyList<PrefixDiskModel> Models);
 
-/// <summary>The disk tier's folder for the CLI and the app (docs/design-prefix-cache-tiers.md 9, 12, 13): where it is,
-/// what it holds, clearing it, and how fast its volume reads.</summary>
+/// <summary>The disk tier's folder for the CLI and the app (docs/design-prefix-cache.md, "Cache folder and drive"):
+/// where it is, what it holds, clearing it, and how fast its volume reads.</summary>
 internal static class PrefixDiskCache
 {
     /// <summary>The default folder: <c>%LOCALAPPDATA%\DirectLLM\prefix-cache</c> (<see cref="CachePaths.PrefixCache"/>).</summary>
@@ -145,7 +145,7 @@ internal static class PrefixDiskCache
     }
 
     /// <summary>Seconds to restore a prefix of <paramref name="bytes"/> from a volume that reads
-    /// <paramref name="bytesPerSecond"/> (the read; the upload overlaps little in phase 1 and adds 0.1 to 0.2 s).</summary>
+    /// <paramref name="bytesPerSecond"/> (the read; the upload runs after it and adds 0.1 to 0.2 s).</summary>
     public static double RestoreSeconds(long bytes, double bytesPerSecond) =>
         bytes / Math.Max(1, bytesPerSecond) + 0.005 * Math.Max(1, bytes / (144L << 20));
 }

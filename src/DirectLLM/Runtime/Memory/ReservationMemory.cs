@@ -21,7 +21,8 @@ internal interface IReservation
 
 /// <summary>An <see cref="IReservation"/> as the governor's elastic item: one unit, released whole by shrink level 3
 /// (<see cref="IElasticMemory.Optional"/>) and by an allocation that needs the VRAM, and restored under the grow rules
-/// of docs/design-memory.md 4.4 like a cache page. It holds no file data, so the read probe never checks it.</summary>
+/// of docs/design-memory.md, "How to grow back", like a cache page. It holds no file data, so the read probe never
+/// checks it.</summary>
 internal sealed class ReservationMemory(string name, IReservation reservation) : IElasticMemory
 {
     private readonly ulong _maxBytes = reservation.ReservedBytes;

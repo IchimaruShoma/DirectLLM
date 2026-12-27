@@ -4,9 +4,9 @@ namespace DirectLLM.Runtime.PrefixCache;
 
 /// <summary>A session's state in host memory (<see cref="Session.Park"/>): the KV cache with its token log, M-RoPE
 /// positions, media keys, recurrent states and their checkpoints, and the MTP draft head's cache. Immutable once
-/// made, and readable from any thread while the store may evict it (managed arrays, R5); the same layout is read by
+/// made, and readable from any thread while the store may evict it (managed arrays); the same layout is read by
 /// either device, so it can be restored into a cache on the GPU, the CPU or a mix (a layer rebuild,
-/// docs/design-memory.md 5; the prefix cache, docs/design-prefix-cache.md).</summary>
+/// docs/design-memory.md, "Layer rebuild"; the prefix cache, docs/design-prefix-cache.md).</summary>
 internal sealed class SessionSnapshot
 {
     private PrefixBlock[]? _blocks;
@@ -47,7 +47,7 @@ internal sealed class SessionSnapshot
     /// the recurrent checkpoints. Shared with the store's anchor set; a released one is no longer a restore point.</summary>
     public IReadOnlyList<PrefixAnchor> Anchors { get; }
 
-    /// <summary>Per cache layer what it saves per position (R13; null when made without them, in tests).</summary>
+    /// <summary>Per cache layer what it saves per position (null when made without them, in tests).</summary>
     public KvRowLayout[]? Layouts { get; }
 
     /// <summary>The draft head's per-layer layouts (null without one).</summary>

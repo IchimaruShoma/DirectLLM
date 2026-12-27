@@ -1,6 +1,6 @@
 namespace DirectLLM.Runtime.PrefixCache;
 
-/// <summary>When the disk tier writes a prefix (docs/design-prefix-cache-tiers.md 7.1).</summary>
+/// <summary>When the disk tier writes a prefix (docs/design-prefix-cache.md, "Write triggers").</summary>
 [Flags]
 internal enum DiskTriggers
 {
@@ -29,7 +29,8 @@ internal enum DiskTriggers
     All = Heads | ReturnedTo | Evicted | Unload,
 }
 
-/// <summary>What the disk tier keeps (the app's "Keep on disk" setting, docs/design-prefix-cache-tiers.md 12).</summary>
+/// <summary>What the disk tier keeps (the app's "Keep on disk" setting,
+/// docs/design-prefix-cache.md, "Write triggers").</summary>
 public enum PrefixDiskScope
 {
     /// <summary>System prompts and tools only: triggers T1 and T2.</summary>

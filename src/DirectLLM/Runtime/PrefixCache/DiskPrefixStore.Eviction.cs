@@ -6,7 +6,7 @@ namespace DirectLLM.Runtime.PrefixCache;
 // DiskPrefixStore: making room under the budget, clearing, and measuring the volume's read rate.
 internal sealed partial class DiskPrefixStore
 {
-    /// <summary>Makes room for <paramref name="bytes"/> more (docs/design-prefix-cache-tiers.md 5.5): under
+    /// <summary>Makes room for <paramref name="bytes"/> more (docs/design-prefix-cache.md, "Disk budget"): under
     /// <c>gc.lock</c>, files unused for <see cref="DiskTierOptions.MaxAgeDays"/> go, then by the score over every model's
     /// files until the folder fits its budget and the volume keeps its free-space floor. False when it cannot (the
     /// lock is held elsewhere and there is no room, or nothing is left to evict).</summary>
@@ -139,7 +139,8 @@ internal sealed partial class DiskPrefixStore
         Compact(Journals(Folder));
     }
 
-    /// <summary>Measures the folder's read rate in the background when it is unknown (docs/design-prefix-cache-tiers.md 9.2).</summary>
+    /// <summary>Measures the folder's read rate in the background when it is unknown
+    /// (docs/design-prefix-cache.md, "Cache folder and drive").</summary>
     public void MeasureIfUnknown()
     {
         if (ReadBytesPerSecond is not null || _measure is not null)

@@ -2,11 +2,11 @@ using DirectLLM.Hosting;
 
 namespace DirectLLM.App.Agents;
 
-/// <summary>What every launch, configuration and snippet reads (docs/design-app.md 11.2): the server's base URLs
+/// <summary>What every launch, configuration and snippet reads (docs/design-app.md, "Launch"): the server's base URLs
 /// on the loopback address, the key (the literal <c>directllm</c> when none is set, because most agents refuse an
 /// empty key), the model alias, the window agents are told (<see cref="AgentWindow"/>), and the model's
 /// capabilities. There is no default window: an endpoint exists only once the server's context is known
-/// (docs/design-agent-context.md 5.3).</summary>
+/// (docs/design.md, "Promised contexts and stale agents").</summary>
 public sealed record AgentEndpoint
 {
     public required int Port { get; init; }

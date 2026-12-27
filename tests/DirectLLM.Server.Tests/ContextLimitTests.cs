@@ -14,7 +14,7 @@ using static DirectLLM.Server.Tests.ServerTests;
 
 namespace DirectLLM.Server.Tests;
 
-/// <summary>Nothing is cut silently (docs/design-agent-context.md 5.2): a prompt that leaves less than the output floor
+/// <summary>Nothing is cut silently (docs/reference.md, "HTTP server"): a prompt that leaves less than the output floor
 /// is refused on every API with the API's own error, a token limit beyond the room left is refused where the API
 /// refuses it (OpenAI) and used up to the room where the API accepts it (Anthropic, Responses), a reply that fills the
 /// context says so, and a KV cache that cannot grow is an error (before the stream, or an error event after the

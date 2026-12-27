@@ -120,7 +120,8 @@ internal sealed partial class DiskPrefixStore
         }
     }
 
-    /// <summary>The disk-write admission of docs/design-prefix-cache-tiers.md 7.1 (length, gain), pure.</summary>
+    /// <summary>The disk-write admission (length, gain) of docs/design-prefix-cache.md, "Write triggers";
+    /// pure.</summary>
     public static bool Admits(int length, long bytes, double prefillRate, double diskRate, DiskTierOptions o,
         out string? refusal)
     {

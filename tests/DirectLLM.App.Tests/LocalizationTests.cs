@@ -3,7 +3,7 @@ using DirectLLM.App.Localization;
 
 namespace DirectLLM.App.Tests;
 
-/// <summary>The UI strings (docs/design-app.md 7.8): every language has every key of English with the same
+/// <summary>The UI strings (docs/design-app.md, "Localization"): every language has every key of English with the same
 /// placeholders, and the keys the code and the XAML use are the keys the files have.</summary>
 public partial class LocalizationTests
 {

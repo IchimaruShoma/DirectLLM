@@ -172,8 +172,8 @@ internal sealed record DebugOptions
     /// time (<see cref="Gpu.GpuQueueProfiler"/>), which leaves the schedule as it is.</summary>
     public ProfileMode Profile { get; init; } = ProfileMode.Off;
 
-    /// <summary>Simulated int8 KV rows on the GPU (<see cref="Gpu.GpuKernels.KvSimulation"/>; phase 0.2 of
-    /// docs/design-agent-context.md): none by default.</summary>
+    /// <summary>Simulated int8 KV rows on the GPU (<see cref="Gpu.GpuKernels.KvSimulation"/>;
+    /// docs/decisions.md, "KV cache as int8: measured, not built yet"): none by default.</summary>
     public Gpu.KvSimulation KvSimulation { get; init; }
 
     /// <summary><c>dllm run</c>: print the hidden-state checksums of every block.</summary>
@@ -193,14 +193,15 @@ internal sealed record DebugOptions
     public bool PrefixCache { get; init; } = true;
 
     /// <summary>The prefix cache's anchors: copies of the recurrent states at template marks, every 4096 tokens and at
-    /// wanted positions, so a hybrid model resumes a shared prefix (docs/design-prefix-cache-tiers.md 4.3).</summary>
+    /// wanted positions, so a hybrid model resumes a shared prefix (docs/design-prefix-cache.md, "Anchors").</summary>
     public bool PrefixAnchors { get; init; } = true;
 
     /// <summary>The prefix cache's disk tier (<see cref="EngineOptions.PrefixCacheDiskBytes"/>); off overrides any
     /// budget.</summary>
     public bool PrefixDisk { get; init; } = true;
 
-    /// <summary>The disk tier's write triggers (docs/design-prefix-cache-tiers.md 7.1), null: as the scope says.</summary>
+    /// <summary>The disk tier's write triggers (docs/design-prefix-cache.md, "Write triggers"); null: as the scope
+    /// says.</summary>
     public PrefixCache.DiskTriggers? PrefixDiskWrite { get; init; }
 
     /// <summary>RAM the memory governor leaves to other programs: the RAM expert arena shrinks while less is

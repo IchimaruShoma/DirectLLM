@@ -27,10 +27,10 @@ public readonly record struct ContextSize
     /// (<see cref="PlacementSolver.ChooseContextAndBatch"/>).</summary>
     public static ContextSize Auto => default;
 
-    /// <summary>The planner picks, aiming at <paramref name="tokens"/> for code agents (<c>auto:N</c>,
-    /// docs/design-agent-context.md 3): every cost paid only as the context fills is taken up to the target (the
-    /// decode speed of a full context, expert slots), costs paid from the first token (GPU layers, the output head,
-    /// the expert mode) only to reach <see cref="AgentMinimum"/>, and none below the speed floors
+    /// <summary>The planner picks, aiming at <paramref name="tokens"/> for code agents (<c>auto:N</c>;
+    /// docs/design.md, "The agent context goal"): every cost paid only as the context fills is taken up to the target
+    /// (the decode speed of a full context, expert slots), costs paid from the first token (GPU layers, the output
+    /// head, the expert mode) only to reach <see cref="AgentMinimum"/>, and none below the speed floors
     /// (<see cref="AgentDecodeRefuse"/>, <see cref="AgentPrefillRefuse"/>). Never less than <see cref="Auto"/>
     /// picks.</summary>
     internal static ContextSize AutoTarget(int tokens) => tokens >= AutoFloor

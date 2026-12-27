@@ -1,9 +1,9 @@
-// Simulated int8 KV rows (docs/design-agent-context.md phase 0.2, debug key kv-sim): rows [pos0, pos0 + n) of an
-// fp16 K or V cache are replaced in place by what an int8 cache with one fp16 scale per row and KV head would give
-// back: optionally rotated by the orthonormal Walsh-Hadamard matrix over blocks of ROT values (llama.cpp #21038),
-// scaled by max|x| / 127 (rounded to fp16), rounded to int8, scaled back and rotated back (H is its own inverse).
-// Rotating back here is what rotating Q (for K) or the attention output (for V) would undo, so the attention kernels
-// stay as they are.
+// Simulated int8 KV rows (docs/decisions.md, "KV cache as int8: measured, not built yet"; debug key kv-sim): rows
+// [pos0, pos0 + n) of an fp16 K or V cache are replaced in place by what an int8 cache with one fp16 scale per row and
+// KV head would give back: optionally rotated by the orthonormal Walsh-Hadamard matrix over blocks of ROT values
+// (llama.cpp #21038), scaled by max|x| / 127 (rounded to fp16), rounded to int8, scaled back and rotated back (H is its
+// own inverse). Rotating back here is what rotating Q (for K) or the attention output (for V) would undo, so the
+// attention kernels stay as they are.
 // Define HD (64, 128 or 256). Constants: kv_dim, pos0, rot (block size; 0 or 1 = no rotation). Grid: (n_kv, n).
 // Binding: u0 = cache fp16 [slots][kv_dim].
 #include "common.hlsl"

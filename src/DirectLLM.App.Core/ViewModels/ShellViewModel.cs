@@ -17,7 +17,7 @@ public sealed record ModelChoice(string Path, bool InUse)
     public string Size => Exists ? Models.Format.Bytes(new FileInfo(Path).Length) : Loc.Get("Shell_FileNotFound");
 }
 
-/// <summary>The pages of the main window (docs/design-app.md 3.1).</summary>
+/// <summary>The pages of the main window (docs/design-app.md, "Layout and navigation").</summary>
 public enum AppPage
 {
     Server,
@@ -134,8 +134,8 @@ public sealed partial class ShellViewModel : ObservableObject
         RefreshChoices();
     }
 
-    /// <summary>The context last handed to agents for the model in use (docs/design-agent-context.md 5.3), or
-    /// null.</summary>
+    /// <summary>The context last handed to agents for the model in use (docs/design.md,
+    /// "Promised contexts and stale agents"), or null.</summary>
     [ObservableProperty]
     public partial ContextPromise? Promise { get; private set; }
 
@@ -154,7 +154,7 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     /// <summary>Whether the server is on (the app sets it to the server's switch): the sign Automatic context reads
-    /// (docs/design-agent-context.md 7.1).</summary>
+    /// (docs/design.md, "Agent context in the app").</summary>
     public Func<bool> ServerOn { get; set; } = static () => false;
 
     /// <summary>The context is Automatic (unset) and the server is on: loads and plans aim at
@@ -311,7 +311,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Refresh();
     }
 
-    /// <summary>Records the measured decode speed of the model in use (shown beside the estimate).</summary>
+    /// <summary>Records the measured decode speed of the model in use (kept in the settings, not shown yet).</summary>
     public void RecordSpeed(string path, double tokensPerSecond)
     {
         if (tokensPerSecond > 0)

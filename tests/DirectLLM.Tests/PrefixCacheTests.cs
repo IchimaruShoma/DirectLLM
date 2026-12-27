@@ -5,7 +5,8 @@ using DirectLLM.Runtime.PrefixCache;
 namespace DirectLLM.Tests;
 
 /// <summary>The prefix cache's decision (<see cref="PrefixCachePolicy"/>) and store (<see cref="PrefixStore"/>) on
-/// numbers and synthetic snapshots, no model (docs/design-prefix-cache.md 12).</summary>
+/// numbers and synthetic snapshots, no model
+/// (docs/design-prefix-cache.md, "The park and restore rule").</summary>
 public class PrefixCachePolicyTests
 {
     private static readonly PrefixCacheOptions O = new();

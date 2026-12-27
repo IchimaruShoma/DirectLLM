@@ -12,8 +12,8 @@ using DirectLLM.Hosting;
 
 namespace DirectLLM.App.ViewModels;
 
-/// <summary>One agent's card on the Agents page (docs/design-app.md 3.9): its detection, Launch and the folder it
-/// opens in, Apply config, Revert, Update, Snippet, Details and its notes. The vendor's desktop app
+/// <summary>One agent's card on the Agents page (docs/design-app.md, "Agents page"): its detection, Launch and the
+/// folder it opens in, Apply config, Revert, Update, Snippet, Details and its notes. The vendor's desktop app
 /// (<see cref="Desktop"/>) is a card of its own inside it.</summary>
 public sealed partial class AgentCardViewModel : ObservableObject
 {
@@ -29,7 +29,7 @@ public sealed partial class AgentCardViewModel : ObservableObject
         Refresh();
     }
 
-    /// <summary>The desktop app of this agent (docs/design-app.md 11.8), or null.</summary>
+    /// <summary>The desktop app of this agent (docs/design-app.md, "Desktop apps"), or null.</summary>
     public AgentCardViewModel? Desktop { get; }
 
     public bool HasDesktop => Desktop is not null;
@@ -108,8 +108,8 @@ public sealed partial class AgentCardViewModel : ObservableObject
     /// <summary>Update and Snippet work now: the window agents are told is known or being planned.</summary>
     public bool CanTell => _owner.WindowBlock is null;
 
-    /// <summary>This agent was launched with a larger window than the model now gives (docs/design-agent-context.md
-    /// 5.4).</summary>
+    /// <summary>This agent was launched with a larger window than the model now gives (docs/design.md,
+    /// "Promised contexts and stale agents").</summary>
     public bool NeedsRestart => _owner.IsStale(Id);
     public bool ShowInstall => !IsInstalled && !IsDetecting && Definition.Url is not null;
 
@@ -118,7 +118,7 @@ public sealed partial class AgentCardViewModel : ObservableObject
 
     /// <summary>The conversation the window leaves after the agent's own prompt ("About 33K tokens of conversation
     /// after its own 20.5K prompt"), or the warning that the window is smaller than that prompt; null when the window
-    /// or the prompt is not known (docs/design-agent-context.md 7.3).</summary>
+    /// or the prompt is not known (docs/design.md, "Agent context in the app").</summary>
     public string? RoomText
     {
         get
@@ -268,13 +268,13 @@ public sealed partial class AgentCardViewModel : ObservableObject
 /// process's environment, so a later change does not reach it).</summary>
 public sealed record AgentLaunch(string Id, string Name, DateTimeOffset Time, AgentWindow Told);
 
-/// <summary>The Agents page (docs/design-app.md 3.9, 11): a card per catalog agent, installed ones first, and
+/// <summary>The Agents page (docs/design-app.md, "Agents page"): a card per catalog agent, installed ones first, and
 /// the strip of what agents need from the server. Every launch, configuration and snippet tells the agent the
 /// <see cref="AgentWindow"/> of the server's real context: the loaded model's, else a fresh plan of the model in use,
-/// which is then promised to its next load (docs/design-agent-context.md 5.3); with neither, those actions are refused
-/// with the reason. Detection runs off the UI thread when the page opens (cards fill in
-/// as results arrive) and on Rescan. Launch starts the server first when it is off; it changes no file the user owns.
-/// Apply config and Revert go through the preview dialog.</summary>
+/// which is then promised to its next load (docs/design.md, "Promised contexts and stale agents"); with neither, those
+/// actions are refused with the reason. Detection runs off the UI thread when the page opens (cards fill in as results
+/// arrive) and on Rescan. Launch starts the server first when it is off; it changes no file the user owns. Apply config
+/// and Revert go through the preview dialog.</summary>
 public sealed partial class AgentsViewModel : ObservableObject
 {
     public const int MaxRecentFolders = 10;
@@ -324,8 +324,8 @@ public sealed partial class AgentsViewModel : ObservableObject
     public IDialogs Dialogs { get; }
     private AppSettings Settings => _server.Shell.Settings;
 
-    /// <summary>The packaged app cannot write files under AppData in place (docs/design-app.md 8.9): those agents get
-    /// a snippet only.</summary>
+    /// <summary>The packaged app cannot write files under AppData in place
+    /// (docs/design-app.md, "Agents and the package"): those agents get a snippet only.</summary>
     public bool Packaged { get; init; }
 
     public ObservableCollection<AgentCardViewModel> Cards { get; } = [];

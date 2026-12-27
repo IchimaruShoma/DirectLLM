@@ -144,7 +144,7 @@ await foreach (var piece in session.GenerateAsync(session.BuildChatPrompt(messag
 - [`docs/app.md`](docs/app.md)：デスクトップアプリの利用手引き。初回起動、モデルの入手、対話、設定、サーバーとタスクトレイ、ログ、問題解決。
 - [`docs/reference.md`](docs/reference.md)：ビルドとテストの方法、CLI の全コマンドとオプション、環境変数、HTTP エンドポイント、デスクトップアプリ、ライブラリ API、ソースコードの構成。
 - [`docs/design.md`](docs/design.md)：アーキテクチャ、配置計画器、GPU カーネル、MoE キャッシュ、性能の実測値、既知の制限。
-- [`docs/README.md`](docs/README.md)：全ドキュメントの索引。貢献者向けの手引き、設計判断の記録、今後の予定、開発の経緯もここから辿れます。
+- [`docs/README.md`](docs/README.md)：全ドキュメントの索引。貢献者向けの手引き、設計判断の記録、今後の予定もここから辿れます。
 
 ## 性能データの提供
 
