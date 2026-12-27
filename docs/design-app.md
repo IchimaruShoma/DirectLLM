@@ -638,7 +638,9 @@ The language is the Windows display language (MRT matches `zh-CN` to `zh-Hans`, 
 `LocalizationTests` checks that every language has exactly English's keys, none empty, with the same placeholders, that every key the code (`Loc.Get`/`Loc.Format` literals) and the manifest use exists, that every `x:Uid` has keys, and that no key is unused.
 ## 8. Microsoft Store
 
-This section records what the package does and what Store policy (Store Policies 7.20) asks of it. The submission itself is not done; its open items are on the [roadmap](roadmap.md).
+This section records what the package does and what Store policy (Store Policies 7.20) asks of it. The app is [in the Store](https://apps.microsoft.com/detail/9NBG99WDNF59) (seen live on 2026-12-28); what is left is on the [roadmap](roadmap.md#release).
+
+The submission in Partner Center has listings in en-US, zh-Hans, zh-Hant and ja, an IARC rating of 3+, the generative-AI disclosure, the privacy policy as a text in its Properties, and certification notes that explain `runFullTrust`. `tools\pack-msix.ps1 -Store` builds the upload.
 
 ### 8.1 Package and manifest
 
@@ -704,7 +706,7 @@ Two policy points for review: `D3DKMTQueryStatistics`, which the memory probe us
 | 10.4.2 | Start promptly, stay responsive, shut down gracefully, handle exceptions | No engine call on the UI thread; load and calibration run on the queue; exception handlers on every thread log and keep the window where they can |
 | 10.5.1 | A privacy policy for Win32 products | A hosted page: no account, no telemetry; conversations stay in local files; the only outbound requests are model downloads from Hugging Face or the endpoint the user sets (and, with tools on, the pages `fetch_url` reads) |
 | 11.11 | An IARC age rating from the questionnaire | Answered for an app whose content comes from a user-chosen model |
-| 11.16 | Generative-AI content: disclose it in the metadata and Partner Center, keep it within policy, and give users a way to report inappropriate content to the developer | The listing and the first-run text state that answers are AI-generated; a report path is required before submission |
+| 11.16 | Generative-AI content: disclose it in the metadata and Partner Center, keep it within policy, and give users a way to report inappropriate content to the developer | The listing and the first-run text state that answers are AI-generated; the app has no report action yet ([roadmap](roadmap.md#release)) |
 
 The app filters no output, so keeping content within policy (11.16) rests on the catalog: general-purpose assistant models from their original publishers, with their licences. The position for the certification notes: the app is a runtime, its catalog lists only such models, any other model is one the user chose to add, and there is a report mechanism. Whether reviewers accept that is not settled by the documentation.
 

@@ -6,6 +6,13 @@
 
 DirectLLM は、C# で書かれた Windows 向けのローカル LLM 推論エンジンです。GGUF モデルを読み込み、D3D12 に対応した任意の GPU、CPU、またはその両方に分割して実行します。GPU のメモリに収まらない大きなモデルも、メモリの少ないカードで動かせます。.NET ライブラリ、コマンドラインツール（`dllm`）、OpenAI と Anthropic の API に互換の HTTP サーバー、そして通知領域に常駐したままサーバーを続けられる Windows アプリの 4 つの形で提供しています。
 
+<a href="https://apps.microsoft.com/detail/9NBG99WDNF59">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/ja%20light.svg">
+    <img src="https://get.microsoft.com/images/ja%20dark.svg" width="200" alt="Microsoft Store から入手">
+  </picture>
+</a>
+
 ![DirectLLM アプリ：コード エージェントが接続するローカル サーバー](docs/images/app-server.png)
 
 ## 対応範囲

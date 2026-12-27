@@ -9,13 +9,13 @@ Within a section, items are ordered by expected value. Known limits of what exis
 
 | # | Question | Blocks |
 |---|---|---|
-| U2 | Store content-report address (the identity is assigned and the privacy policy is a text in Partner Center) | The Store submission ([Release](#release)) |
-| U3 | Distribution besides the Store: a signed MSIX (certificate or signing service), a zip of the unpackaged build, or winget; and how the CLI ships (zip or `dotnet tool`) | The same |
+| U2 | Store content-report address | The **Report content** action ([Release](#release)) |
+| U3 | Distribution besides the Store: a signed MSIX (certificate or signing service), a zip of the unpackaged build, or winget; and how the CLI ships (zip or `dotnet tool`) | Releases outside the Store |
 | U4 | Keep bundling `DirectML.dll` for DirectML prefill attention and the DirectML GEMM candidates (`dml-gemm`, `dml-gemm-q4`), or drop it from the package | The package contents and notices |
 
 ## Release
 
-- **Microsoft Store submission** ([`design-app.md`](design-app.md#8-microsoft-store)): Partner Center reserved the name (Store ID 9NBG99WDNF59) and its identity is in the manifest; the privacy policy is a text in the submission's Properties (the app's only outbound traffic is Hugging Face downloads and the opt-in web fetch tool; no telemetry) and the generative-AI disclosure is ticked there. The listings (en-US, zh-Hans, zh-Hant, ja), the IARC rating (3+) and the certification notes (which explain `runFullTrust`) are filled in; `tools\pack-msix.ps1 -Store` builds the upload. Left: a WACK run; a **Report content** action in the app (left out of the first submission); a `.msixupload` with symbols, which the dotnet CLI build does not produce.
+- **Microsoft Store follow-ups** (the app is [in the Store](https://apps.microsoft.com/detail/9NBG99WDNF59); [`design-app.md`](design-app.md#8-microsoft-store)): a **Report content** action in the app (left out of the first submission, waits for U2); a `.msixupload` with symbols, which the dotnet CLI build does not produce.
 - **Notification activation in the packaged app**: the manifest has no notification activation entry, so check that clicking a notification opens the window when the app runs from the MSIX.
 - **Precompiled shaders**: the app ships `dxcompiler.dll` and `dxil.dll` so that the shaders compile on first use. Compiling them at build time would remove both DLLs and the first-run delay; variants chosen per adapter may make it impractical. Investigate before committing to it.
 
