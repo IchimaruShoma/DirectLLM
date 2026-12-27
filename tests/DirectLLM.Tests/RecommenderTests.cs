@@ -83,10 +83,11 @@ public class RecommenderTests
         Recommendation r = Recommender.Recommend([a, s], Survey(), plan: Fake(("a", 10, FitKind.GpuRam), ("s", 20, FitKind.Cpu)));
         Assert.Equal("a", r.MostCapable!.Entry.Id);
         Assert.Null(r.BestExperience);
-        Assert.Contains(r.Notes, n => n.Contains("comfortable"));
+        Assert.Equal([RecommendationNote.NoneComfortable], r.Notes);
+        Assert.Contains("comfortable", Recommender.NoteText(r.Notes[0]));
         r = Recommender.Recommend([a, s], Survey(), plan: Fake(("a", 1, FitKind.RamDisk), ("s", 3, FitKind.Cpu)));
         Assert.Equal("s", r.MostCapable!.Entry.Id); // the starter, estimate shown as it is
-        Assert.Equal(2, r.Notes.Count);
+        Assert.Equal([RecommendationNote.NoneUsable, RecommendationNote.NoneComfortable], r.Notes);
     }
 
     [Fact]

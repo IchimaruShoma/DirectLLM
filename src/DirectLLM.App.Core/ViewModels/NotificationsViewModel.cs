@@ -11,7 +11,7 @@ namespace DirectLLM.App.ViewModels;
 /// thing), and the same notification at most once per <see cref="MinInterval"/>.</summary>
 public sealed class NotificationsViewModel
 {
-    /// <summary>The shortest time between two notifications with the same title.</summary>
+    /// <summary>The shortest time between two notifications with the same title and message.</summary>
     public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(10);
 
     private readonly ShellViewModel _shell;
@@ -76,7 +76,8 @@ public sealed class NotificationsViewModel
     }
 
     private void OnDownloadFinished(DownloadViewModel download) =>
-        Show(Loc.Format("Notify_DownloadReady", download.Name), Loc.Format("Notify_DownloadReadyMessage", Format.Bytes(download.Request.TotalBytes)));
+        Show(Loc.Format("Notify_DownloadReady", download.Name), Loc.Format("Notify_DownloadReadyMessage",
+            string.Join(" · ", new[] { download.Quant, Format.Bytes(download.Request.TotalBytes) }.OfType<string>())));
 
     /// <summary>Shows a notification unless the window is in the foreground or the same one was just shown.</summary>
     public bool Show(string title, string message)
@@ -86,11 +87,13 @@ public sealed class NotificationsViewModel
             return false;
         }
         DateTimeOffset now = _clock.Now;
-        if (_last.TryGetValue(title, out DateTimeOffset last) && now - last < MinInterval)
+        // Two variants of a model finish under one title: only the message differs.
+        string key = title + "\n" + message;
+        if (_last.TryGetValue(key, out DateTimeOffset last) && now - last < MinInterval)
         {
             return false;
         }
-        _last[title] = now;
+        _last[key] = now;
         _notifier.Show(title, message);
         return true;
     }

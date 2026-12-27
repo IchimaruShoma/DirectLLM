@@ -86,7 +86,7 @@
                     <StackPanel Spacing="8">
                         <TextBlock x:Uid="Server_ModelTitle" Style="{StaticResource CardTitle}" />
                         <StackPanel Spacing="6" Visibility="{x:Bind Dashboard.ShowModel, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind Dashboard.ModelLine, Mode=OneWay}" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind Dashboard.ModelLine, Mode=OneWay}" TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind Dashboard.Shell.ModelPath, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Dashboard.ModelDetail, Mode=OneWay}" Style="{StaticResource Hint}" />
                             <controls:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
                                 <Border Style="{StaticResource Badge}">

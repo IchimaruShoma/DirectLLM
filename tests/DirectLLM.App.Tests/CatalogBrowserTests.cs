@@ -31,6 +31,7 @@ public class CatalogBrowserTests
     private static readonly CatalogEntry Big = Entry("qwen4", "Qwen4-35B-A3B", "Q4_K_M", 33L << 30);
     private static readonly CatalogEntry Huge = Entry("qwen4-q8", "Qwen4-35B-A3B", "Q8_0", 50L << 30);
     private static readonly CatalogEntry Mid = Entry("qwen35-9b", "Qwen3.5-9B", "Q4_K_M", 5L << 30);
+    private static readonly CatalogEntry Slow = Entry("slow", "Qwen3-8B", "BF16", 9L << 30);
     private static readonly CatalogEntry Small = Entry("qwen3-0.6b", "Qwen3-0.6B", "Q8_0", 600L << 20);
 
     private static LandingData Data(string installedSmall) => new()
@@ -38,7 +39,7 @@ public class CatalogBrowserTests
         SurveyLine = "Fake GPU", Calibrated = true, Starter = Small,
         Recommendation = new Recommendation
         {
-            All = [Est(Big, 41, FitKind.GpuRam), Est(Huge, 3, FitKind.GpuRamDisk), Est(Mid, 70), Est(Small, 240)],
+            All = [Est(Big, 41, FitKind.GpuRam), Est(Huge, 3, FitKind.GpuRamDisk), Est(Mid, 70), Est(Slow, 2), Est(Small, 240)],
         },
         Installed = new Dictionary<string, string> { [Small.Id] = installedSmall },
     };
@@ -59,31 +60,41 @@ public class CatalogBrowserTests
         await landing.BrowseCatalogCommand.ExecuteAsync(null);
         CatalogBrowserViewModel catalog = seen!;
 
-        // The Q8_0 Qwen4 is below the floor (3 tok/s x 0.8): hidden until Everything.
-        Assert.Equal(["qwen4", "qwen35-9b", "qwen3-0.6b"], catalog.Rows.Select(r => r.Entry.Id));
-        Assert.Contains("1 more", catalog.Summary);
+        // One row per model; the Q8_0 Qwen4 is below the floor (3 tok/s x 0.8), so the row shows the Q4_K_M.
+        Assert.Equal(["qwen4", "qwen35-9b", "qwen3-0.6b"], catalog.Rows.Select(r => r.Selected.Entry.Id));
+        Assert.Contains("1 more", catalog.Summary); // the slow model
         CatalogRowViewModel qwen4 = catalog.Rows[0];
-        Assert.Equal("41 tok/s", qwen4.Speed);
-        Assert.Equal("GPU + RAM", qwen4.Fit);
-        Assert.Equal("Download", qwen4.Action);
-        CatalogRowViewModel small = catalog.Rows[2];
+        Assert.Equal("Qwen4-35B-A3B", qwen4.Name);
+        Assert.True(qwen4.HasChoice);
+        Assert.False(catalog.Rows[1].HasChoice);
+        Assert.Equal("41 tok/s", qwen4.Selected.Speed);
+        Assert.Equal("GPU + RAM", qwen4.Selected.Fit);
+        Assert.Equal("Download", qwen4.Selected.Action);
+        CatalogVariantViewModel small = catalog.Rows[2].Selected;
         Assert.Equal("Use", small.Action);
         Assert.Equal("On this PC", small.Status);
 
+        // Choosing the other variant moves every column to it, and the choice outlives a filter change.
+        Assert.Equal("Q4_K_M · 33.0 GiB · Qwen  (default)", qwen4.MenuTextOf(qwen4.Variants[0]));
+        Assert.Equal("Q8_0 · 50.0 GiB · Qwen", qwen4.MenuTextOf(qwen4.Variants[1]));
+        qwen4.ChooseCommand.Execute(qwen4.Variants[1]);
+        Assert.Equal("too slow here", qwen4.Selected.Note);
+        Assert.Equal("GPU + RAM + disk", qwen4.Selected.Fit);
+        Assert.Equal("50.0 GiB", qwen4.Selected.Size);
+        Assert.True(qwen4.Selected.Opacity < 1);
+
         catalog.ShowEverything = true;
-        CatalogRowViewModel slow = Assert.Single(catalog.Rows, r => r.Entry.Id == "qwen4-q8");
-        Assert.Equal("too slow here", slow.Note);
-        Assert.Equal("GPU + RAM + disk", slow.Fit);
-        Assert.True(slow.Opacity < 1);
+        Assert.Equal(["qwen4-q8", "qwen35-9b", "slow", "qwen3-0.6b"], catalog.Rows.Select(r => r.Selected.Entry.Id));
+        Assert.Equal("too slow here", catalog.Rows[2].Selected.Note);
 
         Assert.Equal([CatalogBrowserViewModel.AllFamilies, "Qwen4", "Qwen3.5", "Qwen3"], catalog.Families);
         catalog.Family = "Qwen4";
-        Assert.Equal(["qwen4", "qwen4-q8"], catalog.Rows.Select(r => r.Entry.Id));
+        Assert.Equal(["Qwen4-35B-A3B"], catalog.Rows.Select(r => r.Name));
         catalog.Family = CatalogBrowserViewModel.AllFamilies;
         catalog.Size = SizeFilter.All.Single(s => s.Label == "2 to 10 GiB");
-        Assert.Equal(["qwen35-9b"], catalog.Rows.Select(r => r.Entry.Id));
+        Assert.Equal(["qwen35-9b", "slow"], catalog.Rows.Select(r => r.Selected.Entry.Id));
         catalog.Size = SizeFilter.All.Single(s => s.Label == "Up to 2 GiB");
-        Assert.Equal(["qwen3-0.6b"], catalog.Rows.Select(r => r.Entry.Id));
+        Assert.Equal(["qwen3-0.6b"], catalog.Rows.Select(r => r.Selected.Entry.Id));
     }
 
     [Fact]
@@ -106,7 +117,7 @@ public class CatalogBrowserTests
         dialogs.OnCatalog = async c =>
         {
             c.CloseRequested += () => closed = true;
-            CatalogRowViewModel big = c.Rows.Single(r => r.Entry.Id == "qwen4");
+            CatalogVariantViewModel big = c.Rows.Single(r => r.Selected.Entry.Id == "qwen4").Selected;
             Assert.Equal("Downloading…", big.Action);
             Assert.False(big.GoCommand.CanExecute(null));
             landing.FindDownload("qwen4")!.PauseCommand.Execute(null);
@@ -115,19 +126,79 @@ public class CatalogBrowserTests
             Assert.Equal("Paused", big.Status);
 
             // Download from the browser: the download goes to the landing screen's list.
-            CatalogRowViewModel mid = c.Rows.Single(r => r.Entry.Id == "qwen35-9b");
+            CatalogVariantViewModel mid = c.Rows.Single(r => r.Selected.Entry.Id == "qwen35-9b").Selected;
             mid.GoCommand.Execute(null);
             Assert.Equal("Downloading…", mid.Action);
             Assert.NotNull(landing.FindDownload("qwen35-9b"));
 
             Assert.Empty(dialogs.Plans); // no plan dialog while the browser is open
-            c.Rows.Single(r => r.Entry.Id == "qwen3-0.6b").GoCommand.Execute(null);
+            c.Rows.Single(r => r.Selected.Entry.Id == "qwen3-0.6b").Selected.GoCommand.Execute(null);
         };
         await landing.BrowseCatalogCommand.ExecuteAsync(null);
         Assert.True(closed);
         Assert.Single(dialogs.Plans); // after it closed
         Assert.Equal(installed, host.ModelPath);
         Assert.Equal(2, landing.Downloads.Count);
+    }
+
+    private static CatalogRowViewModel Row(LandingViewModel landing, params (Estimate Estimate, string? Path)[] variants)
+    {
+        var data = new LandingData
+        {
+            SurveyLine = "", Calibrated = true, Recommendation = new Recommendation { All = variants.Select(v => v.Estimate).ToArray() },
+            Installed = variants.Where(v => v.Path is not null).ToDictionary(v => v.Estimate.Entry.Id, v => v.Path!),
+        };
+        return Assert.Single(new CatalogBrowserViewModel(landing, data) { ShowEverything = true }.Rows);
+    }
+
+    [Fact]
+    public void TheDefaultVariantIsInstalledElseTheHighestRankThatRunsHere()
+    {
+        using var dir = new TempDir();
+        LandingViewModel landing = Make(dir).Landing;
+        // Both run: the rank decides, not the size.
+        Assert.Equal("qwen4", Row(landing, (Est(Big, 41), null), (Est(Huge, 30), null)).Default.Entry.Id);
+        // Installed and runs here.
+        Assert.Equal("qwen4-q8", Row(landing, (Est(Big, 41), null), (Est(Huge, 30), "q8.gguf")).Default.Entry.Id);
+        // Installed but too slow here.
+        Assert.Equal("qwen4", Row(landing, (Est(Big, 41), null), (Est(Huge, 3), "q8.gguf")).Default.Entry.Id);
+        // Only the lower rank runs here.
+        Assert.Equal("qwen4-q8", Row(landing, (Est(Big, 41, fitsDisk: false), null), (Est(Huge, 30), null)).Default.Entry.Id);
+        // Neither does.
+        Assert.Equal("qwen4", Row(landing, (Est(Big, 2), null), (Est(Huge, 1), null)).Default.Entry.Id);
+    }
+
+    [Fact]
+    public async Task ASizeFilterShowsAVariantThatPassesItAndADownloadStaysVisible()
+    {
+        using var dir = new TempDir();
+        var (landing, models, _, _, _) = Make(dir);
+        CatalogEntry q4 = Entry("8b-q4", "Qwen3-8B", "Q4_K_M", 5L << 30), q8 = Entry("8b-q8", "Qwen3-8B", "Q8_0", 12L << 30);
+        models.Data = new LandingData
+        {
+            SurveyLine = "", Calibrated = true,
+            Recommendation = new Recommendation { All = [Est(q4, 60), Est(q8, 3)] },
+        };
+        await landing.RefreshAsync();
+        var catalog = new CatalogBrowserViewModel(landing, models.Data);
+        SizeFilter large = SizeFilter.All.Single(s => s.Contains(q8.Size) && !s.Contains(q4.Size) && s.Label != SizeFilter.All[0].Label);
+        catalog.Size = large;
+        Assert.Empty(catalog.Rows); // the Q8_0 is too slow here
+        Assert.Contains("1 more", catalog.Summary);
+
+        // Its download makes it pass.
+        Task running = landing.DownloadAsync(q8);
+        catalog = new CatalogBrowserViewModel(landing, models.Data) { Size = large };
+        CatalogRowViewModel row = Assert.Single(catalog.Rows);
+        Assert.Equal("8b-q8", row.Selected.Entry.Id);
+        Assert.False(row.HasOtherDownloads);
+        // Without the filter the row shows the default, and says that the other is downloading.
+        catalog.Size = SizeFilter.All[0];
+        Assert.Equal("8b-q4", row.Selected.Entry.Id);
+        Assert.Equal("Q8_0: Downloading", row.OtherDownloads);
+        landing.FindDownload("8b-q8")!.PauseCommand.Execute(null);
+        await running;
+        Assert.Equal("Q8_0: Paused", row.OtherDownloads);
     }
 
     private static HfFile F(string path, long size) => new(path, size, new string('1', 64));
@@ -148,11 +219,14 @@ public class CatalogBrowserTests
             await add.ListCommand.ExecuteAsync(null);
             Assert.Equal(("bartowski/Qwen3-8B-GGUF", "main"), Assert.Single(models.Listed));
             // The projector is not a model; the two shards are one.
-            Assert.Equal(["Qwen3-8B-BF16", "Qwen3-8B-Q4_K_M", "Qwen3-8B-Q8_0"], add.Files.Select(f => f.Name));
-            Assert.Equal("16.0 GiB in 2 files", add.Files[0].Size);
+            Assert.Equal(["Qwen3-8B-Q4_K_M", "Qwen3-8B-Q8_0", "Qwen3-8B-BF16"], add.Files.Select(f => f.Name)); // by size
+            Assert.Equal(["Q4_K_M", "Q8_0", "BF16"], add.Files.Select(f => f.Title));
+            Assert.Equal("16.0 GiB in 2 files", add.Files[2].Size);
+            Assert.DoesNotContain(add.Files, f => f.IsRecommended); // the link names a file
             Assert.Equal("Qwen3-8B-Q8_0", add.Selected!.Name); // from the URL
             await WaitFor(() => add.HasCheck);
-            Assert.Contains("supported", add.CheckText);
+            Assert.Contains("can run this kind of model", add.CheckText);
+            Assert.StartsWith("Q8_0: ", add.Info!.Title);
             Assert.Contains("est. 61 tok/s", add.PlanText);
             Assert.Contains("Not from the DirectLLM catalog", add.SourceText);
             Assert.Equal("Download 9.0 GiB", add.ActionText);
@@ -178,7 +252,13 @@ public class CatalogBrowserTests
         Assert.Equal("Llama-Q4_K_M", add.Selected!.Name); // no quant asked: the default Q4_K_M
         await WaitFor(() => add.HasCheck);
         Assert.Contains("Cannot run here", add.CheckText);
+        Assert.DoesNotContain(add.Files, f => f.IsRecommended); // not once the header says that
         Assert.False(add.DownloadCommand.CanExecute(null));
+
+        models.Architecture = "qwen3";
+        await add.ListCommand.ExecuteAsync(null);
+        Assert.True(add.Selected!.IsRecommended);
+        Assert.Single(add.Files, f => f.IsRecommended);
 
         add.Input = "meta/Llama-GGUF:IQ2_XS";
         await add.ListCommand.ExecuteAsync(null);
@@ -266,7 +346,8 @@ public class CatalogBrowserTests
         await landing.RefreshAsync();
         models.Release.SetResult();
         await landing.DownloadAsync(Mid);
-        Assert.Equal("Qwen3.5-9B Q4_K_M is ready", notifier.Shown[^1].Title);
+        Assert.Equal("Qwen3.5-9B is ready", notifier.Shown[^1].Title);
+        Assert.Equal("Downloaded and verified: Q4_K_M · 5.0 GiB.", notifier.Shown[^1].Message);
 
         // A failed load.
         await shell.UnloadCommand.ExecuteAsync(null);

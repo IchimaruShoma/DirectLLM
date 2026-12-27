@@ -3,7 +3,8 @@
     x:Class="DirectLLM.App.Views.AddModelView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="using:DirectLLM.App.ViewModels">
+    xmlns:vm="using:DirectLLM.App.ViewModels"
+    xmlns:controls="using:DirectLLM.App.Controls">
 
     <StackPanel Spacing="10">
         <Grid ColumnSpacing="8">
@@ -35,7 +36,16 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Uid="AddModel_RecommendedBadge" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="{x:Bind IsRecommended, Mode=OneWay}" />
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind Name}" Visibility="{x:Bind HasFileName}" Style="{StaticResource CaptionTextBlockStyle}"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTipService.ToolTip="{x:Bind Name}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
                         <TextBlock Grid.Column="1" Text="{x:Bind Size}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    VerticalAlignment="Center" />
                     </Grid>
@@ -59,5 +69,8 @@
             <Button Content="{x:Bind Add.ActionText, Mode=OneWay}" Command="{x:Bind Add.DownloadCommand}"
                     Style="{StaticResource AccentButtonStyle}" />
         </StackPanel>
+
+        <!-- What the file's quantization is, from the same header. -->
+        <controls:QuantInfoCard Info="{x:Bind Add.Info, Mode=OneWay}" Visibility="{x:Bind Add.HasInfo, Mode=OneWay}" />
     </StackPanel>
 </UserControl>

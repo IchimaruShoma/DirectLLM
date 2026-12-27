@@ -285,9 +285,9 @@ internal static class ModelCommands
                 yield return $"{"",-17}{path}";
             }
         }
-        foreach (string note in rec.Notes)
+        foreach (RecommendationNote note in rec.Notes)
         {
-            yield return note;
+            yield return Recommender.NoteText(note);
         }
         yield return $"Speeds are {(rec.Rough ? "rough " : "")}estimates of decode at a short context on this PC, not measurements.";
         if (rec.All.Any(e => e.Error is null && Recommender.SpeculativeSpeed(e.TokensPerSecond, e.SpeculativeTokensPerSecond) is not null) ||

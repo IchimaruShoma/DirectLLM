@@ -20,6 +20,24 @@ public sealed partial class CatalogBrowserView : UserControl
     private void TableScroller_SizeChanged(object sender, Microsoft.UI.Xaml.SizeChangedEventArgs e) =>
         Table.Width = Math.Max(Table.MinWidth, e.NewSize.Width);
 
+    /// <summary>Fills a row's quantization menu: its variants, the shown one checked.</summary>
+    private void VariantMenu_Opening(object sender, object e)
+    {
+        var menu = (MenuFlyout)sender;
+        var row = (CatalogRowViewModel)((Microsoft.UI.Xaml.FrameworkElement)menu.Target).Tag;
+        menu.Items.Clear();
+        foreach (CatalogVariantViewModel variant in row.Variants)
+        {
+            menu.Items.Add(new ToggleMenuFlyoutItem
+            {
+                Text = row.MenuTextOf(variant),
+                IsChecked = variant == row.Selected,
+                Command = row.ChooseCommand,
+                CommandParameter = variant,
+            });
+        }
+    }
+
     // The filters are set from the selection events, so no binding has to convert the selected object.
     private void FamilyBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

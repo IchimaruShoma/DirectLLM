@@ -71,6 +71,10 @@
                                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                 <TextBlock Text="{x:Bind Name}" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <TextBlock Text="{x:Bind QuantText}" VerticalAlignment="Center" />
+                                    <controls:QuantInfoButton Info="{x:Bind Info}" />
+                                </StackPanel>
                                 <TextBlock Text="{x:Bind Reason}" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock Text="{x:Bind Size}" Style="{StaticResource CaptionTextBlockStyle}" Margin="0,6,0,0" />
@@ -98,7 +102,14 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{x:Bind Landing.StarterText, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind Landing.StarterText, Mode=OneWay}" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <TextBlock Text="{x:Bind Landing.StarterQuant, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <controls:QuantInfoButton Info="{x:Bind Landing.StarterInfo, Mode=OneWay}" />
+                        </StackPanel>
+                    </StackPanel>
                     <Button Grid.Column="1" x:Uid="Models_StarterDownload" Click="Starter_Click" />
                 </Grid>
             </Border>
@@ -193,8 +204,11 @@
                             <FontIcon Glyph="&#xE950;" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind Path}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <controls:QuantInfoButton Info="{x:Bind Info}" Visibility="{x:Bind HasInfo}" />
+                                </StackPanel>
                             </StackPanel>
                             <Button Grid.Column="2" Content="{x:Bind Action}" Command="{x:Bind UseCommand}" MinWidth="80" />
                         </Grid>

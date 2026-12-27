@@ -24,6 +24,16 @@ public enum FitKind
     Cpu,
 }
 
+/// <summary>What a recommendation says besides its picks.</summary>
+public enum RecommendationNote
+{
+    /// <summary>No model reaches <see cref="Recommender.FloorTokensPerSecond"/>: the pick is the starter model.</summary>
+    NoneUsable,
+
+    /// <summary>No model reaches <see cref="Recommender.ComfortTokensPerSecond"/>.</summary>
+    NoneComfortable,
+}
+
 /// <summary>The kind of disk holding the download folder (unknown counts as an SSD, with a rough estimate).</summary>
 public enum DiskKind
 {
@@ -99,6 +109,9 @@ public sealed record Estimate
     /// <summary>The plan the estimate comes from (null when planning failed: <see cref="Error"/>).</summary>
     internal PlacementPlan? Plan { get; init; }
 
+    /// <summary>What the file holds, from the header the plan was made with (null when it could not be read).</summary>
+    public QuantMix? Mix { get; init; }
+
     /// <summary>The cost model's decode estimate (tok/s), short context.</summary>
     public double TokensPerSecond { get; init; }
 
@@ -125,11 +138,14 @@ public sealed record Estimate
     /// <summary>The estimate the thresholds apply to: <see cref="TokensPerSecond"/> times the safety factor.</summary>
     public double Counted => TokensPerSecond * Recommender.SafetyFactor;
 
-    /// <summary>The fit in words, for a card's reason line.</summary>
+    /// <summary>A <see cref="FitKind.GpuRam"/> plan with every layer on the GPU: only experts are read from RAM.</summary>
+    internal bool OnlyExpertsInRam => Fit == FitKind.GpuRam && Plan is { IsMoe: true } p && p.GpuLayers == p.LayerCount;
+
+    /// <summary>The fit in words, in English (the app has its own strings).</summary>
     public string FitText => Error is not null ? "cannot be planned" : Fit switch
     {
         FitKind.Vram => "Fits entirely in VRAM",
-        FitKind.GpuRam => Plan is { IsMoe: true } && Plan.GpuLayers == Plan.LayerCount
+        FitKind.GpuRam => OnlyExpertsInRam
             ? "GPU, experts partly in RAM; no disk reads while writing"
             : "GPU and RAM; no disk reads while writing",
         FitKind.GpuRamDisk => "Larger than RAM: reads the SSD while writing",
@@ -190,8 +206,8 @@ public sealed record Recommendation
     /// <summary>The estimates use the fitted default cost model, not a calibration of this machine.</summary>
     public bool Rough { get; init; }
 
-    /// <summary>Lines to show under the picks (nothing comfortable, nothing above the floor).</summary>
-    public IReadOnlyList<string> Notes { get; init; } = [];
+    /// <summary>What to say under the picks (nothing comfortable, nothing above the floor).</summary>
+    public IReadOnlyList<RecommendationNote> Notes { get; init; } = [];
 
     public bool Same => MostCapable is not null && ReferenceEquals(MostCapable, BestExperience);
 }
@@ -234,13 +250,19 @@ public static class Recommender
     /// GPU and the CPU (a MoE model runs on the CPU when that is estimated faster), its decode estimate and fit.</summary>
     internal static Estimate Plan(CatalogEntry entry, HardwareInfo hardware)
     {
-        (PlacementPlan? plan, string? error) = PlanModel(entry.OpenHeader, hardware, ContextSize.Auto);
+        QuantMix? mix = null;
+        (PlacementPlan? plan, string? error) = PlanModel(() =>
+        {
+            GgufFile header = entry.OpenHeader();
+            mix = QuantMix.Of(header);
+            return header;
+        }, hardware, ContextSize.Auto);
         if (plan is null)
         {
-            return new Estimate { Entry = entry, Error = error, Fit = FitKind.Cpu };
+            return new Estimate { Entry = entry, Error = error, Fit = FitKind.Cpu, Mix = mix };
         }
         PlacementPlan? agent = PlanModel(entry.OpenHeader, hardware, ContextSize.AutoTarget(ContextSize.AgentTarget)).Plan;
-        return new Estimate { Entry = entry, Plan = plan, TokensPerSecond = plan.EstimatedTokensPerSecond, Fit = FitOf(plan), AgentPlan = agent };
+        return new Estimate { Entry = entry, Plan = plan, TokensPerSecond = plan.EstimatedTokensPerSecond, Fit = FitOf(plan), AgentPlan = agent, Mix = mix };
     }
 
     /// <summary>The plan of a model on this PC that is not in the catalog, from its own header.</summary>
@@ -332,15 +354,15 @@ public static class Recommender
         bool AgentOk(Estimate e) => Eligible(e) && e.AgentFit == AgentFit.Ok;
         bool AgentSlow(Estimate e) => Eligible(e) && e.AgentFit == AgentFit.Slow;
         Estimate? agents = PreferInstalled(all.FirstOrDefault(AgentOk), AgentOk) ?? PreferInstalled(all.FirstOrDefault(AgentSlow), AgentSlow);
-        var notes = new List<string>();
+        var notes = new List<RecommendationNote>();
         if (capable is null)
         {
             capable = all.Where(e => e.Entry.Starter && e.Error is null).MinBy(e => e.Entry.Size);
-            notes.Add($"No model reaches {FloorTokensPerSecond:F0} tok/s on this PC; the starter model is the one to try.");
+            notes.Add(RecommendationNote.NoneUsable);
         }
         if (comfortable is null)
         {
-            notes.Add("No model reaches a comfortable speed on this PC.");
+            notes.Add(RecommendationNote.NoneComfortable);
         }
         return new Recommendation
         {
@@ -353,6 +375,14 @@ public static class Recommender
             Notes = notes,
         };
     }
+
+    /// <summary>A note in English (the app has its own strings).</summary>
+    public static string NoteText(RecommendationNote note) => note switch
+    {
+        RecommendationNote.NoneUsable =>
+            $"No model reaches {FloorTokensPerSecond:F0} tok/s on this PC; the starter model is the one to try.",
+        _ => "No model reaches a comfortable speed on this PC.",
+    };
 
     /// <summary>An estimate rounded to two significant digits, as shown ("est. 41 tok/s").</summary>
     public static string Speed(double tokensPerSecond)

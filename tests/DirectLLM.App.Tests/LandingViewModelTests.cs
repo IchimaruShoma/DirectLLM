@@ -150,7 +150,7 @@ public class LandingViewModelTests
             SurveyLine = "Fake GPU", Calibrated = true, Starter = starter,
             Recommendation = new Recommendation { MostCapable = e, BestExperience = e, All = [e] },
             Installed = new Dictionary<string, string> { ["starter"] = path },
-            Library = [new LibraryModel(path, 600L << 20, "Qwen3-0.6B Q8_0")],
+            Library = [new LibraryModel(path, 600L << 20, "qwen3", starter)],
         };
         host.Plan = new PlanSummary
         {

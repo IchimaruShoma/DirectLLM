@@ -152,10 +152,12 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="PageTitle" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <DropDownButton x:Name="ModelButton" Grid.Column="1" x:Uid="Main_ModelButton"
-                                    ToolTipService.ToolTip="{x:Bind Shell.ModelName, Mode=OneWay}">
+                                    ToolTipService.ToolTip="{x:Bind Shell.ModelPath, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE950;" FontSize="14" />
                             <TextBlock Text="{x:Bind Shell.ModelName, Mode=OneWay}" TextTrimming="CharacterEllipsis" MaxWidth="340" />
+                            <TextBlock Text="{x:Bind Shell.ModelTag, Mode=OneWay}" Visibility="{x:Bind Shell.HasModelTag, Mode=OneWay}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                         <DropDownButton.Flyout>
                             <MenuFlyout x:Name="ModelMenu" Placement="BottomEdgeAlignedLeft" Opening="ModelMenu_Opening" />

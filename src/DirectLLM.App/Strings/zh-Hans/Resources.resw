@@ -16,7 +16,7 @@
     <value>{0} 已在这台电脑上。</value>
   </data>
   <data name="AddModel_BadInput" xml:space="preserve">
-    <value>请输入仓库（owner/name，可加 :QUANT）或 huggingface.co、hf.co 链接。</value>
+    <value>请输入仓库名（owner/name）或 huggingface.co、hf.co 链接。</value>
   </data>
   <data name="AddModel_CannotPlan" xml:space="preserve">
     <value>无法在这台电脑上规划：{0}</value>
@@ -31,7 +31,7 @@
     <value>在 DirectLLM 目录中（{0}）：固定到某个提交，并按目录中的 SHA-256 校验。</value>
   </data>
   <data name="AddModel_InputBox.PlaceholderText" xml:space="preserve">
-    <value>owner/name、owner/name:Q4_K_M 或 huggingface.co 链接</value>
+    <value>owner/name 或 huggingface.co 链接</value>
   </data>
   <data name="AddModel_ListButton.Content" xml:space="preserve">
     <value>列出文件</value>
@@ -67,7 +67,7 @@
     <value>{0}，共 {1} 个文件</value>
   </data>
   <data name="AddModel_Supported" xml:space="preserve">
-    <value>架构 {0}：此版本支持</value>
+    <value>DirectLLM 可以运行这类模型（架构 {0}）。</value>
   </data>
   <data name="AddModel_Unsupported" xml:space="preserve">
     <value>无法在此运行：{0}</value>
@@ -1103,7 +1103,7 @@
     <value>{0} 已就绪</value>
   </data>
   <data name="Notify_DownloadReadyMessage" xml:space="preserve">
-    <value>已下载并校验，{0}。</value>
+    <value>已下载并校验：{0}。</value>
   </data>
   <data name="Notify_LoadFailed" xml:space="preserve">
     <value>无法加载 {0}</value>
@@ -2151,5 +2151,233 @@
   </data>
   <data name="Agents_Yaml_NotAList" xml:space="preserve">
     <value>它不是可以直接追加条目的普通 YAML 列表。</value>
+  </data>
+  <data name="Estimate_Speed" xml:space="preserve">
+    <value>{0} tok/s</value>
+  </data>
+  <data name="Estimate_SpeedSpeculative" xml:space="preserve">
+    <value>{0} tok/s（推测解码时 {1}）</value>
+  </data>
+  <data name="Fit_Vram" xml:space="preserve">
+    <value>显存</value>
+  </data>
+  <data name="Fit_GpuRam" xml:space="preserve">
+    <value>显卡 + 内存</value>
+  </data>
+  <data name="Fit_GpuRamDisk" xml:space="preserve">
+    <value>显卡 + 内存 + 磁盘</value>
+  </data>
+  <data name="Fit_RamDisk" xml:space="preserve">
+    <value>内存 + 磁盘</value>
+  </data>
+  <data name="Fit_Cpu" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Fit_VramSentence" xml:space="preserve">
+    <value>全部放入显存</value>
+  </data>
+  <data name="Fit_ExpertsRamSentence" xml:space="preserve">
+    <value>在显卡上运行，部分专家放在内存；生成时不读磁盘</value>
+  </data>
+  <data name="Fit_GpuRamSentence" xml:space="preserve">
+    <value>使用显卡和内存；生成时不读磁盘</value>
+  </data>
+  <data name="Fit_GpuRamDiskSentence" xml:space="preserve">
+    <value>超出内存容量：生成时需要读取 SSD</value>
+  </data>
+  <data name="Fit_RamDiskSentence" xml:space="preserve">
+    <value>在 CPU 上运行，生成时需要读取 SSD</value>
+  </data>
+  <data name="Fit_CpuSentence" xml:space="preserve">
+    <value>在 CPU 上运行</value>
+  </data>
+  <data name="Models_NoneUsable" xml:space="preserve">
+    <value>这台电脑上没有模型能达到 {0} tok/s，可以先试试入门模型。</value>
+  </data>
+  <data name="Models_NoneComfortable" xml:space="preserve">
+    <value>这台电脑上没有模型能达到流畅的速度。</value>
+  </data>
+  <data name="Catalog_SpeculationNote" xml:space="preserve">
+    <value>括号内是使用推测解码时的速度，模型自带草稿头时默认启用；提升多少取决于文本（代码最多，非英语文章最少）。</value>
+  </data>
+  <data name="Catalog_VariantDefault" xml:space="preserve">
+    <value>{0}（默认）</value>
+  </data>
+  <data name="Catalog_VariantName" xml:space="preserve">
+    <value>{0}，量化：{1}</value>
+  </data>
+  <data name="Catalog_OtherDownload" xml:space="preserve">
+    <value>{0}：{1}</value>
+  </data>
+  <data name="Plan_LabelQuant" xml:space="preserve">
+    <value>量化</value>
+  </data>
+  <data name="Plan_Speed" xml:space="preserve">
+    <value>预计 {0}</value>
+  </data>
+  <data name="Plan_SpeedRough" xml:space="preserve">
+    <value>粗略估计 {0}</value>
+  </data>
+  <data name="Plan_SpeedAndCpu" xml:space="preserve">
+    <value>{0}（仅用 CPU：{1} tok/s）</value>
+  </data>
+  <data name="AddModel_RecommendedBadge.Text" xml:space="preserve">
+    <value>推荐</value>
+  </data>
+  <data name="AddModel_NoMatch" xml:space="preserve">
+    <value>{0} 中没有与 {1} 对应的 GGUF 文件，请从列表中选择。</value>
+  </data>
+  <data name="AddModel_SeveralMatch" xml:space="preserve">
+    <value>{0} 中有多个 GGUF 文件与 {1} 对应，请从列表中选择。</value>
+  </data>
+  <data name="Quant_BitsPerWeight" xml:space="preserve">
+    <value>{0:0.0} 位/权重</value>
+  </data>
+  <data name="Quant_About" xml:space="preserve">
+    <value>{0} 的说明</value>
+  </data>
+  <data name="Quant_NoTag" xml:space="preserve">
+    <value>文件名中没有量化标签</value>
+  </data>
+  <data name="Quant_Title" xml:space="preserve">
+    <value>{0}：{1}</value>
+  </data>
+  <data name="Quant_NameBlock" xml:space="preserve">
+    <value>{0} 位分块量化，仅缩放</value>
+  </data>
+  <data name="Quant_NameBlockOffset" xml:space="preserve">
+    <value>{0} 位分块量化，缩放加偏移</value>
+  </data>
+  <data name="Quant_NameK" xml:space="preserve">
+    <value>{0} 位 K 量化</value>
+  </data>
+  <data name="Quant_NameI" xml:space="preserve">
+    <value>{0} 位 IQ 量化</value>
+  </data>
+  <data name="Quant_NameMxfp4" xml:space="preserve">
+    <value>4 位浮点（MXFP4）</value>
+  </data>
+  <data name="Quant_NameTernary" xml:space="preserve">
+    <value>三值量化</value>
+  </data>
+  <data name="Quant_NameFloat" xml:space="preserve">
+    <value>{0} 位浮点，未量化</value>
+  </data>
+  <data name="Quant_SizeXXS" xml:space="preserve">
+    <value>超小</value>
+  </data>
+  <data name="Quant_SizeXS" xml:space="preserve">
+    <value>特小</value>
+  </data>
+  <data name="Quant_SizeS" xml:space="preserve">
+    <value>小</value>
+  </data>
+  <data name="Quant_SizeM" xml:space="preserve">
+    <value>中</value>
+  </data>
+  <data name="Quant_SizeL" xml:space="preserve">
+    <value>大</value>
+  </data>
+  <data name="Quant_SizeXL" xml:space="preserve">
+    <value>特大</value>
+  </data>
+  <data name="Quant_SizeNL" xml:space="preserve">
+    <value>非线性</value>
+  </data>
+  <data name="Quant_TitleMix" xml:space="preserve">
+    <value>{0}，{1}（{2}）档混合</value>
+  </data>
+  <data name="Quant_TitleSize" xml:space="preserve">
+    <value>{0}，{1}（{2}）</value>
+  </data>
+  <data name="Quant_TitleMoe" xml:space="preserve">
+    <value>{0}，用于混合专家（MoE）模型的混合</value>
+  </data>
+  <data name="Quant_MethodBlock" xml:space="preserve">
+    <value>权重分成小块，存成 {0} 位整数，每块有一个缩放，没有偏移。</value>
+  </data>
+  <data name="Quant_MethodBlockOffset" xml:space="preserve">
+    <value>权重分成小块，存成 {0} 位整数，每块有自己的缩放和偏移。</value>
+  </data>
+  <data name="Quant_MethodK" xml:space="preserve">
+    <value>权重分成小块，存成 {0} 位整数，每块有自己的缩放，缩放本身也压缩成小整数。</value>
+  </data>
+  <data name="Quant_MethodKOffset" xml:space="preserve">
+    <value>权重分成小块，存成 {0} 位整数，每块有自己的缩放和偏移，它们本身也压缩成小整数。</value>
+  </data>
+  <data name="Quant_MethodCodebook" xml:space="preserve">
+    <value>权重按小组存储，每组对应固定码本中的一个条目，再按块缩放。</value>
+  </data>
+  <data name="Quant_MethodNonLinear" xml:space="preserve">
+    <value>每个权重存成 4 位索引，指向固定表中 16 个间隔不均匀的值，每块有自己的缩放。</value>
+  </data>
+  <data name="Quant_MethodMxfp4" xml:space="preserve">
+    <value>权重分成小块，存成 4 位浮点数，每块有一个 2 的幂次缩放。</value>
+  </data>
+  <data name="Quant_MethodTernary" xml:space="preserve">
+    <value>每个权重只存为 -1、0 或 1，每块有一个缩放。</value>
+  </data>
+  <data name="Quant_MethodFloat" xml:space="preserve">
+    <value>权重保留为 {0} 位浮点数，不做量化。</value>
+  </data>
+  <data name="Quant_MixK" xml:space="preserve">
+    <value>后缀是混合的档位：一部分张量可能改用其他类型，S、M、L 的文件依次变大。</value>
+  </data>
+  <data name="Quant_MixI" xml:space="preserve">
+    <value>后缀是 {0} 位这一级内的大小：XXS、XS、S、M 的文件依次变大。</value>
+  </data>
+  <data name="Quant_MixMoe" xml:space="preserve">
+    <value>后缀 _MOE 表示专为混合专家（MoE）模型准备的混合。</value>
+  </data>
+  <data name="Quant_MixOwn" xml:space="preserve">
+    <value>UD- 表示发布者使用自己的混合方案，实际内容见“此文件”。</value>
+  </data>
+  <data name="Quant_CostLevels" xml:space="preserve">
+    <value>按 {0} 位存储的权重在块内最多只有 {1} 档取值，输出会与原始模型有偏差；位数越少，偏差通常越大。</value>
+  </data>
+  <data name="Quant_CostCodebook" xml:space="preserve">
+    <value>每组权重只能取码本里已有的组合，输出会与原始模型有偏差；位数越少，偏差通常越大。</value>
+  </data>
+  <data name="Quant_CostTernary" xml:space="preserve">
+    <value>每个权重在块内只有 3 档取值，除非模型本来就用三值权重训练，否则输出会与原始模型有偏差。</value>
+  </data>
+  <data name="Quant_CostNone" xml:space="preserve">
+    <value>没有量化带来的损失；代价是文件更大，占用更多内存和带宽。</value>
+  </data>
+  <data name="Quant_Share" xml:space="preserve">
+    <value>{0}% {1}</value>
+  </data>
+  <data name="Quant_Average" xml:space="preserve">
+    <value>平均 {0}</value>
+  </data>
+  <data name="Quant_FileSeparator" xml:space="preserve">
+    <value>；</value>
+  </data>
+  <data name="Quant_CompareSmaller" xml:space="preserve">
+    <value>比 {0} 小 {1}%</value>
+  </data>
+  <data name="Quant_CompareLarger" xml:space="preserve">
+    <value>比 {0} 大 {1}%</value>
+  </data>
+  <data name="Quant_CompareSame" xml:space="preserve">
+    <value>与 {0} 大小相近</value>
+  </data>
+  <data name="Quant_CompareSpeed" xml:space="preserve">
+    <value>{0}，本机预计 {1} 对 {2} tok/s</value>
+  </data>
+  <data name="Quant_CompareSpeedRough" xml:space="preserve">
+    <value>{0}，本机粗略估计 {1} 对 {2} tok/s</value>
+  </data>
+  <data name="Quant_HeadMethod.Text" xml:space="preserve">
+    <value>方法</value>
+  </data>
+  <data name="Quant_HeadFile.Text" xml:space="preserve">
+    <value>此文件</value>
+  </data>
+  <data name="Quant_HeadCost.Text" xml:space="preserve">
+    <value>代价</value>
+  </data>
+  <data name="Quant_HeadCompare.Text" xml:space="preserve">
+    <value>对比</value>
   </data>
 </root>

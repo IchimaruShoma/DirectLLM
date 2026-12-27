@@ -11,7 +11,7 @@ namespace DirectLLM.App.ViewModels;
 /// <summary>One of the two recommendation cards (or the starter line): a catalog entry with its estimate on this PC,
 /// and Download or Use.</summary>
 public sealed partial class PickViewModel(LandingViewModel owner, string title, string reason, CatalogEntry entry, Estimate? estimate,
-    string? installedPath, bool rough) : ObservableObject
+    QuantInfoViewModel info, string quantText, string? installedPath, bool rough) : ObservableObject
 {
     public string Title { get; } = title;
 
@@ -19,7 +19,12 @@ public sealed partial class PickViewModel(LandingViewModel owner, string title, 
     public string Reason { get; } = reason;
 
     public CatalogEntry Entry { get; } = entry;
-    public string Name => $"{Entry.Name} {Entry.Quant}";
+    public string Name => Entry.Name;
+
+    /// <summary>"Q4_K_M · 4.9 bits/weight", with the publisher when the catalog has the same quantization from two.</summary>
+    public string QuantText { get; } = quantText;
+
+    public QuantInfoViewModel Info { get; } = info;
 
     /// <summary>"0.6 GB download" or "0.6 GB on disk".</summary>
     public string Size => InstalledPath is null
@@ -27,9 +32,7 @@ public sealed partial class PickViewModel(LandingViewModel owner, string title, 
         : Loc.Format("Models_PickSizeOnDisk", Format.Bytes(Entry.Size));
 
     /// <summary>"est. 240 tok/s · fits in VRAM".</summary>
-    public string Speed => estimate is null ? "" :
-        rough ? Loc.Format("Models_EstimateRough", estimate.SpeedText, estimate.FitText)
-        : Loc.Format("Models_Estimate", estimate.SpeedText, estimate.FitText);
+    public string Speed => estimate is null ? "" : EstimateText.Line(estimate, rough);
 
     public string? InstalledPath { get; } = installedPath;
     public bool IsInstalled => InstalledPath is not null;
@@ -57,20 +60,24 @@ public sealed partial class DownloadViewModel : ObservableObject
 
     /// <param name="id">The catalog id, or for a file added from Hugging Face "hf:" with its repository and
     /// name.</param>
-    /// <param name="note">Shown under the name: "Not from the DirectLLM catalog" for a pasted repository.</param>
-    public DownloadViewModel(LandingViewModel owner, string id, string name, DownloadRequest request, string? note = null)
+    /// <param name="note">Shown beside the name: a catalog model's quantization, or "not from the DirectLLM catalog" for
+    /// a pasted repository.</param>
+    /// <param name="quant">A catalog model's quantization tag; other names are file names, which have it.</param>
+    public DownloadViewModel(LandingViewModel owner, string id, string name, DownloadRequest request, string? note = null, string? quant = null)
     {
         _owner = owner;
         Id = id;
         Name = name;
         Request = request;
         Note = note;
+        Quant = quant;
     }
 
     public string Id { get; }
     public DownloadRequest Request { get; }
     public string Name { get; }
     public string? Note { get; }
+    public string? Quant { get; }
     public bool HasNote => Note is not null;
 
     [ObservableProperty]
@@ -183,11 +190,18 @@ public sealed partial class DownloadViewModel : ObservableObject
 }
 
 /// <summary>A model in the library list.</summary>
-public sealed partial class LibraryItemViewModel(LandingViewModel owner, LibraryModel model, bool inUse) : ObservableObject
+public sealed partial class LibraryItemViewModel(LandingViewModel owner, LibraryModel model, ModelLabel label,
+    QuantInfoViewModel? info, bool inUse) : ObservableObject
 {
     public string Path => model.Path;
-    public string Name => model.Name;
-    public string Detail => $"{Format.Bytes(model.Size)}{(model.Detail is { } d ? $"  ·  {d}" : "")}";
+    public string Name => label.Title;
+
+    /// <summary>A catalog model's quantization, or another file's architecture, and the size.</summary>
+    public string Detail => string.Join(" · ", new[] { info?.Summary ?? model.Arch, Format.Bytes(model.Size) }.OfType<string>());
+
+    /// <summary>The quantization's explanation; null for a file outside the catalog.</summary>
+    public QuantInfoViewModel? Info => info;
+    public bool HasInfo => info is not null;
     public bool InUse { get; } = inUse;
     public string Action => InUse ? Loc.Get("Models_InUse") : Loc.Get("Models_Use");
 
@@ -261,12 +275,14 @@ public sealed partial class LandingViewModel : ObservableObject
 
     /// <summary>"New here? Start with the small starter model" (hidden once it is on this PC).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasStarter), nameof(StarterText))]
+    [NotifyPropertyChangedFor(nameof(HasStarter), nameof(StarterText), nameof(StarterQuant), nameof(StarterInfo))]
     public partial PickViewModel? Starter { get; private set; }
 
     public bool HasStarter => Starter is not null;
 
     public string StarterText => Starter is { } s ? Loc.Format("Models_StarterText", s.Name, s.Size) : "";
+    public string StarterQuant => Starter?.QuantText ?? "";
+    public QuantInfoViewModel? StarterInfo => Starter?.Info;
 
     public ObservableCollection<DownloadViewModel> Downloads { get; } = [];
     public ObservableCollection<LibraryItemViewModel> Library { get; } = [];
@@ -404,7 +420,7 @@ public sealed partial class LandingViewModel : ObservableObject
         Recommendation rec = data.Recommendation;
         Picks.Clear();
         PickViewModel Pick(string title, string reason, Estimate e) =>
-            new(this, title, reason, e.Entry, e, data.Installed.GetValueOrDefault(e.Entry.Id), rec.Rough);
+            new(this, title, reason, e.Entry, e, InfoOf(e.Entry), QuantText(e.Entry), data.Installed.GetValueOrDefault(e.Entry.Id), rec.Rough);
         if (rec.Same && rec.MostCapable is { } both)
         {
             Picks.Add(Pick(Loc.Get("Models_PickRecommended"), Loc.Get("Models_PickRecommendedReason"), both));
@@ -421,16 +437,30 @@ public sealed partial class LandingViewModel : ObservableObject
             }
         }
         Notes.Clear();
-        foreach (string note in rec.Notes)
+        foreach (RecommendationNote note in rec.Notes)
         {
-            Notes.Add(note);
+            Notes.Add(EstimateText.Note(note));
         }
         Starter = data.Starter is { } s && !data.Installed.ContainsKey(s.Id) && Picks.All(p => p.Entry.Id != s.Id)
             ? new PickViewModel(this, Loc.Get("Models_PickStarter"), Loc.Get("Models_PickStarterReason"), s,
-                rec.All.FirstOrDefault(e => e.Entry.Id == s.Id), null, rec.Rough)
+                rec.All.FirstOrDefault(e => e.Entry.Id == s.Id), InfoOf(s), QuantText(s), null, rec.Rough)
             : null;
+        _shell.SetLibrary(data.Library);
         FillLibrary();
     }
+
+    /// <summary>The explanation of <paramref name="entry"/>'s quantization, with what the survey read from its header.</summary>
+    private QuantInfoViewModel InfoOf(CatalogEntry entry) =>
+        _data?.Recommendation is { } rec && rec.All.FirstOrDefault(e => e.Entry.Id == entry.Id) is { } estimate
+            ? QuantInfoViewModel.Of(estimate, rec.All, rec.Rough)
+            : new QuantInfoViewModel(entry.Quant, null, entry.Size);
+
+    /// <summary>"Q4_K_M · 4.9 bits/weight", and the publisher when the catalog has this model and tag from another one
+    /// too.</summary>
+    private string QuantText(CatalogEntry entry) =>
+        _data?.Recommendation.All.Any(e => e.Entry.Id != entry.Id && e.Entry.Name == entry.Name && e.Entry.Quant == entry.Quant) == true
+            ? $"{InfoOf(entry).Summary} · {ModelNames.PublisherOf(entry)}"
+            : InfoOf(entry).Summary;
 
     private void FillLibrary()
     {
@@ -439,11 +469,10 @@ public sealed partial class LandingViewModel : ObservableObject
         {
             foreach (LibraryModel m in _data.Library)
             {
-                Library.Add(new LibraryItemViewModel(this, m, string.Equals(m.Path, _shell.ModelPath, StringComparison.OrdinalIgnoreCase)));
+                Library.Add(new LibraryItemViewModel(this, m, _shell.LabelOf(m.Path), m.Entry is { } e ? InfoOf(e) : null, string.Equals(m.Path, _shell.ModelPath, StringComparison.OrdinalIgnoreCase)));
             }
         }
         HasLibrary = Library.Count > 0;
-        _shell.LibraryModels = Library.Select(l => l.Path).ToArray();
     }
 
     /// <summary>Use from a card, the library or a finished download: the plan dialog, then Use or Load now.</summary>
@@ -451,7 +480,7 @@ public sealed partial class LandingViewModel : ObservableObject
 
     /// <summary>Starts downloading <paramref name="entry"/> (or shows the download already running).</summary>
     public Task DownloadAsync(CatalogEntry entry) =>
-        Download(entry.Id, $"{entry.Name} {entry.Quant}", () => Models.Request(entry));
+        Download(entry.Id, entry.Name, () => Models.Request(entry), QuantText(entry), entry.Quant);
 
     /// <summary>Starts a download that "Add from Hugging Face" checked: a catalog file gets the catalog's id (and
     /// pinned download), any other file is marked as not from the catalog.</summary>
@@ -469,13 +498,13 @@ public sealed partial class LandingViewModel : ObservableObject
     /// state).</summary>
     public DownloadViewModel? FindDownload(string id) => Downloads.FirstOrDefault(d => d.Id == id);
 
-    private Task Download(string id, string name, Func<DownloadRequest> request, string? note = null)
+    private Task Download(string id, string name, Func<DownloadRequest> request, string? note = null, string? quant = null)
     {
         if (FindDownload(id) is { } existing)
         {
             return existing.IsPaused || existing.State == DownloadState.Failed ? StartAsync(existing) : Task.CompletedTask;
         }
-        var item = new DownloadViewModel(this, id, name, request(), note);
+        var item = new DownloadViewModel(this, id, name, request(), note, quant);
         Downloads.Insert(0, item);
         HasDownloads = true;
         DownloadsChanged?.Invoke();
@@ -490,7 +519,7 @@ public sealed partial class LandingViewModel : ObservableObject
     /// <summary>A download finished and was verified (a notification says so).</summary>
     public event Action<DownloadViewModel>? DownloadFinished;
 
-    /// <summary>The catalog browser: every catalog entry with its estimate and fit on this PC, filtered by family and
+    /// <summary>The catalog browser: every catalog model with its estimate and fit on this PC, filtered by family and
     /// size. Use closes it first (the plan dialog is a dialog too).</summary>
     [RelayCommand]
     private async Task BrowseCatalogAsync()

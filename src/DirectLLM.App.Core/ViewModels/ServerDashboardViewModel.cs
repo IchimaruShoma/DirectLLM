@@ -183,7 +183,7 @@ public sealed partial class ServerDashboardViewModel : ObservableObject
     public bool HasTopPick => TopPick is not null;
 
     /// <summary>"Qwen3 8B Q4_K_M · 5.0 GB download · about 40 tok/s".</summary>
-    public string TopPickText => TopPick is { } p ? string.Join(" · ", new[] { p.Name, p.Size, p.Speed }.Where(x => x.Length > 0)) : "";
+    public string TopPickText => TopPick is { } p ? string.Join(" · ", new[] { p.Name, p.QuantText, p.Size, p.Speed }.Where(x => x.Length > 0)) : "";
 
     public string TopPickAction => TopPick?.Action ?? "";
 
@@ -280,7 +280,7 @@ public sealed partial class ServerDashboardViewModel : ObservableObject
             : ServerDot.Listening;
         OnPropertyChanged(nameof(HasServerError));
         OnPropertyChanged(nameof(ToggleText));
-        ModelLine = _shell.HasModel ? $"{_shell.ModelName} · {_shell.StateText}" : Loc.Get("Dashboard_NoModel");
+        ModelLine = _shell.HasModel ? $"{_shell.ModelLine} · {_shell.StateText}" : Loc.Get("Dashboard_NoModel");
         ModelDetail = ModelMissing ? Loc.Get("Dashboard_FileNotFound")
             : _shell.State switch
             {
@@ -645,7 +645,7 @@ public sealed partial class ServerDashboardViewModel : ObservableObject
                 Context = ContextSize.AutoTarget(ContextSize.AgentTarget).ToString(),
             };
         }
-        var plan = new PlanViewModel(path);
+        var plan = new PlanViewModel(path, _shell.LabelOf(path));
         Task planning = plan.LoadAsync(_shell.Host);
         PlanChoice choice = await _dialogs.ShowPlanAsync(plan);
         await planning;

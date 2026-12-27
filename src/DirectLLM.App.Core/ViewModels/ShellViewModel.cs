@@ -10,9 +10,10 @@ using DirectLLM.Hosting;
 namespace DirectLLM.App.ViewModels;
 
 /// <summary>A model file the picker offers: downloaded or opened.</summary>
-public sealed record ModelChoice(string Path, bool InUse)
+public sealed record ModelChoice(string Path, ModelLabel Label, bool InUse)
 {
-    public string Name => Gguf.GgufFile.ModelName(Path);
+    /// <summary>"Qwen3-8B · Q4_K_M", or a file name.</summary>
+    public string Name => Label.Line;
     public bool Exists => File.Exists(Path);
     public string Size => Exists ? Models.Format.Bytes(new FileInfo(Path).Length) : Loc.Get("Shell_FileNotFound");
 }
@@ -74,8 +75,33 @@ public sealed partial class ShellViewModel : ObservableObject
     /// screen's library).</summary>
     public ObservableCollection<ModelChoice> Choices { get; } = [];
 
-    /// <summary>Downloaded models from the library (the landing screen sets them).</summary>
-    public IReadOnlyList<string> LibraryModels { get; set; } = [];
+    private IReadOnlyList<string> _library = [];
+
+    /// <summary>How the app shows model files (<see cref="LabelOf"/>).</summary>
+    public ModelNames Names { get; } = new();
+
+    /// <summary>The library of the landing screen's survey: the models the picker lists, and what they are.</summary>
+    public void SetLibrary(IReadOnlyList<LibraryModel> library)
+    {
+        _library = library.Select(m => m.Path).ToArray();
+        Names.Learn(library);
+        RefreshChoices();
+        RefreshLabel();
+    }
+
+    /// <summary>The models the app knows: the one in use, the opened files, the library.</summary>
+    private IEnumerable<string> KnownModels => (_host.ModelPath is { } p ? new[] { p } : [])
+        .Concat(Settings.OpenedModels).Concat(_library).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The name to show for the model at <paramref name="path"/>.</summary>
+    public ModelLabel LabelOf(string path) => Names.Label(path, KnownModels);
+
+    private void RefreshLabel()
+    {
+        ModelLabel? label = _host.ModelPath is { } p ? LabelOf(p) : null;
+        ModelTag = label?.Tag;
+        ModelName = label?.Title ?? Loc.Get("Shell_NoModel");
+    }
 
     [ObservableProperty]
     public partial HostState State { get; private set; }
@@ -87,6 +113,16 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>The model in use, or "No model".</summary>
     [ObservableProperty]
     public partial string ModelName { get; private set; } = "";
+
+    /// <summary>The quantization tag of a catalog model in use, unless <see cref="ModelName"/> has it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasModelTag))]
+    public partial string? ModelTag { get; private set; }
+
+    public bool HasModelTag => ModelTag is not null;
+
+    /// <summary>"Qwen3-8B · Q4_K_M": the name and the tag in one line.</summary>
+    public string ModelLine => ModelTag is null ? ModelName : $"{ModelName} · {ModelTag}";
 
     [ObservableProperty]
     public partial bool HasModel { get; private set; }
@@ -191,7 +227,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _lastState = state;
         ModelPath = _host.ModelPath;
         HasModel = ModelPath is not null;
-        ModelName = _host.ModelPath is { } p ? Gguf.GgufFile.ModelName(p) : Loc.Get("Shell_NoModel");
+        RefreshLabel();
         IsBusy = state is HostState.Calibrating or HostState.Loading;
         LoadPercent = state == HostState.Loading && _host.LoadFraction is { } f ? Math.Round(f * 100, 1) : null;
         IsLoaded = state is HostState.Ready or HostState.Generating;
@@ -227,13 +263,10 @@ public sealed partial class ShellViewModel : ObservableObject
     public void RefreshChoices()
     {
         string? inUse = _host.ModelPath;
-        IEnumerable<string> paths = (inUse is null ? [] : new[] { inUse })
-            .Concat(Settings.OpenedModels).Concat(LibraryModels)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
         Choices.Clear();
-        foreach (string p in paths)
+        foreach (string p in KnownModels)
         {
-            Choices.Add(new ModelChoice(p, string.Equals(p, inUse, StringComparison.OrdinalIgnoreCase)));
+            Choices.Add(new ModelChoice(p, LabelOf(p), string.Equals(p, inUse, StringComparison.OrdinalIgnoreCase)));
         }
     }
 
@@ -255,7 +288,7 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             return;
         }
-        var plan = new PlanViewModel(path);
+        var plan = new PlanViewModel(path, LabelOf(path));
         Task planning = plan.LoadAsync(_host);
         PlanChoice choice = await _dialogs.ShowPlanAsync(plan);
         await planning;

@@ -8,10 +8,20 @@ using DirectLLM.Models;
 namespace DirectLLM.App.ViewModels;
 
 /// <summary>A GGUF model of a repository in the Add dialog: one file or a shard set.</summary>
-public sealed record HubFileViewModel(GgufChoice Choice)
+public sealed partial class HubFileViewModel(GgufChoice choice, bool recommended) : ObservableObject
 {
+    public GgufChoice Choice { get; } = choice;
     public string Name => Choice.Name;
-    public string Quant => Choice.Quant ?? "";
+
+    /// <summary>The quantization tag, or the file name without one.</summary>
+    public string Title => Choice.Quant ?? Name;
+
+    /// <summary>The file name is not the title: it shows under it.</summary>
+    public bool HasFileName => Choice.Quant is not null;
+
+    /// <summary>The one to take without a preference, until its header says this build cannot run it.</summary>
+    [ObservableProperty]
+    public partial bool IsRecommended { get; internal set; } = recommended;
 
     /// <summary>"19.9 GiB" or "34.7 GiB in 3 files".</summary>
     public string Size => Choice.Files.Count > 1 ? Loc.Format("AddModel_SizeInFiles", Format.Bytes(Choice.Size), Choice.Files.Count) : Format.Bytes(Choice.Size);
@@ -25,7 +35,6 @@ public sealed partial class AddModelViewModel(IModelService models) : Observable
 {
     private CancellationTokenSource? _cts;
     private HubListing? _listing;
-    private string? _preselectQuant, _preselectFile;
 
     /// <summary>What the user pasted.</summary>
     [ObservableProperty]
@@ -67,7 +76,7 @@ public sealed partial class AddModelViewModel(IModelService models) : Observable
     /// <summary>The header check of <see cref="Selected"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCheck), nameof(CheckText), nameof(PlanText), nameof(SourceText), nameof(ActionText),
-        nameof(IsSupported))]
+        nameof(IsSupported), nameof(Info), nameof(HasInfo))]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand))]
     public partial HubCheck? Check { get; private set; }
 
@@ -75,7 +84,8 @@ public sealed partial class AddModelViewModel(IModelService models) : Observable
 
     public bool IsSupported => Check is { Unsupported: null };
 
-    /// <summary>"qwen35 · supported" or "Not supported: …".</summary>
+    /// <summary>"DirectLLM can run this model (architecture qwen35)" or "Cannot run here: …". How well it runs is
+    /// <see cref="PlanText"/>'s to say.</summary>
     public string CheckText => Check switch
     {
         null => "",
@@ -86,8 +96,12 @@ public sealed partial class AddModelViewModel(IModelService models) : Observable
     /// <summary>"est. 41 tok/s · GPU, experts partly in RAM" from the plan on this PC.</summary>
     public string PlanText => Check?.Estimate is not { } e ? ""
         : e.Error is { } err ? Loc.Format("AddModel_CannotPlan", err)
-        : Check.Rough ? Loc.Format("Models_EstimateRough", e.SpeedText, e.FitText)
-        : Loc.Format("Models_Estimate", e.SpeedText, e.FitText);
+        : EstimateText.Line(e, Check.Rough);
+
+    /// <summary>The explanation of the file's quantization.</summary>
+    public QuantInfoViewModel? Info => Check is { } c ? new QuantInfoViewModel(c.Choice.Quant, c.Mix, c.Choice.Size) : null;
+
+    public bool HasInfo => HasCheck;
 
     /// <summary>Whether the file comes from the catalog (pinned) or from a pasted repository (verified against the
     /// endpoint's hash only).</summary>
@@ -114,7 +128,7 @@ public sealed partial class AddModelViewModel(IModelService models) : Observable
     private bool CanList() => !IsBusy && Input.Trim().Length > 0;
 
     /// <summary>Parses the input and lists the repository's GGUF files; a quant or file in the input is
-    /// preselected (and checked), as is a repository's only model.</summary>
+    /// preselected (and checked), else the recommended one.</summary>
     [RelayCommand(CanExecute = nameof(CanList))]
     private async Task ListAsync()
     {
@@ -151,9 +165,10 @@ public sealed partial class AddModelViewModel(IModelService models) : Observable
         {
             IsBusy = false;
         }
-        foreach (GgufChoice c in _listing.Choices)
+        GgufChoice? recommended = reference.Quant is null && reference.File is null ? RepoFiles.Recommended(_listing.Choices) : null;
+        foreach (GgufChoice c in _listing.Choices.OrderBy(c => c.Size))
         {
-            Files.Add(new HubFileViewModel(c));
+            Files.Add(new HubFileViewModel(c, c == recommended));
         }
         HasFiles = Files.Count > 0;
         if (!HasFiles)
@@ -165,30 +180,21 @@ public sealed partial class AddModelViewModel(IModelService models) : Observable
         string commit = _listing.Commit[..Math.Min(10, _listing.Commit.Length)];
         Status = Files.Count == 1 ? Loc.Format("AddModel_ListedOne", repo, commit, Files.Count)
             : Loc.Format("AddModel_ListedOther", repo, commit, Files.Count);
-        (_preselectQuant, _preselectFile) = (reference.Quant, reference.File);
-        Selected = Preselect();
+        Selected = Files.FirstOrDefault(f => f.IsRecommended) ?? Requested(reference);
     }
 
-    private HubFileViewModel? Preselect()
+    /// <summary>The file the reference names; null, with the reason in <see cref="Error"/>, when it is not there or
+    /// several match.</summary>
+    private HubFileViewModel? Requested(ModelReference reference)
     {
-        if (_listing is null)
+        IReadOnlyList<GgufChoice> matches = RepoFiles.Matches(_listing!.Choices, reference.Quant, reference.File);
+        if (matches.Count == 1)
         {
-            return null;
+            return Files.First(f => f.Choice == matches[0]);
         }
-        try
-        {
-            GgufChoice choice = RepoFiles.Select(_listing.Choices, _listing.Repo, _preselectQuant, _preselectFile);
-            return Files.FirstOrDefault(f => f.Choice == choice);
-        }
-        catch (DownloadException e)
-        {
-            // Asked for a quant or file that is not there: say so; nothing to preselect otherwise.
-            if (_preselectQuant is not null || _preselectFile is not null)
-            {
-                Error = e.Message;
-            }
-            return null;
-        }
+        string what = reference.File ?? reference.Quant!;
+        Error = matches.Count == 0 ? Loc.Format("AddModel_NoMatch", reference.Repo, what) : Loc.Format("AddModel_SeveralMatch", reference.Repo, what);
+        return null;
     }
 
     private async Task CheckAsync(HubFileViewModel file)
@@ -207,6 +213,7 @@ public sealed partial class AddModelViewModel(IModelService models) : Observable
             if (Selected == file)
             {
                 Check = check;
+                file.IsRecommended &= check.Unsupported is null;
                 Status = check.InstalledPath is not null ? Loc.Format("AddModel_AlreadyHere", file.Name) : Loc.Format("AddModel_FileSize", file.Name, file.Size);
             }
         }

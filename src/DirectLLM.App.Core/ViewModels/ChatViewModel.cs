@@ -143,7 +143,7 @@ public sealed partial class MessageViewModel : ObservableObject
         ? Loc.Get("Chat_Thinking")
         : Loc.Format("Chat_ThoughtFor", Math.Max(1, Math.Round(ThoughtSeconds.Value)).ToString(CultureInfo.InvariantCulture));
 
-    /// <summary>"Waiting for 1 request", "Loading Qwen3-0.6B-Q8_0…", "Reading the prompt…" before the first token.</summary>
+    /// <summary>"Waiting for 1 request", "Loading Qwen3-0.6B…", "Reading the prompt…" before the first token.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProgress))]
     public partial string? Progress { get; set; }
@@ -257,7 +257,7 @@ public sealed partial class ChatViewModel : ObservableObject
         Effort = EffortChoice.From(conversation.Reasoning);
         _shell.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(ShellViewModel.HasModel))
+            if (e.PropertyName is nameof(ShellViewModel.HasModel) or nameof(ShellViewModel.ModelName))
             {
                 SendCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(Placeholder));
@@ -567,8 +567,8 @@ public sealed partial class ChatViewModel : ObservableObject
                     case ChatEvent.Waiting w:
                         answer.Progress = w.Ahead == 1 ? Loc.Get("Chat_WaitingOne") : Loc.Format("Chat_WaitingMany", w.Ahead);
                         break;
-                    case ChatEvent.Loading l:
-                        answer.Progress = Loc.Format("Chat_Loading", l.Model);
+                    case ChatEvent.Loading:
+                        answer.Progress = Loc.Format("Chat_Loading", _shell.ModelName);
                         break;
                     case ChatEvent.Started:
                         answer.Progress = Loc.Get("Chat_ReadingPrompt");

@@ -151,8 +151,8 @@ public sealed class Dialogs(Func<Window> windowOf) : IDialogs
             CloseButtonText = Loc.Get("Dialog_Close"),
             DefaultButton = ContentDialogButton.Close,
         };
-        dialog.Resources["ContentDialogMaxWidth"] = 960.0;
-        FitWidth(dialog, view, 900);
+        dialog.Resources["ContentDialogMaxWidth"] = 1040.0;
+        FitWidth(dialog, view, 980);
         void Close() => dialog.DispatcherQueue.TryEnqueue(dialog.Hide);
         catalog.CloseRequested += Close;
         try
@@ -224,7 +224,9 @@ public sealed class Dialogs(Func<Window> windowOf) : IDialogs
             }
             (string Label, string Value)[] items =
             [
-                (Loc.Get("Plan_LabelModel"), plan.Model), (Loc.Get("Plan_LabelDevice"), plan.Device),
+                (Loc.Get("Plan_LabelModel"), plan.Model),
+                .. plan.Quant.Length > 0 ? [(Loc.Get("Plan_LabelQuant"), plan.Quant)] : Array.Empty<(string, string)>(),
+                (Loc.Get("Plan_LabelDevice"), plan.Device),
                 (Loc.Get("Plan_LabelPlacement"), plan.Placement), ("VRAM", plan.Vram), ("RAM", plan.Ram),
                 (Loc.Get("Plan_LabelContext"), plan.Context), (Loc.Get("Plan_LabelSpeed"), plan.Speed),
                 (Loc.Get("Plan_LabelAgents"), plan.Agents),
@@ -238,6 +240,10 @@ public sealed class Dialogs(Func<Window> windowOf) : IDialogs
                     Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
                 };
                 var value = new TextBlock { Text = items[i].Value, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+                if (i == 0)
+                {
+                    ToolTipService.SetToolTip(value, plan.Path);
+                }
                 Grid.SetRow(label, i);
                 Grid.SetRow(value, i);
                 Grid.SetColumn(value, 1);

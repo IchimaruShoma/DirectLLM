@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using DirectLLM.App.Localization;
 using DirectLLM.App.Services;
 using DirectLLM.Models;
@@ -24,108 +23,10 @@ public sealed record SizeFilter(string Label, long Min, long Max)
     public override string ToString() => Label;
 }
 
-/// <summary>One catalog entry in the browser: its estimate and fit on this PC, and Download, Use or the state of its
-/// download.</summary>
-public sealed partial class CatalogRowViewModel : ObservableObject
-{
-    private readonly CatalogBrowserViewModel _owner;
-
-    internal CatalogRowViewModel(CatalogBrowserViewModel owner, Estimate estimate, string? installedPath, bool rough)
-    {
-        _owner = owner;
-        Estimate = estimate;
-        InstalledPath = installedPath;
-        Rough = rough;
-    }
-
-    public Estimate Estimate { get; }
-    public CatalogEntry Entry => Estimate.Entry;
-    public string? InstalledPath { get; }
-    public bool Rough { get; }
-    public string Name => Entry.Name;
-    public string Quant => Entry.Quant;
-    public string Family => CatalogBrowserViewModel.FamilyOf(Entry);
-    public string Size => Format.Bytes(Entry.Size);
-
-    /// <summary>"41 tok/s" ("rough 41 tok/s" uncalibrated), or "?" when it cannot be planned.</summary>
-    public string Speed => Estimate.Error is not null ? "?"
-        : Rough ? Loc.Format("Catalog_SpeedRough", ShortSpeed)
-        : Loc.Format("Catalog_Speed", ShortSpeed);
-
-    private string ShortSpeed => Recommender.ShortSpeed(Estimate.TokensPerSecond, Estimate.SpeculativeTokensPerSecond);
-
-    /// <summary>"VRAM", "GPU + RAM", "GPU + RAM + disk", "RAM + disk" or "CPU".</summary>
-    public string Fit => Estimate.Error is not null ? Loc.Get("Catalog_CannotPlan") : Estimate.FitLabel;
-
-    /// <summary>The fit in words, as the cards say it (the tooltip).</summary>
-    public string FitText => Estimate.Error ?? Loc.Format("Catalog_FitTooltip", Estimate.FitText);
-
-    /// <summary>At least the floor speed here, plannable, and on the disk or fitting it.</summary>
-    public bool RunsHere => Estimate.Error is null && Estimate.Counted >= Recommender.FloorTokensPerSecond &&
-                            (InstalledPath is not null || Estimate.FitsDisk);
-
-    /// <summary>Why the row is greyed: "too slow here", "not enough disk space", or the planner's error.</summary>
-    public string? Note => Estimate.Error is not null ? Loc.Get("Catalog_CannotPlan")
-        : Estimate.Counted < Recommender.FloorTokensPerSecond ? Loc.Get("Catalog_TooSlow")
-        : InstalledPath is null && !Estimate.FitsDisk ? Loc.Get("Catalog_NoDisk") : null;
-
-    public bool HasNote => Note is not null;
-
-    public bool IsInstalled => InstalledPath is not null;
-
-    public double Opacity => RunsHere ? 1 : 0.55;
-
-    /// <summary>"Use", "Download", "Downloading…", "Paused" (Resume), "Failed" (Retry).</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(GoCommand))]
-    public partial string Action { get; private set; } = "";
-
-    /// <summary>"On this PC", or a download's progress.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasStatus))]
-    public partial string Status { get; private set; } = "";
-
-    public bool HasStatus => Status.Length > 0;
-
-    /// <summary>The entry's download is running or verifying (Go does nothing then).</summary>
-    private bool _downloading;
-
-    internal void Update(DownloadViewModel? download)
-    {
-        _downloading = false;
-        if (InstalledPath is not null)
-        {
-            Action = Loc.Get("Catalog_Use");
-            Status = Loc.Get("Catalog_StatusOnPc");
-        }
-        else if (download is null || download.State == DownloadState.Done)
-        {
-            Action = Loc.Get("Catalog_Download");
-            Status = "";
-        }
-        else
-        {
-            _downloading = download.State is DownloadState.Downloading or DownloadState.Verifying;
-            (Action, Status) = download.State switch
-            {
-                DownloadState.Paused => (Loc.Get("Catalog_Resume"), Loc.Get("Catalog_StatusPaused")),
-                DownloadState.Failed => (Loc.Get("Catalog_Retry"), Loc.Get("Catalog_StatusFailed")),
-                DownloadState.Verifying => (Loc.Get("Catalog_Downloading"), Loc.Get("Catalog_StatusVerifying")),
-                _ => (Loc.Get("Catalog_Downloading"), Loc.Get("Catalog_StatusDownloading")),
-            };
-        }
-        GoCommand.NotifyCanExecuteChanged();
-    }
-
-    private bool CanGo() => !_downloading;
-
-    [RelayCommand(CanExecute = nameof(CanGo))]
-    private void Go() => _owner.Go(this);
-}
-
-/// <summary>The catalog browser (docs/design-app.md, "Models page", "Browse all models"): every catalog entry with its
-/// estimated speed and fit on this PC and whether it is on this PC, filtered by family and size; entries that do not
-/// run at a usable speed here are listed only with "Everything". Download starts the download in the landing
+/// <summary>The catalog browser (docs/design-app.md, "Models page", "Browse all models"): one row per model with
+/// its variants (quantizations and publishers), the shown one's estimated speed and fit on this PC and whether it is on
+/// this PC, filtered by family and size; models of which nothing runs at a usable speed here are listed only with
+/// "Everything". Download starts the download in the landing
 /// screen's list (the dialog stays open); Use closes the dialog and goes through the plan dialog.</summary>
 public sealed partial class CatalogBrowserViewModel : ObservableObject
 {
@@ -139,9 +40,10 @@ public sealed partial class CatalogBrowserViewModel : ObservableObject
     {
         _landing = landing;
         Rough = data.Recommendation.Rough;
-        foreach (Estimate e in data.Recommendation.All)
+        foreach (IGrouping<string, Estimate> model in data.Recommendation.All.GroupBy(e => e.Entry.Name))
         {
-            _all.Add(new CatalogRowViewModel(this, e, data.Installed.GetValueOrDefault(e.Entry.Id), Rough));
+            _all.Add(new CatalogRowViewModel(model.Select(e => new CatalogVariantViewModel(this, e,
+                data.Installed.GetValueOrDefault(e.Entry.Id), QuantInfoViewModel.Of(e, model, Rough))).ToArray()));
         }
         Families = [AllFamilies, .. _all.Select(r => r.Family).Distinct()];
         _landing.DownloadsChanged += OnDownloadsChanged;
@@ -166,7 +68,7 @@ public sealed partial class CatalogBrowserViewModel : ObservableObject
     [ObservableProperty]
     public partial SizeFilter Size { get; set; } = SizeFilter.All[0];
 
-    /// <summary>Also list the entries that do not run at a usable speed here (greyed).</summary>
+    /// <summary>Also list the models that do not run at a usable speed here (greyed).</summary>
     [ObservableProperty]
     public partial bool ShowEverything { get; set; }
 
@@ -176,7 +78,8 @@ public sealed partial class CatalogBrowserViewModel : ObservableObject
 
     partial void OnShowEverythingChanged(bool value) => Filter();
 
-    /// <summary>The rows the filters let through, highest rank first.</summary>
+    /// <summary>The models with a variant the filters let through, highest rank first. Each shows such a variant; the
+    /// user can still pick any other in the row's menu.</summary>
     public ObservableCollection<CatalogRowViewModel> Rows { get; } = [];
 
     /// <summary>"12 models · 3 more are too slow here (Everything shows them)".</summary>
@@ -188,8 +91,8 @@ public sealed partial class CatalogBrowserViewModel : ObservableObject
         ? Loc.Get("Catalog_SpeedNoteRough")
         : Loc.Get("Catalog_SpeedNote");
 
-    /// <summary>The note on the speeds in parentheses (<see cref="Recommender.SpeculationNote"/>).</summary>
-    public string SpeculationNote => Recommender.SpeculationNote;
+    /// <summary>The note on the speeds in parentheses (<see cref="Recommender.ShortSpeed"/>).</summary>
+    public string SpeculationNote => Loc.Get("Catalog_SpeculationNote");
 
     /// <summary>A model on this PC the user chose with Use: the landing screen offers it once the dialog has
     /// closed.</summary>
@@ -204,15 +107,18 @@ public sealed partial class CatalogBrowserViewModel : ObservableObject
         int hidden = 0;
         foreach (CatalogRowViewModel r in _all)
         {
-            if ((Family != AllFamilies && r.Family != Family) || !Size.Contains(r.Entry.Size))
+            CatalogVariantViewModel[] sized = r.Variants.Where(v => Size.Contains(v.Entry.Size)).ToArray();
+            if ((Family != AllFamilies && r.Family != Family) || sized.Length == 0)
             {
                 continue;
             }
-            if (!r.RunsHere && !ShowEverything)
+            CatalogVariantViewModel[] passing = sized.Where(v => ShowEverything || v.RunsHere || v.HasOpenDownload).ToArray();
+            if (passing.Length == 0)
             {
                 hidden++;
                 continue;
             }
+            r.ShowOneOf(passing);
             Rows.Add(r);
         }
         string count = Rows.Count == 1 ? Loc.Get("Catalog_CountOne") : Loc.Format("Catalog_CountOther", Rows.Count);
@@ -225,19 +131,19 @@ public sealed partial class CatalogBrowserViewModel : ObservableObject
     {
         foreach (CatalogRowViewModel r in _all)
         {
-            r.Update(_landing.FindDownload(r.Entry.Id));
+            r.UpdateDownloads(v => _landing.FindDownload(v.Entry.Id));
         }
     }
 
-    internal void Go(CatalogRowViewModel row)
+    internal void Go(CatalogVariantViewModel variant)
     {
-        if (row.InstalledPath is { } path)
+        if (variant.InstalledPath is { } path)
         {
             ChosenPath = path;
             CloseRequested?.Invoke();
             return;
         }
-        _landing.DownloadAsync(row.Entry).Forget("the download");
+        _landing.DownloadAsync(variant.Entry).Forget("the download");
         UpdateDownloads();
     }
 

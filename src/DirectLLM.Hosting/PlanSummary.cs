@@ -170,13 +170,6 @@ public sealed record PlanSummary
 
     private static string Seconds(double s) => s >= 120 ? $"{s / 60:F0} min" : $"{s:F0} s";
 
-    /// <summary>"est. 210 tok/s" with "(50 with speculation)" when the model speculates, "(CPU only: est. 25)" when
-    /// the GPU plan differs, "rough" when uncalibrated.</summary>
-    public string Speed =>
-        $"est. {Recommender.SpeedText(EstimatedTokensPerSecond, EstimatedSpeculativeTokensPerSecond)}" +
-        (Device != CpuOnly ? $" (CPU only: est. {Recommender.Speed(EstimatedCpuTokensPerSecond)})" : "") +
-        (Calibrated ? "" : ", rough estimate");
-
     public const string CpuOnly = "CPU only";
 
     /// <summary>The summary of <paramref name="report"/>. <paramref name="goal"/>: the context goal the plan was made

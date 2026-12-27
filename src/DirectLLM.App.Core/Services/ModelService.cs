@@ -4,11 +4,8 @@ using DirectLLM.Runtime;
 
 namespace DirectLLM.App.Services;
 
-/// <summary>A GGUF on this PC that the library lists.</summary>
-public sealed record LibraryModel(string Path, long Size, string? Detail)
-{
-    public string Name => Gguf.GgufFile.ModelName(Path);
-}
+/// <summary>A GGUF on this PC that the library lists; <paramref name="Entry"/> is the catalog entry it is, or null.</summary>
+public sealed record LibraryModel(string Path, long Size, string? Arch, CatalogEntry? Entry = null);
 
 /// <summary>What the landing screen shows: this PC in one line, the two picks, the starter model, the models on this
 /// PC.</summary>
@@ -94,6 +91,9 @@ public sealed record HubCheck
     /// <summary>The catalog entry of this file, when the catalog lists it (then the download is pinned).</summary>
     public CatalogEntry? CatalogEntry { get; init; }
 
+    /// <summary>What the file holds, from its header.</summary>
+    public QuantMix? Mix { get; init; }
+
     /// <summary>The download (null when unsupported).</summary>
     public DownloadRequest? Request { get; init; }
 
@@ -146,14 +146,16 @@ public sealed class ModelService(Func<ModelLocations> locationsOf, Func<string?>
             Recommendation = rec,
             Installed = installed,
             Starter = catalog.Starter,
-            Library = local.Where(LocalModels.Supported).Select(m => new LibraryModel(m.Path, m.Size,
-                m.Entry is { } e ? $"{e.Name} {e.Quant}" : m.Arch)).ToArray(),
+            Library = local.Where(LocalModels.Supported).Select(m => new LibraryModel(m.Path, m.Size, m.Arch, m.Entry)).ToArray(),
             Folders = scanned,
         };
     }, ct);
 
     /// <summary>A catalog download: the model and its mmproj, if it has one.</summary>
     public DownloadRequest Request(CatalogEntry entry) => entry.Request(Locations.Library, withMmproj: true);
+
+    /// <summary>The catalog entry whose files are at <paramref name="path"/>, by name and size, or null.</summary>
+    public CatalogEntry? EntryOf(string path) => LocalModels.MatchByName(path, Catalog.Entries);
 
     public DownloadRequest? MmprojRequest(string modelPath) => MmprojRequest(Catalog, modelPath);
 
@@ -195,7 +197,7 @@ public sealed class ModelService(Func<ModelLocations> locationsOf, Func<string?>
             choice, ct).ConfigureAwait(false);
         if (remote.Unsupported is { } why)
         {
-            return new HubCheck { Choice = choice, Architecture = remote.Architecture, Unsupported = why };
+            return new HubCheck { Choice = choice, Architecture = remote.Architecture, Unsupported = why, Mix = QuantMix.Of(remote.Header) };
         }
         ModelLibrary lib = Locations.Library;
         CatalogEntry? listed = Catalog.Entries.FirstOrDefault(e =>
@@ -210,6 +212,7 @@ public sealed class ModelService(Func<ModelLocations> locationsOf, Func<string?>
             Choice = choice,
             Architecture = remote.Architecture,
             Estimate = estimate,
+            Mix = QuantMix.Of(remote.Header),
             Rough = !survey.Calibrated,
             CatalogEntry = listed,
             Request = request,

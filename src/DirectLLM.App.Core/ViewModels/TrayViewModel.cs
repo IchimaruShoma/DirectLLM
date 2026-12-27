@@ -117,7 +117,7 @@ public sealed class TrayViewModel
     public void Rebuild()
     {
         string model = _shell.HasModel
-            ? Loc.Format("Tray_ModelState", _shell.ModelName, _shell.StateText.ToLowerInvariant()) : Loc.Get("Shell_NoModel");
+            ? Loc.Format("Tray_ModelState", _shell.ModelLine, _shell.StateText.ToLowerInvariant()) : Loc.Get("Shell_NoModel");
         var items = new List<TrayItem>
         {
             new("DirectLLM - " + model, Enabled: false),

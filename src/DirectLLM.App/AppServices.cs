@@ -32,6 +32,8 @@ public sealed class AppServices : IAsyncDisposable
         Server = new HostedServer(Host, Shell.Requests);
         Models = new ModelService(() => Locations, () => Shell.Settings.HuggingFaceEndpoint,
             () => Shell.Settings.HuggingFaceToken is { } t ? Secrets.Unprotect(t) : null, Paths.CatalogOverride);
+        Shell.Names.Match = Models.EntryOf;
+        Shell.RefreshChoices();
         Sessions = new SessionsViewModel(new ConversationStore(Paths.ConversationsDir), Host, Shell, Dialogs, models: Models);
         Sessions.Load();
         ServerView = new ServerViewModel(Server, Shell, Secrets, ClipboardService.Instance, Ui);

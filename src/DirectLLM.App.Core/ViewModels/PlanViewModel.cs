@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DirectLLM.App.Localization;
+using DirectLLM.App.Services;
 using DirectLLM.Hosting;
 using DirectLLM.Runtime;
 
@@ -11,15 +12,16 @@ namespace DirectLLM.App.ViewModels;
 /// Cancel.</summary>
 public sealed partial class PlanViewModel : ObservableObject
 {
-    public PlanViewModel(string path)
+    private readonly ModelLabel _label;
+
+    public PlanViewModel(string path, ModelLabel label)
     {
         Path = path;
-        Name = Gguf.GgufFile.ModelName(path);
+        _label = label;
     }
 
     public string Path { get; }
-    public string Name { get; }
-    public string Title => Loc.Format("Plan_Title", Name);
+    public string Title => Loc.Format("Plan_Title", _label.Title);
 
     [ObservableProperty]
     public partial bool IsBusy { get; set; } = true;
@@ -35,12 +37,30 @@ public sealed partial class PlanViewModel : ObservableObject
     public bool CanUse => Summary is not null && Error is null;
 
     public string Model => Summary?.ModelLine ?? "";
+
+    /// <summary>A catalog model's quantization tag; empty for another file (its name has it).</summary>
+    public string Quant => _label.Quant ?? "";
     public string Device => Summary?.Device ?? "";
     public string Placement => Summary?.Placement ?? "";
     public string Vram => Summary?.Vram ?? "";
     public string Ram => Summary?.Ram ?? "";
     public string Context => Summary is { } s ? Loc.Format("Plan_ContextTokens", s.ContextSize) : "";
-    public string Speed => Summary?.Speed ?? "";
+
+    /// <summary>The estimate of the plan's side, beside it the CPU's when the plan uses the GPU.</summary>
+    public string Speed
+    {
+        get
+        {
+            if (Summary is not { } s)
+            {
+                return "";
+            }
+            string speed = EstimateText.Speed(s.EstimatedTokensPerSecond, s.EstimatedSpeculativeTokensPerSecond);
+            speed = s.Calibrated ? Loc.Format("Plan_Speed", speed) : Loc.Format("Plan_SpeedRough", speed);
+            return s.Device == PlanSummary.CpuOnly ? speed
+                : Loc.Format("Plan_SpeedAndCpu", speed, Models.Recommender.Speed(s.EstimatedCpuTokensPerSecond));
+        }
+    }
 
     /// <summary>The For agents row (docs/design.md, "Agent context in the app"): the window agents are told and, for
     /// an agent goal, the full-context speed and cold start, what the plan gave up, or why agents are short.</summary>

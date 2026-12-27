@@ -12,7 +12,7 @@
         </Style>
     </UserControl.Resources>
 
-    <!-- The width is set by the dialog: 900 where the window allows, less in a smaller one. -->
+    <!-- The width is set by the dialog: 980 where the window allows, less in a smaller one. -->
     <Grid RowSpacing="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -33,7 +33,7 @@
         <!-- The table: as wide as the dialog, and scrolled sideways in a dialog too narrow for its columns. -->
         <ScrollViewer x:Name="TableScroller" Grid.Row="1" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto"
                       VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" SizeChanged="TableScroller_SizeChanged">
-            <Grid x:Name="Table" MinWidth="680" RowSpacing="10">
+            <Grid x:Name="Table" MinWidth="856" RowSpacing="10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -43,9 +43,9 @@
                 <Grid Padding="12,0" ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="80" />
+                        <ColumnDefinition Width="236" />
                         <ColumnDefinition Width="76" />
-                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="112" />
                         <ColumnDefinition Width="120" />
                         <ColumnDefinition Width="120" />
                     </Grid.ColumnDefinitions>
@@ -59,33 +59,45 @@
                 <ListView Grid.Row="1" ItemsSource="{x:Bind Catalog.Rows}" SelectionMode="None" MaxHeight="420">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:CatalogRowViewModel">
-                            <Grid ColumnSpacing="12" Padding="0,6" Opacity="{x:Bind Opacity}">
+                            <Grid ColumnSpacing="12" Padding="0,6" Opacity="{x:Bind Selected.Opacity, Mode=OneWay}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="236" />
                                     <ColumnDefinition Width="76" />
-                                    <ColumnDefinition Width="96" />
+                                    <ColumnDefinition Width="112" />
                                     <ColumnDefinition Width="120" />
                                     <ColumnDefinition Width="120" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"
                                                ToolTipService.ToolTip="{x:Bind Name}" />
-                                    <TextBlock Text="{x:Bind Entry.Repo}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
+                                    <TextBlock Text="{x:Bind Selected.Entry.Repo, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{x:Bind Quant}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="2" Text="{x:Bind Size}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="3" Text="{x:Bind Speed}" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="4" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind FitText}">
-                                    <TextBlock Text="{x:Bind Fit}" />
-                                    <TextBlock Text="{x:Bind Note}" Visibility="{x:Bind HasNote}" Style="{StaticResource CaptionTextBlockStyle}"
+                                <!-- One file: its quantization. Several: a menu of them. -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Selected.Info.Summary, Mode=OneWay}" VerticalAlignment="Center" Visibility="{x:Bind HasNoChoice}" />
+                                    <DropDownButton Content="{x:Bind Selected.Info.Summary, Mode=OneWay}" Tag="{x:Bind}" Padding="8,4" Visibility="{x:Bind HasChoice}"
+                                                    AutomationProperties.Name="{x:Bind Selected.MenuName, Mode=OneWay}">
+                                        <DropDownButton.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="VariantMenu_Opening" />
+                                        </DropDownButton.Flyout>
+                                    </DropDownButton>
+                                    <controls:QuantInfoButton Info="{x:Bind Selected.Info, Mode=OneWay}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{x:Bind Selected.Size, Mode=OneWay}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="3" Text="{x:Bind Selected.Speed, Mode=OneWay}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="4" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Selected.FitText, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind Selected.Fit, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind Selected.Note, Mode=OneWay}" Visibility="{x:Bind Selected.HasNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="5" Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                    <Button Content="{x:Bind Action, Mode=OneWay}" Command="{x:Bind GoCommand}" MinWidth="86" HorizontalAlignment="Right" />
-                                    <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind HasStatus, Mode=OneWay}" />
+                                    <Button Content="{x:Bind Selected.Action, Mode=OneWay}" Command="{x:Bind Selected.GoCommand, Mode=OneWay}" MinWidth="86" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{x:Bind Selected.Status, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind Selected.HasStatus, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind OtherDownloads, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind HasOtherDownloads, Mode=OneWay}" />
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>
