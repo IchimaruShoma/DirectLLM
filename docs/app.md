@@ -33,7 +33,7 @@ If you already have GGUF model files, the screen offers **Add a folder…** unde
 
 Models that can see images (Qwen3.5, Qwen4) come with their vision file (an "mmproj" GGUF), downloaded next to them.
 
-**Browse all models** lists every model in the catalog with its quantization, size, estimated speed on this PC and fit, and filters by family and download size. Models too slow for this PC, or without the disk space, appear only with **Everything** ticked, greyed with the reason. Fit is one of:
+**Browse all models** lists every model in the catalog, one row each, with its quantization, size, estimated speed on this PC and fit, and filters by family and download size. Models too slow for this PC, or without the disk space, appear only with **Everything** ticked, greyed with the reason. Fit is one of:
 
 | Fit | Meaning |
 |---|---|
@@ -44,7 +44,11 @@ Models that can see images (Qwen3.5, Qwen4) come with their vision file (an "mmp
 
 ![Browse all models](images/app-catalog.png)
 
-**Add from Hugging Face…** takes any repository: `owner/name`, `owner/name:Q4_K_M`, or a `huggingface.co` or `hf.co` link to a repository or a GGUF file. **List files** shows the repository's GGUF models with their sizes (split files are grouped as one model). When you pick one, the app reads only its header (a few MB) and tells you whether this build can run it and how fast; an unsupported model is refused before anything large is downloaded. A file the catalog lists is downloaded as the catalog's version; any other is marked "Not from the DirectLLM catalog" and checked against the hash Hugging Face reports.
+**Quantization.** Model files store their weights in fewer bits than the original, and the tag in a file's name (Q4_K_M, Q8_0) says how. The app shows the tag with the file's average, such as "Q4_K_M · 4.9 bits/weight": fewer bits make a smaller and usually faster file whose output deviates more from the original model. The **info button** beside it explains the method, what this file really contains, what it costs, and how it compares with the model's other files in size and estimated speed on this PC.
+
+When a model comes in several quantizations, or from several publishers, its row in **Browse all models** has a menu of them, with the default marked.
+
+**Add from Hugging Face…** takes any repository: `owner/name`, or a `huggingface.co` or `hf.co` link to a repository or a GGUF file. **List files** shows the repository's GGUF models from small to large (split files are grouped as one model), with one marked **Recommended**. To name one yourself, use `owner/name:Q8_0` or a link to the file. When you pick one, the app reads only its header (a few MB) and tells you whether this build can run it and how fast; an unsupported model is refused before anything large is downloaded. A file the catalog lists is downloaded as the catalog's version; any other is marked "Not from the DirectLLM catalog" and checked against the hash Hugging Face reports.
 
 ![Add from Hugging Face](images/app-add-model.png)
 

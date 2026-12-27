@@ -102,6 +102,7 @@ Entries keep the option names of their time where they quote a measurement.
 - [UI strings in .resw for both sides](#ui-strings-in-resw-for-both-sides)
 - [The model catalog stores headers, and ships with the app](#the-model-catalog-stores-headers-and-ships-with-the-app)
 - [Recommendation: 5 and 25 tok/s on the estimate times 0.8](#recommendation-5-and-25-toks-on-the-estimate-times-08)
+- [Quantization: the real tag, a computed width and an explanation](#quantization-the-real-tag-a-computed-width-and-an-explanation)
 
 # GPU and DirectML
 
@@ -1970,3 +1971,16 @@ For opencode a small-model entry with `options.reasoningEffort: "off"` did not h
 **Why.** The solver supplies speed; quality it cannot know. The factor covers hardware unlike the machines the estimate was fitted on. When it was chosen, the estimate had no attention term and read 40.9 tok/s for Qwen4-35B-A3B Q4_K_M where about 50 was measured (RX 6800, Ryzen 7 5700X, 32 GB RAM, 2026-12-10); with the attention term and the context half full it was within 5% for that model there a day later. The thresholds themselves are starting points, not measured preferences.
 
 **What would change it.** Measured speeds from other machines, or users who disagree with a pick.
+
+## Quantization: the real tag, a computed width and an explanation
+**Decision (2026-12-28).** The app shows a quantization as its tag with the file's average bits per weight, and explains it in a card behind an info button. Models are listed once, with their quantizations as variants ([design-app.md](design-app.md#quantization)).
+
+**Why.** The app's users are technical but need not know quantization formats. The tag is what they meet on Hugging Face and in other tools, so it stays the primary text. What a tag means for a file is computed from its tensor table, because publishers mix types differently under the same tag: ggml-org's Q8_0 of Qwen4-35B-A3B averages 7.1 bits, with 37% of the weights in IQ4_NL.
+
+**Rejected.**
+- *Tier names ("standard", "high precision").* They do not say how far apart two files are, and hide the name users can look up.
+- *The bit width alone ("4-bit").* Q4_0, Q4_K_M, IQ4_XS and MXFP4 are different methods, and none of the files is 4 bits throughout.
+- *Quality figures (perplexity, KL divergence, "98% of the original").* They depend on the model, the mix and the text, and we have measured none for these files.
+- *Speed labels ("fast", "slow").* The estimate in tok/s is already there.
+
+**What would change it.** Quality measured by us, per file.

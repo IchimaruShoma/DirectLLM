@@ -156,7 +156,7 @@ The home page: cards in two columns when the window is wide and one when it is n
 |     http://127.0.0.1:3556/v1  |  OpenAI     http://...:3556/v1   |
 +-------------------------------+  Anthropic  http://...:3556      |
 | Model                         |  Model id   directllm            |
-|  Qwen4-35B-A3B Q4_K_M         |  API key    none [Generate]      |
+|  Qwen4-35B-A3B · Q4_K_M       |  API key    none [Generate]      |
 |  GPU 36/36 layers · ctx 65536 |  Port       [3556]               |
 |  tools: yes   images: yes     |  Network access  ( off)          |
 |  [Unload] [Change model...]   |  Set up a code agent ->          |
@@ -241,8 +241,8 @@ Error states: the executable disappeared between detection and Launch (the card 
 The code calls it the landing screen (`LandingView`, `LandingViewModel`). It shows:
 
 - **This PC** in one line: adapter and VRAM, RAM, the download volume and its free space, and "calibrated" or "not calibrated".
-- **The recommendation**: up to two cards, Most capable and Best experience, or one card titled "Recommended" when they are the same model. Each card has the download size, the estimated decode speed and the fit in words. A model already on this PC shows **Use** instead of **Download**.
-- **New here?**: the starter model (Qwen3-0.6B Q8_0, about 0.6 GB) while it is not on this PC and not one of the cards. It is the one-click path for a Store reviewer and for anyone who wants to see the app work before a 20 GB download, and it runs on the CPU.
+- **The recommendation**: up to two cards, Most capable and Best experience, or one card titled "Recommended" when they are the same model. Each card has the model's name, its [quantization](#quantization), the download size, the estimated decode speed and the fit in words. A model already on this PC shows **Use** instead of **Download**.
+- **New here?**: the starter model (Qwen3-0.6B, about 0.6 GB) while it is not on this PC and not one of the cards. It is the one-click path for a Store reviewer and for anyone who wants to see the app work before a 20 GB download, and it runs on the CPU.
 - **Already have models?**: on the first run, an offer to add a folder of GGUF files as a model folder.
 - **Browse all models**, **Add from Hugging Face…** and **Open a GGUF…** (a file anywhere, not copied).
 - **Downloads**: progress, speed and time left, with Pause, Resume and Cancel. A finished download offers Use.
@@ -251,9 +251,31 @@ The code calls it the landing screen (`LandingView`, `LandingViewModel`). It sho
 
 Download starts on the click, with no confirmation. Use goes through the plan dialog.
 
-**Browse all models** is a dialog with one row per catalog entry: name, quant, size, estimate, fit and Use, Download, the download's progress or Resume. It filters by family and download size; entries below the recommendation's floor, or without the disk space, appear only with "Everything (also models too slow here)" ticked, greyed with the reason. The fit's tooltip has the plan's line and says the speed is for a short context.
+**Browse all models** is a dialog with one row per model: name, quantization, size, estimate, fit and Use, Download, the download's progress or Resume. A model with several catalog entries (quantizations, or publishers) has a menu of these variants, and the row's columns and button follow the one shown. The default is an installed variant that runs here, else the highest-ranked one that runs here, else the highest-ranked one; it is marked in the menu, and a PC with room to spare is not moved to Q8_0. A download of a variant that is not shown has its own line in the row.
+
+The dialog filters by family and download size. A model passes when one of its variants does, and then shows a variant that passes; the menu still has them all. Variants below the recommendation's floor, or without the disk space, appear only with "Everything (also models too slow here)" ticked, greyed with the reason. The fit's tooltip has the plan's line and says the speed is for a short context.
 
 The fit is one of five kinds (`FitKind`), from the plan: **VRAM** (every layer and expert on the GPU), **GPU + RAM** (some layers or experts read from RAM), **GPU + RAM + disk** and **RAM + disk** (the plan reads the SSD per token), and **CPU** (no GPU layers, everything from RAM).
+
+### Quantization
+
+The tag is the primary text everywhere, with the file's average width beside it: "Q4_K_M · 4.9 bits/weight". The average is the tensor data's bits over the number of weights, from the tensor table (`QuantMix`), not the file size.
+
+An info button beside it opens the explanation (`QuantInfoViewModel`, `QuantInfoCard`), on hover as a tooltip and on click, touch or Enter as a flyout:
+
+| Section | Content |
+|---|---|
+| Title | The tag taken apart (`QuantTag`): "Q4_K_M: 4-bit K-quant, M (medium) mix" |
+| Method | How the family stores a block of weights, and what the prefix or suffix means. Fixed text |
+| This file | The types by share of the weights, the average width and the size, from the header |
+| Cost | One sentence without figures |
+| Comparison | The size and both estimates against the model's other variants; absent without one |
+
+- **Method never says which tensors get which type.** Publishers mix differently under one tag: ggml-org's Q8_0 of Qwen4-35B-A3B has 37% of its weights in IQ4_NL (7.1 bits/weight). Only This file, computed, speaks about contents. For a `UD-` tag, Method says that the mix is the publisher's own.
+- An unknown tag shows as it is, with This file only.
+- No perplexity or percentage quality figures: they depend on the model and the mix, and the app has measured none.
+
+**Names.** A file that is a catalog entry shows the catalog's name with the tag as secondary text; any other file shows its file name (`ModelNames`). When two models on this PC would show the same name, the tag joins it, and the publisher when the tag is the same too. The full path is in the tooltips. Only the screen uses these names: saved chats, settings and HTTP model IDs keep the path or file name.
 
 A CPU without AVX2 and FMA is not detected at start: the load fails with an `UnsupportedModelException` naming the CPU requirement (`CpuCapabilities`).
 
@@ -297,7 +319,7 @@ The reason line on a card is the fit in words: "Fits entirely in VRAM", "GPU, ex
 - `dllm dev catalog <sources.json>` writes it: it resolves each source's commit, sizes and hashes with the Hub API and fetches the headers with range requests; `--verify` checks a catalog against the Hub.
 - An override file, `%LOCALAPPDATA%\DirectLLM\catalog.json`, wins when it exists and parses (for manual updates and tests). Otherwise a model arrives with an app update.
 
-**Add from Hugging Face.** A dialog with one text box that takes what `dllm pull` takes: `owner/repo`, `owner/repo:QUANT`, or a `huggingface.co` or `hf.co` link to a repository or a file. **List files** resolves the revision to a commit and lists the repository's GGUF models with their sizes (split files grouped as one model, because the engine loads them; mmproj and draft files left out). For the chosen one it reads the header separately (a few MiB, through `RemoteModel.FromChoiceAsync`), checks the architecture and tensor types against this build, refuses an unsupported file with the reason before anything large is downloaded, and shows the plan's estimate and fit. A file the catalog lists downloads as the catalog entry (pinned commit, with its mmproj). Any other is verified against the hash the endpoint reports, which catches corruption but not a dishonest mirror, and is marked "Not from the DirectLLM catalog".
+**Add from Hugging Face.** A dialog with one text box that takes what `dllm pull` takes: `owner/repo` (the usual case), `owner/repo:QUANT`, or a `huggingface.co` or `hf.co` link to a repository or a file. **List files** resolves the revision to a commit and lists the repository's GGUF models by size, each with its tag, size and file name (split files grouped as one model, because the engine loads them; mmproj and draft files left out). For the chosen one it reads the header separately (a few MiB, through `RemoteModel.FromChoiceAsync`), checks the architecture and tensor types against this build, refuses an unsupported file with the reason before anything large is downloaded, and shows the plan's estimate and fit and the [quantization](#quantization)'s explanation. When the input names no quant or file, one model is marked Recommended and preselected (`RepoFiles.Recommended`): the Q4_K_M when there is exactly one, else the smallest whose tag is at least 4 bits wide, else the smallest; the mark goes when the header says that this build cannot run it. A file the catalog lists downloads as the catalog entry (pinned commit, with its mmproj). Any other is verified against the hash the endpoint reports, which catches corruption but not a dishonest mirror, and is marked "Not from the DirectLLM catalog".
 
 ### Downloader and model folders
 
@@ -382,8 +404,8 @@ Copy API key                           only when a key is set
 Launch Claude Code                     installed agents launched before, up to 3, in their last folder
 Launch Codex
 -----------------------------------
-* Qwen3.5-9B Q4_K_M                    models on this PC, up to 5; * = in use
-  Qwen3-0.6B Q8_0
+* Qwen3.5-9B · Q4_K_M                  models on this PC, up to 5; * = in use
+  Qwen3-0.6B · Q8_0
   More models...                       opens the Models page
 -----------------------------------
 v Start at sign-in                     disabled in the unpackaged build
