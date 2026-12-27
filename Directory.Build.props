@@ -8,7 +8,7 @@
     <!-- The one version of every project here (DirectLLM.BuildInfo.Version): the version option of dllm, the
          server's /health, the app's settings page, the Hugging Face user agent and, through tools/pack-msix.ps1, the
          MSIX manifest read it. A release build passes an empty suffix (dotnet build -p:VersionSuffix=). -->
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionPrefix>0.2.0</VersionPrefix>
     <VersionSuffix Condition="'$(VersionSuffix)' == ''">dev</VersionSuffix>
     <Authors>DirectLLM contributors</Authors>
     <Product>DirectLLM</Product>

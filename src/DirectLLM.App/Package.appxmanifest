@@ -11,7 +11,7 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap5 rescap">
 
-  <Identity Name="63575stdlib.DirectLLM" Publisher="CN=818DF042-6AA0-4023-9048-18A87D80B6D3" Version="0.1.0.0" ProcessorArchitecture="x64" />
+  <Identity Name="63575stdlib.DirectLLM" Publisher="CN=818DF042-6AA0-4023-9048-18A87D80B6D3" Version="0.2.0.0" ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>DirectLLM</DisplayName>

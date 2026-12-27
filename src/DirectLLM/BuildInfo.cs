@@ -5,7 +5,7 @@ namespace DirectLLM;
 /// <summary>The version of this build, from <c>Directory.Build.props</c> (every project shares it).</summary>
 internal static class BuildInfo
 {
-    /// <summary>The version without build metadata, e.g. <c>0.1.0-dev</c> (a release build has no suffix).</summary>
+    /// <summary>The version without build metadata, e.g. <c>0.2.0-dev</c> (a release build has no suffix).</summary>
     public static string Version { get; } =
         (typeof(BuildInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
          ?? "0.0.0").Split('+')[0];
