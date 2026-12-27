@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Intrinsics;
 using DirectLLM.Adapters;
 using DirectLLM.Gguf;
@@ -455,13 +456,14 @@ internal sealed unsafe class CpuExpertCompute
         Interlocked.Add(ref _downDone, done);
 
         // Weighted sum in selection order (the same arithmetic as CombineRange), over 8-float column ranges.
+        long start = 0;
         for (int spins = 0; Volatile.Read(ref _downDone) != e * nEmbd; spins++)
         {
             if (_abort)
             {
                 return;
             }
-            Backoff(spins);
+            Backoff(spins, ref start);
         }
         (int c0, int c1) = CpuThreadPool.Split(nEmbd / 8, w, nw);
         c0 *= 8;
@@ -474,29 +476,44 @@ internal sealed unsafe class CpuExpertCompute
 
     private void SpinUntil(ref int flag, int value)
     {
+        long start = 0;
         for (int spins = 0; Volatile.Read(ref flag) != value; spins++)
         {
             if (_abort)
             {
                 throw new OperationCanceledException("another CPU worker failed");
             }
-            Backoff(spins);
+            Backoff(spins, ref start);
         }
     }
 
     // Waits are short (one expert's rows); past a few thousand spins the worker being waited for is probably
-    // descheduled (an oversubscribed machine), so give it the time slice.
-    private static void Backoff(int spins)
+    // descheduled (an oversubscribed machine), so give it the time slice. Yielding is not enough when that worker is
+    // the caller: it runs at normal priority and the pool's threads above it, so with more threads than free cores
+    // they could yield to each other and starve it. After YieldTicks a wait therefore sleeps, which lets any thread run.
+    private static void Backoff(int spins, ref long start)
     {
         if (spins < 4096)
         {
             Thread.SpinWait(4);
+            return;
         }
-        else
+        long now = Stopwatch.GetTimestamp();
+        if (start == 0)
+        {
+            start = now;
+        }
+        if (now - start < YieldTicks)
         {
             Thread.Yield();
         }
+        else
+        {
+            Thread.Sleep(1);
+        }
     }
+
+    private static readonly long YieldTicks = Stopwatch.Frequency / 500; // 2 ms, as the pool's workers wait before blocking
 
     private void CombineDecode(int c0, int c1)
     {
