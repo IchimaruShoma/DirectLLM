@@ -42,6 +42,12 @@ internal static class ChatTurnBuilder
         {
             tools = [];
         }
+        template ??= engine.Template;
+        // A call of such a tool could not be told from a message.
+        if (template.ReplyFraming is ChannelFraming channels && tools.Select(ToolName).FirstOrDefault(channels.Recipients.ContainsKey) is { } reserved)
+        {
+            throw new ChatTurnException($"A tool cannot be named '{reserved}': this model addresses its own messages to that name", "tools");
+        }
 
         long bytes = messages.Sum(m => (long)Encoding.UTF8.GetByteCount(m.Content) + m.Role.Length + 16 +
                                        Encoding.UTF8.GetByteCount(m.ReasoningContent ?? "") +
@@ -52,7 +58,6 @@ internal static class ChatTurnBuilder
             // Refused before tokenizing: the count is an estimate (4 bytes a token), and above the context.
             throw TooLong(engine.ContextSize, (int)Math.Clamp(bytes / 4, engine.ContextSize + 1L, int.MaxValue), names.Messages);
         }
-        template ??= engine.Template;
         (bool thinking, string settled) = Reasoning(turn, template, defaults, names);
         var templateOptions = new ChatTemplateOptions
         {

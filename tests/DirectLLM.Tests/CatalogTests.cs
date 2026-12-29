@@ -158,6 +158,7 @@ public sealed class CatalogTests : IDisposable
     [SkippableTheory]
     [InlineData("qwen3-0.6b-q8_0", "Qwen3-0.6B-Q8_0.gguf")]
     [InlineData("qwen3.5-0.8b-q8_0", "Qwen3.5-0.8B-Q8_0.gguf")]
+    [InlineData("muse-glimmer-1.5-30b-q4_k", "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf")]
     public void CatalogHeaderPlansLikeTheFile(string id, string file)
     {
         string path = TestModels.Require(Path.Combine(TestModels.ModelsDir, file));

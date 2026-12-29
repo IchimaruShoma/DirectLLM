@@ -77,6 +77,23 @@ public class MuseGlimmerPipelineTests
             Engine.Tokenizer.Decode(next));
     }
 
+    /// <summary>A message to <c>user</c> is an answer, so no tool can have that name. Tools the model is not told about do
+    /// not matter, nor do other families.</summary>
+    [Theory]
+    [InlineData("user")]
+    [InlineData("self")]
+    [InlineData("commentary")]
+    public void ToolsCannotTakeTheModelsRecipients(string name)
+    {
+        JsonNode tool = new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = name } };
+        var turn = new ChatTurn { Messages = [Question], Tools = [Weather, tool] };
+        ChatTurnException e = Assert.Throws<ChatTurnException>(() => Build(turn));
+        Assert.Equal("tools", e.Field);
+        Assert.Contains($"'{name}'", e.Message);
+        Build(turn with { Choice = new ToolChoice(ToolChoiceMode.None) });
+        ChatTurnBuilder.Build(turn, TinyModel.Qwen3, template: ChatTemplate.For(ChatTemplateKind.Qwen3));
+    }
+
     /// <summary>A named call is written after the reasoning, or in place of the header of an answer.</summary>
     [Theory]
     [InlineData(Reasoning + " to=user<|message|>No.", "I should look. ", Reasoning)]

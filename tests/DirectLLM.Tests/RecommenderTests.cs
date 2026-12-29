@@ -171,6 +171,15 @@ public class RecommenderTests
         Assert.True(onCpu.TokensPerSecond < nine.TokensPerSecond * 3);
         Estimate tooBig = Recommender.Plan(catalog.Find("qwen4-35b-a3b-q8_0")!, cpu);
         Assert.Equal(FitKind.RamDisk, tooBig.Fit);
+        // A dense 30B is a pick for no PC that lacks the VRAM for it.
+        CatalogEntry muse = catalog.Find("muse-glimmer-1.5-30b-q4_k")!;
+        HardwareInfo small = Recommender.Steady(new HardwareInfo
+        {
+            Adapter = "test", GpuAvailable = true, DedicatedVram = 8UL << 30, RamTotal = 32UL << 30,
+        });
+        Assert.True(Recommender.Plan(muse, gpu).Counted > Recommender.FloorTokensPerSecond);
+        Assert.True(Recommender.Plan(muse, small).Counted < Recommender.FloorTokensPerSecond);
+        Assert.True(Recommender.Plan(muse, cpu).Counted < Recommender.FloorTokensPerSecond);
         var survey = new MachineSurvey { Hardware = gpu, Calibrated = false, Folder = "x", FreeDisk = 1L << 40 };
         Recommendation r = Recommender.Recommend(catalog.Entries, survey);
         Assert.NotNull(r.MostCapable);

@@ -2,6 +2,8 @@
   { "id": "qwen4-35b-a3b-q4_k_m", "name": "Qwen4-35B-A3B", "repo": "ggml-org/Qwen4-35B-A3B-GGUF", "quant": "Q4_K_M", "rank": 100, "revision": "a13293c9b6e09d4a3d767b3f5cad8e0b8491eb11", "mmproj": "mmproj-Qwen4-35B-A3B-Q8_0.gguf" },
   { "id": "qwen4-35b-a3b-q8_0", "name": "Qwen4-35B-A3B", "repo": "ggml-org/Qwen4-35B-A3B-GGUF", "quant": "Q8_0", "rank": 99, "revision": "a13293c9b6e09d4a3d767b3f5cad8e0b8491eb11", "mmproj": "mmproj-Qwen4-35B-A3B-Q8_0.gguf" },
   { "id": "qwen4-35b-a3b-q4_k_m-bartowski", "name": "Qwen4-35B-A3B", "repo": "bartowski/Qwen4-35B-A3B-GGUF", "quant": "Q4_K_M", "rank": 98, "revision": "beca70cfdea28322e3ed11e224848936fb0ccfc6", "mmproj": "mmproj-Qwen4-35B-A3B-f16.gguf" },
+  { "id": "muse-glimmer-1.5-30b-q4_k", "name": "Muse-Glimmer-1.5-30B", "repo": "meta-models/Muse-Glimmer-1.5-30B-GGUF", "quant": "Q4_K", "rank": 95, "revision": "916bf4e6737f6e99751310a7d4c569f21da516aa" },
+  { "id": "muse-glimmer-1.5-30b-q8_0", "name": "Muse-Glimmer-1.5-30B", "repo": "bartowski/Muse-Glimmer-1.5-30B-GGUF", "quant": "Q8_0", "rank": 94, "revision": "3c3ccdaf7ac7a143554f67852ad2979e7ceb3733" },
   { "id": "qwen3.5-35b-a3b-q4_k_m", "name": "Qwen3.5-35B-A3B", "repo": "unsloth/Qwen3.5-35B-A3B-GGUF", "quant": "Q4_K_M", "rank": 90, "revision": "bc014a17be43adabd7066b7a86075ff935c6a4e2", "mmproj": "mmproj-F16.gguf" },
   { "id": "qwen3.5-35b-a3b-q8_0", "name": "Qwen3.5-35B-A3B", "repo": "ggml-org/Qwen3.5-35B-A3B-GGUF", "quant": "Q8_0", "rank": 89, "revision": "3127ef0b7fd4f12626506419ceefde54fa8db53c", "mmproj": "mmproj-Qwen3.5-35B-A3B-Q8_0.gguf" },
   { "id": "qwen3-32b-q4_k_m", "name": "Qwen3-32B", "repo": "Qwen/Qwen3-32B-GGUF", "quant": "Q4_K_M", "rank": 80, "revision": "938a7432affaec9157f883a87164e2646ae17555" },

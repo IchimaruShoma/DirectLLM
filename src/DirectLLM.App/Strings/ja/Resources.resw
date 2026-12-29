@@ -562,8 +562,17 @@
   <data name="Chat_EffortHigh" xml:space="preserve">
     <value>深く思考する</value>
   </data>
+  <data name="Chat_EffortLow" xml:space="preserve">
+    <value>軽く思考する</value>
+  </data>
+  <data name="Chat_EffortMedium" xml:space="preserve">
+    <value>ほどほどに思考する</value>
+  </data>
   <data name="Chat_EffortOff" xml:space="preserve">
     <value>思考しない</value>
+  </data>
+  <data name="Chat_EffortXHigh" xml:space="preserve">
+    <value>最も深く思考する</value>
   </data>
   <data name="Chat_ImageTitle" xml:space="preserve">
     <value>画像</value>

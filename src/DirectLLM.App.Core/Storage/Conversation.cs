@@ -114,7 +114,7 @@ public sealed class Conversation
 
     [JsonPropertyName("updated")] public DateTimeOffset Updated { get; set; }
 
-    /// <summary>"off", "default", "high": the reasoning effort the conversation uses.</summary>
+    /// <summary>"default", "off", "low", "medium", "high" or "xhigh": the reasoning effort the conversation uses.</summary>
     [JsonPropertyName("reasoning")] public string? Reasoning { get; set; }
 
     [JsonPropertyName("messages")] public List<StoredMessage> Messages { get; set; } = [];

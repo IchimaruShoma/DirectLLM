@@ -620,8 +620,17 @@ The command: {1}</value>
   <data name="Chat_EffortHigh" xml:space="preserve">
     <value>Think hard</value>
   </data>
+  <data name="Chat_EffortLow" xml:space="preserve">
+    <value>Think a little</value>
+  </data>
+  <data name="Chat_EffortMedium" xml:space="preserve">
+    <value>Think moderately</value>
+  </data>
   <data name="Chat_EffortOff" xml:space="preserve">
     <value>Don&apos;t think</value>
+  </data>
+  <data name="Chat_EffortXHigh" xml:space="preserve">
+    <value>Think hardest</value>
   </data>
   <data name="Chat_ImageTitle" xml:space="preserve">
     <value>Image</value>

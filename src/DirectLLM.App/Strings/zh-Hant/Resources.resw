@@ -562,8 +562,17 @@
   <data name="Chat_EffortHigh" xml:space="preserve">
     <value>深入思考</value>
   </data>
+  <data name="Chat_EffortLow" xml:space="preserve">
+    <value>簡單思考</value>
+  </data>
+  <data name="Chat_EffortMedium" xml:space="preserve">
+    <value>適度思考</value>
+  </data>
   <data name="Chat_EffortOff" xml:space="preserve">
     <value>不思考</value>
+  </data>
+  <data name="Chat_EffortXHigh" xml:space="preserve">
+    <value>最深入思考</value>
   </data>
   <data name="Chat_ImageTitle" xml:space="preserve">
     <value>圖片</value>

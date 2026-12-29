@@ -79,8 +79,8 @@ public sealed partial class MessageViewModel : ObservableObject
     {
         Stored = stored;
         Images = stored.Images?.Select(n => new ImageViewModel(n, imagePath?.Invoke(n) ?? n)).ToArray() ?? [];
-        Text = stored.Content;
-        Reasoning = stored.Reasoning ?? "";
+        Text = IsUser ? stored.Content : stored.Content.Trim();
+        Reasoning = stored.Reasoning?.Trim() ?? "";
         Stats = stored.Stats;
         Error = stored.Error;
         Notice = stored.Notice;
@@ -197,14 +197,18 @@ public sealed partial class MessageViewModel : ObservableObject
     }
 }
 
-/// <summary>The reasoning-effort choices the input row offers.</summary>
+/// <summary>The reasoning-effort choices the input row offers. A model without levels thinks for every choice but
+/// off.</summary>
 public sealed record EffortChoice(ReasoningEffort Effort, string Label)
 {
     public static IReadOnlyList<EffortChoice> All { get; } =
     [
         new(ReasoningEffort.Default, Loc.Get("Chat_EffortDefault")),
         new(ReasoningEffort.Off, Loc.Get("Chat_EffortOff")),
+        new(ReasoningEffort.Low, Loc.Get("Chat_EffortLow")),
+        new(ReasoningEffort.Medium, Loc.Get("Chat_EffortMedium")),
         new(ReasoningEffort.High, Loc.Get("Chat_EffortHigh")),
+        new(ReasoningEffort.XHigh, Loc.Get("Chat_EffortXHigh")),
     ];
 
     public static EffortChoice From(string? stored) =>
@@ -672,12 +676,17 @@ public sealed partial class ChatViewModel : ObservableObject
             answer.Progress = null;
             answer.IsStreaming = false;
             answer.Commit();
-            if (done is { ToolTurns.Count: > 0, Reply: { } last })
+            if (done is { Reply: { } last })
             {
-                // The text shown is every step's; the history keeps the steps and the last answer apart.
-                stored.ToolTurns = [.. done.ToolTurns.Select(StoredToolTurn.From)];
-                stored.Content = last.Content.Trim();
-                stored.Reasoning = last.Reasoning.Trim() is { Length: > 0 } r ? r : null;
+                // The history's form, which the next prompt repeats: trimmed or as generated, by the model's template.
+                ChatMessage message = last.ToMessage();
+                stored.Content = message.Content;
+                stored.Reasoning = message.ReasoningContent;
+                if (done.ToolTurns.Count > 0)
+                {
+                    // The text shown is every step's; the history keeps the steps and the last answer apart.
+                    stored.ToolTurns = [.. done.ToolTurns.Select(StoredToolTurn.From)];
+                }
             }
             Conversation.Messages.Add(stored);
             _turn.Dispose();

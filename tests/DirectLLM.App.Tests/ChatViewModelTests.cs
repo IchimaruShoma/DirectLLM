@@ -184,6 +184,26 @@ public class ChatViewModelTests
         Assert.Null(host.Turns[^1].Messages[0].ReasoningContent);
     }
 
+    /// <summary>A model whose template repeats an earlier reply as it was generated gets its whitespace back, also from
+    /// the file; the transcript shows it trimmed.</summary>
+    [Fact]
+    public async Task TheHistoryIsTheRepliesOwnMessage()
+    {
+        using var dir = new TempDir();
+        var (chat, host, shell) = await Make(dir);
+        host.Script = [("Add them.\n\n", true), (" 4\n", false)];
+        host.FinalReply = new Hosting.Chat.ChatReply(" 4\n", "Add them.\n\n", "stop", new GenerationStats()) { KeepsText = true };
+        chat.Input = "2 + 2?";
+        await chat.SendCommand.ExecuteAsync(null);
+        string json = System.Text.Json.JsonSerializer.Serialize(chat.Conversation);
+        var again = new ChatViewModel(System.Text.Json.JsonSerializer.Deserialize<Conversation>(json)!, host, shell);
+        Assert.Equal(("4", "Add them."), (again.Messages[^1].Text, again.Messages[^1].Reasoning));
+        again.Input = "And 3 + 3?";
+        await again.SendCommand.ExecuteAsync(null);
+        Tokenizer.ChatMessage previous = host.Turns[^1].Messages[1];
+        Assert.Equal((" 4\n", "Add them.\n\n"), (previous.Content, previous.ReasoningContent));
+    }
+
     /// <summary>An answer that used a tool shows the call as a line, stores the call and its result, comes back the
     /// same from the file, and sends them back to the model before the answer in the next turn.</summary>
     [Fact]
@@ -257,6 +277,14 @@ public class ChatViewModelTests
         chat.Input = "Hi";
         await chat.SendCommand.ExecuteAsync(null);
         Assert.Equal(ReasoningEffort.Off, host.Turns.Single().ReasoningEffort);
+    }
+
+    /// <summary>Every effort can be chosen, and comes back from the stored conversation.</summary>
+    [Fact]
+    public void EveryEffortIsOffered()
+    {
+        Assert.Equal(Enum.GetValues<ReasoningEffort>().Order(), EffortChoice.All.Select(c => c.Effort).Order());
+        Assert.All(EffortChoice.All, c => Assert.Equal(c, EffortChoice.From(c.Effort.ToString().ToLowerInvariant())));
     }
 
     [Fact]
