@@ -1,0 +1,305 @@
+using System.Diagnostics;
+using DirectLLM.Cpu;
+using DirectLLM.Gguf;
+using DirectLLM.Model;
+using DirectLLM.Runtime;
+using Xunit.Abstractions;
+
+namespace DirectLLM.Tests;
+
+/// <summary>Muse Glimmer on the CPU: the config, the sliding window, the logit transform, and the two synthetic models
+/// (<see cref="SyntheticModels.MuseGlimmer"/>, <see cref="SyntheticModels.MuseGlimmerGrouped"/>) against llama.cpp.</summary>
+public class MuseGlimmerTests(ITestOutputHelper output)
+{
+    private const string Arch = "muse-glimmer";
+
+    // ------------------------------------------------------------------ config
+
+    /// <summary>The synthetic model's config, after <paramref name="replace"/> put other metadata in place of the keys
+    /// it adds.</summary>
+    private static ModelConfig Config(Action<GgufBuilder>? replace = null, params string[] without)
+    {
+        using GgufFile source = GgufFile.Open(SyntheticModels.MuseGlimmer);
+        GgufBuilder b = GgufBuilder.From(source).Without(k => without.Contains(k), _ => false);
+        replace?.Invoke(b);
+        string path = Path.Combine(SyntheticModels.Directory, $"muse-config-{Guid.NewGuid():N}.gguf");
+        b.Write(path);
+        try
+        {
+            using GgufFile f = GgufFile.Open(path);
+            return ModelArchitectures.ReadConfig(f);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ReadsTheConfig()
+    {
+        ModelConfig c = Config();
+        Assert.Equal([true, true, true, false, true, true, true, false], c.SlidingLayers!);
+        Assert.Equal(c.SlidingLayers!, c.RopeLayers!);
+        Assert.Equal((SyntheticModels.MuseWindow, 0), (c.WindowOf(2), c.WindowOf(3)));
+        Assert.Equal((true, false), (c.HasRope(2), c.HasRope(3)));
+        Assert.Equal((500_000f, 1e-5f, 1e-8f, 20f), (c.RopeFreqBase, c.RmsEps, c.PostNormEps, c.LogitSoftcap));
+        Assert.NotEqual(1f, c.LogitScale);
+        Assert.Equal(new AttentionStyle(QkNorm: true, Bias: false, Interleaved: true, SeparateGate: true), c.Attention);
+    }
+
+    /// <summary>The sliding layers are the only ones that rotate, so rope.freq_base_swa wins over rope.freq_base.</summary>
+    [Fact]
+    public void TakesTheSlidingLayersRopeBase()
+    {
+        const string swa = Arch + ".rope.freq_base_swa";
+        Assert.Equal(10_000f, Config(b => b.Add(swa, 10_000f), swa).RopeFreqBase);
+        Assert.Equal(500_000f, Config(null, swa).RopeFreqBase);
+    }
+
+    /// <summary>As llama.cpp: a period in place of the array, and 4 without the key.</summary>
+    [Fact]
+    public void ReadsAPatternPeriod()
+    {
+        const string pattern = Arch + ".attention.sliding_window_pattern";
+        Assert.Equal([true, true, true, false, true, true, true, false], Config(null, pattern).SlidingLayers!);
+        Assert.Equal([true, false, true, false, true, false, true, false], Config(b => b.Add(pattern, 2), pattern).SlidingLayers!);
+    }
+
+    [Fact]
+    public void RejectsWhatTheBlocksDoNotRun()
+    {
+        const string window = Arch + ".attention.sliding_window", pattern = window + "_pattern";
+        Assert.Throws<InvalidDataException>(() => Config(b => b.Add(pattern, new[] { true, false }), pattern));
+        Assert.Throws<InvalidDataException>(() => Config(b => b.Add(window, 0), window));
+        // The draft head of a multi-token-prediction layer does not transform its logits.
+        Assert.Throws<NotSupportedException>(() => Config(b => b.Add(Arch + ".nextn_predict_layers", 1)));
+    }
+
+    /// <summary>Until the GPU blocks exist, a GPU placement fails before anything is uploaded.</summary>
+    [Fact]
+    public void RejectsTheGpu()
+    {
+        using GgufFile f = GgufFile.Open(SyntheticModels.MuseGlimmer);
+        (IModelArchitecture arch, ModelConfig c) = ModelArchitectures.Resolve(f);
+        ModelManifest m = ModelManifest.Read(f, arch, c);
+        m.CheckGpu(f, 0, headOnGpu: false);
+        Assert.False(m.HeadGpuSupported(f));
+        var e = Assert.Throws<UnsupportedModelException>(() => m.CheckGpu(f, 1, headOnGpu: false));
+        Assert.Equal(ComputeDevice.Gpu, e.Device);
+        foreach (string tensor in new[] { "blk.0.attn_gate.weight", "blk.0.post_attention_norm.weight", "blk.0.post_ffw_norm.weight" })
+        {
+            Assert.Contains(m.Layers[0].Weights, w => w.Tensors.Contains(tensor));
+        }
+    }
+
+    // ------------------------------------------------------------------ parts
+
+    /// <summary>Windowed attention against a plain loop over the keys the window leaves, for batches the window starts
+    /// in, crosses and has passed.</summary>
+    [Theory]
+    [InlineData(64, 4, 2, 0, 40)]
+    [InlineData(64, 4, 2, 11, 9)]
+    [InlineData(64, 4, 2, 15, 1)]
+    [InlineData(64, 4, 2, 16, 1)]
+    [InlineData(64, 4, 2, 50, 70)]
+    [InlineData(128, 32, 2, 0, 40)]
+    [InlineData(128, 32, 2, 15, 1)]
+    [InlineData(128, 32, 2, 16, 1)]
+    [InlineData(128, 32, 2, 90, 1)]
+    [InlineData(128, 32, 2, 90, 7)]
+    public unsafe void WindowedAttentionReadsOnlyTheWindow(int hd, int nHead, int nKv, int pos0, int n)
+    {
+        const int capacity = 128, threads = 4, window = 16;
+        int kvDim = nKv * hd, qDim = nHead * hd, len = pos0 + n;
+        var rng = new Random(hd + pos0);
+        float[] k = QuantRandom.Floats(len * kvDim, rng), v = QuantRandom.Floats(len * kvDim, rng);
+        float[] q = QuantRandom.Floats(n * qDim, rng, 3f);
+        // The cache keeps fp16.
+        double[] kd = k.Select(x => (double)(Half)x).ToArray(), vd = v.Select(x => (double)(Half)x).ToArray();
+        var want = new float[n * qDim];
+        for (int t = 0; t < n; t++)
+        {
+            int last = pos0 + t, first = Math.Max(0, last - (window - 1));
+            for (int h = 0; h < nHead; h++)
+            {
+                int kvh = h / (nHead / nKv) * hd;
+                double[] score = Enumerable.Range(first, last - first + 1).Select(j => Enumerable.Range(0, hd)
+                    .Sum(d => q[t * qDim + h * hd + d] * kd[j * kvDim + kvh + d]) / Math.Sqrt(hd)).ToArray();
+                double max = score.Max(), sum = score.Sum(s => Math.Exp(s - max));
+                for (int d = 0; d < hd; d++)
+                {
+                    want[t * qDim + h * hd + d] = (float)score
+                        .Select((s, i) => Math.Exp(s - max) / sum * vd[(first + i) * kvDim + kvh + d]).Sum();
+                }
+            }
+        }
+
+        using var pool = new CpuThreadPool(threads);
+        using var kv = new CpuKvLayer(capacity, kvDim);
+        var scores = new float[CpuAttention.ScratchFloats(threads, capacity, nHead, nKv)];
+        foreach (bool grouped in new[] { true, false })
+        {
+            var got = new float[n * qDim];
+            fixed (float* kp = k, vp = v, qp = q, gp = got, sp = scores)
+            {
+                CpuAttention.Store(kv, kp, vp, len, 0);
+                CpuAttention.Run(pool, kv, qp, gp, n, pos0, window, nHead, nKv, hd, sp, roundQueryToF16: false, grouped);
+            }
+            for (int i = 0; i < got.Length; i++)
+            {
+                Assert.True(MathF.Abs(got[i] - want[i]) < 2e-6f, $"grouped {grouped}, value {i}: {got[i]} vs {want[i]}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0.2f, 20f)]
+    [InlineData(0.5f, 0f)]
+    [InlineData(1f, 20f)]
+    [InlineData(1f, 0f)]
+    public void TransformsTheLogits(float scale, float cap)
+    {
+        float[] x = QuantRandom.Floats(1003, new Random(1), 300f), y = (float[])x.Clone();
+        using var pool = new CpuThreadPool(4);
+        LogitTransform.Apply(pool, Config() with { LogitScale = scale, LogitSoftcap = cap }, y);
+        for (int i = 0; i < x.Length; i++)
+        {
+            double want = cap == 0f ? (double)x[i] * scale : cap * Math.Tanh((double)x[i] * scale / cap);
+            Assert.True(Math.Abs(y[i] - want) <= 1e-6 * Math.Max(1, Math.Abs(want)), $"{x[i]}: {y[i]} vs {want}");
+        }
+    }
+
+    // ------------------------------------------------------------------ against llama.cpp
+
+    public static TheoryData<string, int> ModelsAndBatches
+    {
+        get
+        {
+            var data = new TheoryData<string, int>();
+            foreach (string model in new[] { "muse-glimmer", "muse-glimmer-grouped" })
+            {
+                foreach (int batch in new[] { 1, 7, 64, 256 })
+                {
+                    data.Add(model, batch);
+                }
+            }
+            return data;
+        }
+    }
+
+    private static Engine Load(string model, int batch, bool roundQuery = true) => Engine.Load(SyntheticModels.All[model](),
+        new EngineOptions
+        {
+            Context = 256,
+            Device = ComputeDevice.Cpu,
+            Log = _ => { },
+            Debug = new DebugOptions
+            {
+                PrefillBatch = batch,
+                Attention = new AttentionTuning { RoundQueryToF16 = roundQuery },
+            },
+        });
+
+    /// <summary>Teacher-forced logits: 256 tokens are 16 windows (5 of the
+    /// grouped model's), and the batches put the window's edge inside a
+    /// batch, on a batch edge and at every position.</summary>
+    [SkippableTheory]
+    [MemberData(nameof(ModelsAndBatches))]
+    public void TeacherForcedLogits(string model, int batch)
+    {
+        var reference = new LlamaLogitsFile(ParityTests.ReferenceFile(SyntheticModels.All[model](), 256, 8,
+            directory: SyntheticModels.Directory));
+        using Engine engine = Load(model, batch);
+        ParityReport r = LogitsParity.Compare(engine, reference);
+        output.WriteLine($"{model}, batches of {batch}: {r}");
+        new ParityBounds(MinTop1: 0.97, MaxMeanKl: 5e-3, MaxMedianKl: 1e-3).Check(r);
+    }
+
+    private static int[] CorpusTokens(Engine engine, int n) =>
+        engine.Tokenizer.Encode(File.ReadAllText(TestModels.DataFile("parity_corpus.txt"))).Take(n).ToArray();
+
+    /// <summary>The window is the same however the tokens are batched. With fp32 queries, as batches under
+    /// <see cref="AttentionNumerics.RoundQueryBelow"/> tokens round theirs to fp16 by default, which changes the
+    /// numbers.</summary>
+    [Theory]
+    [InlineData("muse-glimmer")]
+    [InlineData("muse-glimmer-grouped")]
+    public void BatchSizeDoesNotChangeTheLogits(string model)
+    {
+        double[]? whole = null;
+        float peak = 0;
+        foreach (int batch in new[] { 256, 64, 7, 1 })
+        {
+            using Engine engine = Load(model, batch, roundQuery: false);
+            int vocab = engine.Config.VocabSize;
+            using Session s = engine.CreateSession();
+            float[] logits = s.EvalAll(CorpusTokens(engine, 256));
+            peak = logits.Max(MathF.Abs);
+            var lp = new double[logits.Length];
+            for (int i = 0; i < logits.Length; i += vocab)
+            {
+                LogitsParity.LogSoftmax(logits.AsSpan(i, vocab), lp.AsSpan(i, vocab));
+            }
+            whole ??= lp;
+            double max = lp.Zip(whole, (a, b) => Math.Abs(a - b)).Max();
+            output.WriteLine($"{model}, batches of {batch}: max abs log-prob difference {max:E2}, largest logit {peak:F2}");
+            Assert.True(max < 1e-4, $"batches of {batch}: {max}");
+        }
+        // On the curved part of the soft cap, or the parity test does not see it.
+        Assert.InRange(peak, 15f, 19.5f);
+    }
+
+    [SkippableTheory]
+    [InlineData("muse-glimmer")]
+    [InlineData("muse-glimmer-grouped")]
+    public void GreedyMatchesLlamaSimple(string model)
+    {
+        const string prompt = "The capital of France is";
+        var psi = new ProcessStartInfo(TestModels.RequireTool("llama-simple.exe"))
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (string a in new[] { "-m", SyntheticModels.All[model](), "-n", "64", prompt })
+        {
+            psi.ArgumentList.Add(a);
+        }
+        using Process p = Process.Start(psi)!;
+        Task<string> err = p.StandardError.ReadToEndAsync();
+        using var stdout = new MemoryStream();
+        p.StandardOutput.BaseStream.CopyTo(stdout);
+        p.WaitForExit();
+        Assert.True(p.ExitCode == 0, $"llama-simple failed: {err.Result}");
+
+        using Engine engine = Load(model, 64);
+        List<int> tokens = engine.Tokenizer.Encode(prompt);
+        List<int> reference = ByteTokens(stdout.ToArray());
+        output.WriteLine(string.Join(" ", reference));
+        DenseFamilyTests.CheckGreedy(output, engine, tokens, reference, maxGap: 0.75f);
+    }
+
+    /// <summary>The synthetic vocabulary's ids of a printed text: a token per byte, or a special token's id. llama-simple
+    /// prints in text mode, so a newline comes as CR LF, and it ends its output with one.</summary>
+    private static List<int> ByteTokens(ReadOnlySpan<byte> text)
+    {
+        var ids = new List<int>();
+        text = text.EndsWith("\r\n"u8) ? text[..^2] : text;
+        while (!text.IsEmpty)
+        {
+            (int id, int length) = text.StartsWith("\r\n"u8) ? ((int)'\n', 2) : (text[0], 1);
+            for (int i = 0; i < SyntheticModels.SpecialTokens.Count; i++)
+            {
+                byte[] special = System.Text.Encoding.ASCII.GetBytes(SyntheticModels.SpecialTokens[i]);
+                if (text.StartsWith(special))
+                {
+                    (id, length) = (256 + i, special.Length);
+                }
+            }
+            ids.Add(id);
+            text = text[length..];
+        }
+        return ids;
+    }
+}

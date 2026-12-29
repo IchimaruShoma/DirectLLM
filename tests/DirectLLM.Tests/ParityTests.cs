@@ -14,22 +14,23 @@ public class ParityTests(ITestOutputHelper output)
 
     /// <summary>Serialized: CPU and GPU parity tests may ask for the same file concurrently. <paramref name="lora"/>:
     /// llama.cpp's <c>--lora-scaled</c> adapters (run from the adapter's folder, as llama.cpp splits FILE:SCALE at
-    /// every colon and a drive letter would break it).</summary>
+    /// every colon and a drive letter would break it). <paramref name="directory"/>: where the file goes instead of the
+    /// cache (a synthetic model's own folder, which the test process deletes).</summary>
     internal static string ReferenceFile(string model, int ctx, int chunks, string? corpus = null,
-        IReadOnlyList<(string Path, float Scale)>? lora = null)
+        IReadOnlyList<(string Path, float Scale)>? lora = null, string? directory = null)
     {
         lock (ReferenceLock)
         {
-            return ReferenceFileLocked(model, ctx, chunks, corpus, lora ?? []);
+            return ReferenceFileLocked(model, ctx, chunks, corpus, lora ?? [], directory);
         }
     }
 
     private static string ReferenceFileLocked(string model, int ctx, int chunks, string? corpus,
-        IReadOnlyList<(string Path, float Scale)> lora)
+        IReadOnlyList<(string Path, float Scale)> lora, string? directory)
     {
         string perplexity = TestModels.RequireTool("llama-perplexity.exe");
         corpus ??= TestModels.DataFile("parity_corpus.txt"); // excerpt of the llama.cpp README
-        string dir = Path.Combine(Path.GetTempPath(), "dllm-parity");
+        string dir = directory ?? Path.Combine(Path.GetTempPath(), "dllm-parity");
         Directory.CreateDirectory(dir);
         // The model's size and write time in the key: a regenerated model (tools\gen-test-models.ps1) gets new references.
         var m = new FileInfo(model);

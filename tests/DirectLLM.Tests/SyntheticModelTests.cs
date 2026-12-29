@@ -27,6 +27,8 @@ public class SyntheticModelTests(ITestOutputHelper output)
     [InlineData("qwen3-grouped", "Qwen3", ChatTemplateKind.Qwen3)]
     [InlineData("qwen3moe", "Qwen3", ChatTemplateKind.Qwen3)]
     [InlineData("qwen35moe", "Qwen3.5", ChatTemplateKind.Qwen35)]
+    [InlineData("muse-glimmer", "Muse Glimmer", ChatTemplateKind.MuseGlimmer10)]
+    [InlineData("muse-glimmer-grouped", "Muse Glimmer", ChatTemplateKind.MuseGlimmer10)]
     public void ResolvesTheFamily(string model, string family, Enum kindArg)
     {
         ChatTemplateKind kind = (ChatTemplateKind)kindArg;
@@ -88,6 +90,7 @@ public class DenseKvFillTests
     [InlineData("qwen2")]
     [InlineData("llama")]
     [InlineData("granite")]
+    [InlineData("muse-glimmer")]
     public void FillKvStoresWhatRunStores(string model)
     {
         using GgufFile f = GgufFile.Open(SyntheticModels.All[model]());
@@ -130,6 +133,7 @@ public abstract class SyntheticModelChecks(DeviceFixture fixture, ITestOutputHel
     [MemberData(nameof(SyntheticModelTests.Models), MemberType = typeof(SyntheticModelTests))]
     public void GpuMatchesCpu(string model)
     {
+        Skip.If(model.StartsWith("muse-glimmer", StringComparison.Ordinal), "Muse Glimmer has no GPU blocks yet");
         fixture.Require();
         string path = SyntheticModels.All[model]();
         float[] Logits(ComputeDevice device)

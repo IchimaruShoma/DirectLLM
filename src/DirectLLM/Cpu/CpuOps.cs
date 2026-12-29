@@ -11,13 +11,7 @@ internal static unsafe class CpuOps
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void RmsNorm(float* x, float* w, float* y, int n, float eps)
     {
-        double sum = 0;
-        for (int k = 0; k < n; k++)
-        {
-            sum += x[k] * x[k];
-        }
-        float mean = (float)(sum / n);
-        float scale = 1.0f / MathF.Sqrt(mean + eps);
+        float scale = RmsScale(x, n, eps);
         var s = Vector256.Create(scale);
         int i = 0;
         for (; i + 8 <= n; i += 8)
@@ -28,6 +22,23 @@ internal static unsafe class CpuOps
         {
             y[i] = x[i] * scale * w[i];
         }
+    }
+
+    /// <summary>y = x / sqrt(mean(x^2) + eps): <see cref="RmsNorm(float*, float*, float*, int, float)"/> without a
+    /// weight.</summary>
+    public static void RmsNorm(float* x, float* y, int n, float eps) =>
+        TensorPrimitives.Multiply(new ReadOnlySpan<float>(x, n), RmsScale(x, n, eps), new Span<float>(y, n));
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static float RmsScale(float* x, int n, float eps)
+    {
+        double sum = 0;
+        for (int k = 0; k < n; k++)
+        {
+            sum += x[k] * x[k];
+        }
+        float mean = (float)(sum / n);
+        return 1.0f / MathF.Sqrt(mean + eps);
     }
 
     /// <summary>Index of the largest of <paramref name="n"/> values (the first one on ties).</summary>

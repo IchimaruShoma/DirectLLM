@@ -124,18 +124,12 @@ internal sealed unsafe class CpuGatedAttention : ICpuKvFillBody
         else
         {
             float* scores = _b.Scratch("scores", CpuAttention.ScratchFloats(pool.Threads, kv.Capacity, nHead, nKv));
-            CpuAttention.Run(pool, kv, q, att, n, pos0, nHead, nKv, hd, scores, _b.Attention.RoundQueryToF16,
+            CpuAttention.Run(pool, kv, q, att, n, pos0, window: 0, nHead, nKv, hd, scores, _b.Attention.RoundQueryToF16,
                 groupedDecode: true);
         }
         CpuProfiler.Stop("attn.core", t0);
         t0 = CpuProfiler.Start();
-        pool.For(n, (s, e) =>
-        {
-            for (long i = (long)s * qDim; i < (long)e * qDim; i++)
-            {
-                att[i] *= DeltaNet.Sigmoid(gate[i]);
-            }
-        });
+        CpuBlockUtil.SigmoidGate(pool, att, gate, n, qDim);
         float* o = CpuBodyOutput.Target(_b, output, accumulate, n);
         _b.MatMul.Run(_wo, att, n, o);
         CpuBodyOutput.Finish(_b, output, o, n);

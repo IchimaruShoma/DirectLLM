@@ -64,13 +64,14 @@ internal sealed unsafe class CpuKvLayer : IKvLayer
 internal static unsafe class CpuAttention
 {
     /// <summary>q: [n x nHead x hd] (rotated), out: [n x nHead x hd]. Token t sits at position pos0 + t and attends
-    /// to cache slots [0, pos0 + t]. <paramref name="scores"/> is [workers x <see cref="ScratchPerWorker"/>] scratch.
+    /// to cache slots [0, pos0 + t], or with a <paramref name="window"/> (0: none) to the last window of them, its own
+    /// included. <paramref name="scores"/> is [workers x <see cref="ScratchPerWorker"/>] scratch.
     /// <paramref name="roundQueryToF16"/>: batches under <see cref="AttentionNumerics.RoundQueryBelow"/> tokens round
     /// the queries to fp16 (<see cref="AttentionTuning.RoundQueryToF16"/>). <paramref name="groupedDecode"/>: one-token
     /// attention at head_dim 128 takes the grouped path: each K and V row is converted from fp16 once per group of heads
     /// instead of once per head, with the same arithmetic per head (false: per head, for comparison).</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public static void Run(CpuThreadPool pool, CpuKvLayer kv, float* q, float* output, int n, int pos0,
+    public static void Run(CpuThreadPool pool, CpuKvLayer kv, float* q, float* output, int n, int pos0, int window,
         int nHead, int nHeadKv, int hd, float* scores, bool roundQueryToF16, bool groupedDecode)
     {
         int group = nHead / nHeadKv;
@@ -83,7 +84,7 @@ internal static unsafe class CpuAttention
         bool roundQ = roundQueryToF16 && n < AttentionNumerics.RoundQueryBelow;
         if (n == 1 && hd == 128 && groupedDecode)
         {
-            RunDecodeGrouped(pool, kv, q, output, pos0, nHead, nHeadKv, scores, roundQ);
+            RunDecodeGrouped(pool, kv, q, output, pos0, window, nHead, nHeadKv, scores, roundQ);
             return;
         }
         pool.ForDynamic(n * nHead, n == 1 ? 1 : 4, (item, worker) =>
@@ -92,6 +93,7 @@ internal static unsafe class CpuAttention
             int h = item % nHead;
             int kvh = h / group;
             int len = pos0 + t + 1;
+            int lo = FirstKey(len, window);
             float* qh = q + (long)t * qDim + h * hd;
             float* sc = scores + (long)worker * capacity;
             ushort* kb = kCache + kvh * hd;
@@ -102,15 +104,18 @@ internal static unsafe class CpuAttention
                     qh[d] = (float)(Half)qh[d];
                 }
             }
-            for (int j = 0; j < len; j++)
+            for (int j = lo; j < len; j++)
             {
                 sc[j] = DotF16(kb + (long)j * kvDim, qh, hd) * scale;
             }
-            CpuOps.Softmax(sc, len);
+            CpuOps.Softmax(sc + lo, len - lo);
             float* o = output + (long)t * qDim + h * hd;
-            WeightedSumF16(vCache + kvh * hd, kvDim, sc, len, o, hd);
+            WeightedSumF16(vCache + kvh * hd + (long)lo * kvDim, kvDim, sc + lo, len - lo, o, hd);
         });
     }
+
+    /// <summary>The first of <paramref name="len"/> keys that a query at position len - 1 attends to.</summary>
+    private static int FirstKey(int len, int window) => window > 0 && len > window ? len - window : 0;
 
     /// <summary>Scratch floats per worker that <see cref="Run"/> needs for <paramref name="capacity"/> cache slots.</summary>
     public static long ScratchPerWorker(int capacity, int nHead, int nHeadKv) =>
@@ -126,7 +131,7 @@ internal static unsafe class CpuAttention
     /// converted from fp16 once per group of heads instead of once per head. The arithmetic per head is the same as
     /// the per-head path.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static void RunDecodeGrouped(CpuThreadPool pool, CpuKvLayer kv, float* q, float* output, int pos0,
+    private static void RunDecodeGrouped(CpuThreadPool pool, CpuKvLayer kv, float* q, float* output, int pos0, int window,
         int nHead, int nHeadKv, float* scores, bool roundQ)
     {
         const int hd = 128;
@@ -144,6 +149,7 @@ internal static unsafe class CpuAttention
         }
         int m = group / split;
         int len = pos0 + 1;
+        int lo = FirstKey(len, window);
         long perWorker = ScratchPerWorker(capacity, nHead, nHeadKv);
         pool.ForDynamic(nHeadKv * split, 1, (item, worker) =>
         {
@@ -166,7 +172,7 @@ internal static unsafe class CpuAttention
             }
 
             // Scores, a tile of K rows at a time (the same sums as DotF16).
-            for (int j0 = 0; j0 < len; j0 += GroupTile)
+            for (int j0 = lo; j0 < len; j0 += GroupTile)
             {
                 int j1 = Math.Min(j0 + GroupTile, len);
                 for (int j = j0; j < j1; j++)
@@ -192,12 +198,12 @@ internal static unsafe class CpuAttention
             }
             for (int i = 0; i < m; i++)
             {
-                CpuOps.Softmax(sc + (long)i * capacity, len);
+                CpuOps.Softmax(sc + (long)i * capacity + lo, len - lo);
                 new Span<float>(output + (h0 + i) * hd, hd).Clear();
             }
 
             // Weighted sum of V, a tile at a time; per output element the same sequence of FMAs as WeightedSumF16.
-            for (int j0 = 0; j0 < len; j0 += GroupTile)
+            for (int j0 = lo; j0 < len; j0 += GroupTile)
             {
                 int j1 = Math.Min(j0 + GroupTile, len);
                 for (int j = j0; j < j1; j++)

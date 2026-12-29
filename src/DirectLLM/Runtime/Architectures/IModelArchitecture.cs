@@ -265,7 +265,7 @@ internal static class ModelArchitectures
 {
     public static IReadOnlyList<IModelArchitecture> All { get; } =
         [new Qwen3Architecture(), new Qwen35Architecture(), new Qwen4Architecture(), new Qwen2Architecture(),
-            new LlamaArchitecture(), new GraniteArchitecture()];
+            new LlamaArchitecture(), new GraniteArchitecture(), new MuseGlimmerArchitecture()];
 
     /// <summary>Every supported <c>general.architecture</c> value.</summary>
     public static IReadOnlyList<string> SupportedNames { get; } = All.SelectMany(a => a.GgufNames).ToArray();

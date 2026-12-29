@@ -38,12 +38,19 @@ internal sealed partial class GgufBuilder
     public int VocabSize { get; set; }
 
     public void Add(string key, string value) => _metadata.Add((key, new GgufValue(GgufValueType.String, value)));
-    public void Add(string key, int value) => _metadata.Add((key, new GgufValue(GgufValueType.Int32, value)));
+
+    /// <summary>A count or an id, stored as UInt32: llama.cpp takes no other integer type for them.</summary>
+    public void Add(string key, int value) =>
+        _metadata.Add((key, new GgufValue(GgufValueType.UInt32, checked((uint)value))));
+
     public void Add(string key, float value) => _metadata.Add((key, new GgufValue(GgufValueType.Float32, value)));
     public void Add(string key, bool value) => _metadata.Add((key, new GgufValue(GgufValueType.Bool, value)));
 
     public void Add(string key, int[] value) =>
         _metadata.Add((key, new GgufValue(GgufValueType.Array, value, GgufValueType.Int32)));
+
+    public void Add(string key, bool[] value) =>
+        _metadata.Add((key, new GgufValue(GgufValueType.Array, value, GgufValueType.Bool)));
 
     public void Add(string key, string[] value) =>
         _metadata.Add((key, new GgufValue(GgufValueType.Array, value, GgufValueType.String)));

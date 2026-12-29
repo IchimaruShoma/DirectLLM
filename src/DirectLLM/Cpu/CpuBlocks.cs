@@ -51,6 +51,15 @@ internal static unsafe class CpuBlockUtil
         });
     }
 
+    /// <summary>x *= sigmoid(gate) for <paramref name="n"/> rows of <paramref name="dim"/>, rows in parallel.</summary>
+    public static void SigmoidGate(CpuThreadPool pool, float* x, float* gate, int n, int dim) => pool.For(n, (s, e) =>
+    {
+        for (long i = (long)s * dim; i < (long)e * dim; i++)
+        {
+            x[i] *= DeltaNet.Sigmoid(gate[i]);
+        }
+    });
+
     /// <summary>Several matmuls over the same input; activations are quantized once per activation format.</summary>
     public static void MatMulShared(CpuMatMul mm, float* x, int n, params ReadOnlySpan<(WeightRef W, IntPtr Y)> items)
     {
@@ -101,12 +110,15 @@ internal static unsafe class CpuBlockUtil
 
 /// <summary>The dense attention body on the CPU: Wo · attention(rope(qk_norm(Wq,Wk,Wv · input))), with the layer's KV
 /// cache in host memory. The config's <see cref="AttentionStyle"/> picks the variant: QK norm or none, projection
-/// biases, NEOX or interleaved RoPE, a query scale. Qwen3, Qwen2, Llama and Granite run it under
+/// biases, NEOX or interleaved RoPE, a query scale, a sigmoid gate on the attention's output; the config also says
+/// which layers have a sliding window (<see cref="ModelConfig.WindowOf"/>) and which rotate
+/// (<see cref="ModelConfig.HasRope"/>). Qwen3, Qwen2, Llama, Granite and Muse Glimmer run it under
 /// <see cref="CpuPreNormAttention"/>.</summary>
 internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
 {
     private readonly CpuBackend _b;
     private readonly WeightRef _wq, _wk, _wv, _wo;
+    private readonly WeightRef? _gate;
     private readonly float* _qNorm, _kNorm, _qBias, _kBias, _vBias;
 
     public int Layer { get; }
@@ -136,7 +148,17 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
         CpuBlockUtil.Check(_wk, c.EmbeddingLength, c.KvDim);
         CpuBlockUtil.Check(_wv, c.EmbeddingLength, c.KvDim);
         CpuBlockUtil.Check(_wo, c.QDim, c.EmbeddingLength);
-        backend.RegisterStep(layer, CpuStep.AttnIn, _wq, _wk, _wv);
+        if (c.Attention.SeparateGate)
+        {
+            WeightRef gate = CpuBlockUtil.Weight(f, p + "attn_gate.weight");
+            CpuBlockUtil.Check(gate, c.EmbeddingLength, c.QDim);
+            _gate = gate;
+            backend.RegisterStep(layer, CpuStep.AttnIn, _wq, _wk, _wv, gate);
+        }
+        else
+        {
+            backend.RegisterStep(layer, CpuStep.AttnIn, _wq, _wk, _wv);
+        }
         backend.RegisterStep(layer, CpuStep.AttnOut, _wo);
         if (c.HeadDim % 16 != 0)
         {
@@ -158,23 +180,37 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
         float* v = _b.Scratch("v", (long)n * c.KvDim);
         float* att = _b.Scratch("att", (long)n * c.QDim);
         float* scores = _b.Scratch("scores", CpuAttention.ScratchFloats(pool.Threads, kv.Capacity, nHead, nKv));
-        float* rope = _b.RopeTable(ctx, n);
+        float* rope = c.HasRope(Layer) ? _b.RopeTable(ctx, n) : null;
+        float* gate = null;
 
         long t0 = CpuProfiler.Start();
-        CpuBlockUtil.MatMulShared(_b.MatMul, input, n, (_wq, (IntPtr)q), (_wk, (IntPtr)k), (_wv, (IntPtr)v));
+        if (_gate is { } wg)
+        {
+            gate = _b.Scratch("gate", (long)n * c.QDim);
+            CpuBlockUtil.MatMulShared(_b.MatMul, input, n, (_wq, (IntPtr)q), (_wk, (IntPtr)k), (_wv, (IntPtr)v),
+                (wg, (IntPtr)gate));
+        }
+        else
+        {
+            CpuBlockUtil.MatMulShared(_b.MatMul, input, n, (_wq, (IntPtr)q), (_wk, (IntPtr)k), (_wv, (IntPtr)v));
+        }
         CpuProfiler.Stop("attn.qkv", t0);
         t0 = CpuProfiler.Start();
         PrepareHeads(q, k, v, n, rope);
         CpuAttention.Store(kv, k, v, n, pos0);
         CpuProfiler.Stop("attn.rope", t0);
         t0 = CpuProfiler.Start();
-        CpuAttention.Run(pool, kv, q, att, n, pos0, nHead, nKv, hd, scores, _b.Attention.RoundQueryToF16,
-            groupedDecode: true);
+        CpuAttention.Run(pool, kv, q, att, n, pos0, c.WindowOf(Layer), nHead, nKv, hd, scores,
+            _b.Attention.RoundQueryToF16, groupedDecode: true);
         CpuProfiler.Stop("attn.core", t0);
         t0 = CpuProfiler.Start();
         if (n == 1)
         {
             _b.PrefetchNext(Layer, CpuStep.AttnOut);
+        }
+        if (gate is not null)
+        {
+            CpuBlockUtil.SigmoidGate(pool, att, gate, n, c.QDim);
         }
         float* o = CpuBodyOutput.Target(_b, output, accumulate, n);
         _b.MatMul.Run(_wo, att, n, o);
@@ -189,7 +225,7 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
         CpuKvLayer kv = KvFor(ctx, n);
         float* k = _b.Scratch("k", (long)n * c.KvDim);
         float* v = _b.Scratch("v", (long)n * c.KvDim);
-        float* rope = _b.RopeTable(ctx, n);
+        float* rope = c.HasRope(Layer) ? _b.RopeTable(ctx, n) : null;
         long t0 = CpuProfiler.Start();
         CpuBlockUtil.MatMulShared(_b.MatMul, input, n, (_wk, (IntPtr)k), (_wv, (IntPtr)v));
         PrepareHeads(null, k, v, n, rope);
@@ -208,7 +244,7 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
     }
 
     /// <summary>The projections' way into the attention, in place: biases, QK norm and RoPE, and the query scale.
-    /// <paramref name="q"/> null: K and V only.</summary>
+    /// <paramref name="q"/> null: K and V only. <paramref name="rope"/> null: no rotation.</summary>
     private void PrepareHeads(float* q, float* k, float* v, int n, float* rope)
     {
         ModelConfig c = _b.Config;
@@ -230,7 +266,6 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
             {
                 int t = i / heads;
                 int h = i % heads;
-                float* r = rope + (long)t * hd;
                 bool isQ = h < nQ;
                 float* head = isQ ? q + (long)t * qDim + h * hd : k + (long)t * kvDim + (h - nQ) * hd;
                 if (qBias is not null)
@@ -241,13 +276,17 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
                 {
                     CpuOps.RmsNorm(head, isQ ? qNorm : kNorm, head, hd, eps);
                 }
-                if (style.Interleaved)
+                if (rope is not null)
                 {
-                    CpuOps.RopeInterleaved(head, r, hd);
-                }
-                else
-                {
-                    CpuOps.RopeNeox(head, r, hd);
+                    float* r = rope + (long)t * hd;
+                    if (style.Interleaved)
+                    {
+                        CpuOps.RopeInterleaved(head, r, hd);
+                    }
+                    else
+                    {
+                        CpuOps.RopeNeox(head, r, hd);
+                    }
                 }
                 if (isQ && style.QueryScale != 1f)
                 {
@@ -361,5 +400,20 @@ internal sealed unsafe class CpuEmbedding : IEmbedding
             Dequant.Row(_w.Type, _w.Row(id), x + (long)t * _w.Cols, _w.Cols);
         }
         CpuLora.AddLookup(_lora, tokens, x, _w.Cols);
+    }
+}
+
+/// <summary>An embedding whose rows are normalized before the first layer: rms_norm(row), without a weight.</summary>
+internal sealed unsafe class CpuNormedEmbedding(IEmbedding inner, float eps) : IEmbedding
+{
+    public void Lookup(ReadOnlySpan<int> tokens, HiddenState hidden)
+    {
+        inner.Lookup(tokens, hidden);
+        float* x = hidden.Pointer;
+        for (int t = 0; t < tokens.Length; t++)
+        {
+            float* row = x + (long)t * hidden.NEmbd;
+            CpuOps.RmsNorm(row, row, hidden.NEmbd, eps);
+        }
     }
 }

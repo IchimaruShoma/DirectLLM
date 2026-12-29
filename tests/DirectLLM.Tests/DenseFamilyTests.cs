@@ -60,8 +60,16 @@ public class DenseFamilyTests(ITestOutputHelper output)
         const string Prompt = "The capital of France is";
         List<int> prompt = tok.Encode(Prompt, addBos: tok.AddBos);
         List<int> reference = tok.Encode(Prompt + LlamaSimpleReference(model), addBos: tok.AddBos);
-        Assert.Equal(prompt, reference.Take(prompt.Count));
+        CheckGreedy(output, engine, prompt, reference, MaxGap(model));
+    }
 
+    /// <summary>The check on token ids: <paramref name="reference"/> is <paramref name="prompt"/> and llama.cpp's greedy
+    /// continuation.</summary>
+    internal static void CheckGreedy(ITestOutputHelper output, Engine engine, List<int> prompt, List<int> reference,
+        float maxGap)
+    {
+        BpeTokenizer tok = engine.Tokenizer;
+        Assert.Equal(prompt, reference.Take(prompt.Count));
         int vocab = engine.Config.VocabSize;
         float[] logits;
         using (Session forced = engine.CreateSession())
@@ -85,12 +93,12 @@ public class DenseFamilyTests(ITestOutputHelper output)
             {
                 ambiguous.Add(i);
             }
-            Assert.True(l[top] - l[reference[i]] < MaxGap(model),
+            Assert.True(l[top] - l[reference[i]] < maxGap,
                 $"token {i - prompt.Count}: llama.cpp's '{tok.Decode([reference[i]])}' is {l[top] - l[reference[i]]:F2} below our '{tok.Decode([top])}'");
         }
 
         using Session s = engine.CreateSession();
-        int[] generated = s.Generate(prompt, SamplingOptions.Greedy, new GenerationOptions { MaxTokens = 32 })
+        int[] generated = s.Generate(prompt, SamplingOptions.Greedy, new GenerationOptions { MaxTokens = reference.Count - prompt.Count })
             .Select(p => p.Token).ToArray();
         output.WriteLine(tok.Decode(generated));
         int same = generated.Zip(reference.Skip(prompt.Count)).TakeWhile(p => p.First == p.Second).Count();

@@ -116,6 +116,7 @@ internal sealed unsafe class CpuOutputHead : IOutputHead
             {
                 _b.MatMul.Run(_w, normed, m, y);
             }
+            LogitTransform.Apply(_b.Pool, _b.Config, logits[..(m * vocab)]);
             return;
         }
         float* full = _b.Scratch("head_logits", (long)m * stride);
@@ -124,6 +125,7 @@ internal sealed unsafe class CpuOutputHead : IOutputHead
         {
             new ReadOnlySpan<float>(full + (long)i * stride, vocab).CopyTo(logits.Slice(i * vocab, vocab));
         }
+        LogitTransform.Apply(_b.Pool, _b.Config, logits[..(m * vocab)]);
     }
 
     public void Dispose()

@@ -74,6 +74,35 @@ internal sealed record ModelConfig
     /// turns by theta_i / factor_i. Null: none.</summary>
     public float[]? RopeFreqFactors { get; init; }
 
+    /// <summary>Positions a sliding-window layer attends to, the query's own included (<c>attention.sliding_window</c>):
+    /// the query at position p reads the keys (p - SlidingWindow, p]. 0: no layer has a window.</summary>
+    public int SlidingWindow { get; init; }
+
+    /// <summary>The layers with the sliding window; the others attend to every earlier position. Null: none.</summary>
+    public bool[]? SlidingLayers { get; init; }
+
+    /// <summary>The layers that rotate Q and K; the others have no position encoding. Null: all.</summary>
+    public bool[]? RopeLayers { get; init; }
+
+    /// <summary>The attention window of <paramref name="layer"/> (<see cref="SlidingWindow"/>), 0 for none.</summary>
+    public int WindowOf(int layer) => SlidingLayers?[layer] == true ? SlidingWindow : 0;
+
+    /// <summary>Whether <paramref name="layer"/> rotates Q and K.</summary>
+    public bool HasRope(int layer) => RopeLayers?[layer] != false;
+
+    /// <summary>Epsilon of an RMSNorm on each block's output before it joins the residual
+    /// (<see cref="AttentionPostNorm"/>, <see cref="FfnPostNorm"/>). Null: the blocks add their output as it is.</summary>
+    public float? PostNormEps { get; init; }
+
+    /// <summary>The norms <see cref="PostNormEps"/> belongs to, without their <c>blk.N.</c> prefix.</summary>
+    public const string AttentionPostNorm = "post_attention_norm.weight", FfnPostNorm = "post_ffw_norm.weight";
+
+    /// <summary>The logits are multiplied by this (<c>logit_scale</c>), before <see cref="LogitSoftcap"/>.</summary>
+    public float LogitScale { get; init; } = 1f;
+
+    /// <summary>Bound c of the logits, c · tanh(x / c) (<c>final_logit_softcapping</c>). 0: none.</summary>
+    public float LogitSoftcap { get; init; }
+
     /// <summary>The fields every family shares, read under the "<paramref name="arch"/>." prefix. The architecture
     /// (<c>Runtime/Architectures</c>) adds its own on top and then calls <see cref="Validated"/>.</summary>
     public static ModelConfig ReadCommon(GgufFile f, string arch)
@@ -135,6 +164,22 @@ internal sealed record ModelConfig
         {
             throw new NotSupportedException($"Partial RoPE ({RopeDims} of {HeadDim}) is not supported");
         }
+        if (SlidingLayers is { } sliding)
+        {
+            if (sliding.Length != BlockCount)
+            {
+                throw new InvalidDataException($"sliding_window_pattern has {sliding.Length} layers, the model has {BlockCount}");
+            }
+            if (SlidingWindow <= 0)
+            {
+                throw new InvalidDataException($"sliding_window {SlidingWindow} must be positive");
+            }
+        }
+        if (NextnLayers > 0 && (LogitScale != 1f || LogitSoftcap != 0f))
+        {
+            // The draft head's projection does not transform its logits.
+            throw new NotSupportedException("A logit scale or soft cap with multi-token-prediction layers is not supported");
+        }
         if (IsMoe && (ExpertUsedCount <= 0 || ExpertUsedCount > ExpertCount || ExpertFeedForwardLength <= 0))
         {
             throw new InvalidDataException("Invalid MoE expert counts");
@@ -150,8 +195,10 @@ internal sealed record ModelConfig
 /// K (attn_q_norm, attn_k_norm; Qwen3). <see cref="Bias"/>: attn_q/k/v.bias added after the projections (Qwen2).
 /// <see cref="Interleaved"/>: RoPE turns adjacent pairs (2i, 2i+1), ggml's NORM mode (Llama, Granite), instead of
 /// NEOX's (i, i + d/2). <see cref="QueryScale"/>: Q is multiplied by it after RoPE, so the 1/sqrt(head_dim) the
-/// attention kernels apply becomes the family's own scale (Granite's attention.scale).</summary>
-internal sealed record AttentionStyle(bool QkNorm, bool Bias, bool Interleaved, float QueryScale = 1f)
+/// attention kernels apply becomes the family's own scale (Granite's attention.scale). <see cref="SeparateGate"/>: the
+/// attention's output is multiplied by sigmoid(attn_gate · input) before the output projection (Muse Glimmer).</summary>
+internal sealed record AttentionStyle(bool QkNorm, bool Bias, bool Interleaved, float QueryScale = 1f,
+    bool SeparateGate = false)
 {
     public static AttentionStyle Qwen3 { get; } = new(QkNorm: true, Bias: false, Interleaved: false);
 

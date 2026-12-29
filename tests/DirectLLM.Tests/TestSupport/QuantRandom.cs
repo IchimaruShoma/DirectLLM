@@ -106,6 +106,30 @@ internal static unsafe class QuantRandom
         return data;
     }
 
+    /// <summary>Q4_K blocks whose weights have mean zero (<see cref="Weights"/>'s do not, and a stack of matrices with a
+    /// common mean drives every token to one direction): d · s · (q - 7.5), with s = 0..63 per 32 weights and d up to
+    /// 0.01 x <paramref name="scale"/>.</summary>
+    public static byte[] CenteredQ4K(int nIn, int nOut, Random rng, float scale = 1f)
+    {
+        byte[] data = Weights(GgmlType.Q4_K, nIn, nOut, rng);
+        int ts = GgmlTypeInfo.TypeSize(GgmlType.Q4_K);
+        for (int b = 0; b < data.Length; b += ts)
+        {
+            Span<byte> block = data.AsSpan(b, ts);
+            float d = (float)(rng.NextDouble() * 0.01) * scale;
+            MemoryMarshal.Write(block, H(d));
+            MemoryMarshal.Write(block[2..], H(7.5f * d));
+            // The eight 6-bit scales and mins are packed alike: bytes 0-3 and 4-7, then the nibbles of bytes 8-11.
+            Span<byte> scales = block.Slice(4, 12);
+            scales[..4].CopyTo(scales[4..]);
+            for (int i = 8; i < 12; i++)
+            {
+                scales[i] = (byte)((scales[i] & 15) * 17);
+            }
+        }
+        return data;
+    }
+
     public static float[] Dequantize(GgmlType type, byte[] w, int nIn, int nOut)
     {
         var y = new float[(long)nIn * nOut];

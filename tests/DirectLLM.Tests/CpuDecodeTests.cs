@@ -158,7 +158,7 @@ public unsafe class CpuDecodeTests
         fixed (float* kp = k, vp = v, sp = scores, qp = q, op = output)
         {
             CpuAttention.Store(kv, kp, vp, capacity, 0);
-            CpuAttention.Run(pool, kv, qp, op, 1, capacity - 1, nHead, nKv, hd, sp, roundQueryToF16: true,
+            CpuAttention.Run(pool, kv, qp, op, 1, capacity - 1, window: 0, nHead, nKv, hd, sp, roundQueryToF16: true,
                 groupedDecode: true);
         }
         Assert.All(scores.AsSpan((int)size).ToArray(), g => Assert.Equal(12345f, g));
@@ -187,9 +187,9 @@ public unsafe class CpuDecodeTests
             float[] q1 = (float[])q.Clone(), q2 = (float[])q.Clone();
             fixed (float* q1p = q1, q2p = q2)
             {
-                CpuAttention.Run(pool, kv, q1p, gp, 1, pos0, nHead, nKv, hd, sp, roundQueryToF16: true,
+                CpuAttention.Run(pool, kv, q1p, gp, 1, pos0, window: 0, nHead, nKv, hd, sp, roundQueryToF16: true,
                     groupedDecode: true);
-                CpuAttention.Run(pool, kv, q2p, hp, 1, pos0, nHead, nKv, hd, sp, roundQueryToF16: true,
+                CpuAttention.Run(pool, kv, q2p, hp, 1, pos0, window: 0, nHead, nKv, hd, sp, roundQueryToF16: true,
                     groupedDecode: false);
             }
         }

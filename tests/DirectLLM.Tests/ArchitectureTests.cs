@@ -9,7 +9,7 @@ public class ArchitectureTests
     [Fact]
     public void ResolvesEveryGgufName()
     {
-        Assert.Equal(["qwen3", "qwen3moe", "qwen35", "qwen35moe", "qwen4exp", "qwen2", "llama", "granite"],
+        Assert.Equal(["qwen3", "qwen3moe", "qwen35", "qwen35moe", "qwen4exp", "qwen2", "llama", "granite", "muse-glimmer"],
             ModelArchitectures.SupportedNames);
         Assert.IsType<LlamaArchitecture>(ModelArchitectures.For("llama"));
         Assert.IsType<Qwen3Architecture>(ModelArchitectures.For("qwen3moe"));
@@ -18,7 +18,7 @@ public class ArchitectureTests
         var e = Assert.Throws<UnsupportedModelException>(() => ModelArchitectures.For("gemma4"));
         Assert.Equal(UnsupportedModelReason.Architecture, e.Reason);
         Assert.Equal(
-            "Architecture 'gemma4' is not supported (supported: qwen3, qwen3moe, qwen35, qwen35moe, qwen4exp, qwen2, llama, granite)",
+            "Architecture 'gemma4' is not supported (supported: qwen3, qwen3moe, qwen35, qwen35moe, qwen4exp, qwen2, llama, granite, muse-glimmer)",
             e.Message);
     }
 
@@ -37,6 +37,10 @@ public class ArchitectureTests
         Assert.Equal((1.0f, 0.95f, 20, 0f, 0f), (q4.Temperature, q4.TopP, q4.TopK, q4.MinP, q4.PresencePenalty));
         q4 = ModelArchitectures.For("qwen4exp").DefaultSampling(thinking: false);
         Assert.Equal((0.7f, 0.8f, 20, 0f, 1.5f), (q4.Temperature, q4.TopP, q4.TopK, q4.MinP, q4.PresencePenalty));
+        Assert.Equal(ChatTemplateKind.MuseGlimmer10, ModelArchitectures.For("muse-glimmer").ChatTemplate(null).Kind);
+        Assert.Equal(ChatTemplateKind.MuseGlimmer15,
+            ModelArchitectures.For("muse-glimmer").ChatTemplate("{%- set reasoning_effort_map = {} %}").Kind);
+        Assert.Equal(SamplingOptions.MuseGlimmer, ModelArchitectures.For("muse-glimmer").DefaultSampling(thinking: true));
         SamplingOptions q35 = ModelArchitectures.For("qwen35").DefaultSampling(thinking: true);
         Assert.Equal((1.0f, 0.95f, 20, 0f, 1.5f), (q35.Temperature, q35.TopP, q35.TopK, q35.MinP, q35.PresencePenalty));
     }

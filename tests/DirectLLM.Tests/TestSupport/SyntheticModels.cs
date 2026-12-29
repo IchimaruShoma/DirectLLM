@@ -69,6 +69,19 @@ internal static class SyntheticModels
     /// expert with its sigmoid gate, post_attention_norm before the FFN.</summary>
     public static string Qwen35Moe => Get("synthetic-qwen35moe.gguf", Qwen35MoeFile);
 
+    /// <summary>Muse Glimmer (<c>muse-glimmer</c>), Q4_K matrices: 8 layers, every fourth full and without RoPE, the
+    /// others with a window of <see cref="MuseWindow"/>; FF 512. See <see cref="MuseFile"/> for the scales.</summary>
+    public static string MuseGlimmer => Get("synthetic-muse-glimmer.gguf",
+        () => MuseFile(8, Heads, HeadDim, MuseWindow, 12));
+
+    /// <summary>Muse Glimmer in the real model's attention shape: 32 heads of 128 over 2 KV heads, 4 layers, a window
+    /// of <see cref="MuseGroupedWindow"/>.</summary>
+    public static string MuseGlimmerGrouped => Get("synthetic-muse-glimmer-grouped.gguf",
+        () => MuseFile(4, 32, 128, MuseGroupedWindow, 11));
+
+    public const int MuseWindow = 16;
+    public const int MuseGroupedWindow = 48;
+
     public const int MoeLayers = 8;
     public const int MoeExperts = 64;
 
@@ -96,6 +109,8 @@ internal static class SyntheticModels
         ["qwen3-grouped"] = () => Qwen3Grouped,
         ["qwen3moe"] = () => Qwen3Moe,
         ["qwen35moe"] = () => Qwen35Moe,
+        ["muse-glimmer"] = () => MuseGlimmer,
+        ["muse-glimmer-grouped"] = () => MuseGlimmerGrouped,
     };
 
     private static readonly Lazy<string> s_directory = new(CreateDirectory);
@@ -240,6 +255,70 @@ internal static class SyntheticModels
         return b;
     }
 
+    /// <summary>A Muse Glimmer model whose scales put the family's numbers where they matter:
+    /// <list type="bullet">
+    /// <item>the embedding rows' mean square is near the 1e-5 epsilon of their norm;</item>
+    /// <item>attn_norm scales only the gate (Q and K are normed again, and the post norm takes V's scale out):
+    /// <see cref="AttnNormScale"/> gives gates of a few units;</item>
+    /// <item>layer 1's gate has equal rows and a large scale, so it is open or closed for a whole token, and closed ones
+    /// leave the post norm an input near its 1e-8 epsilon; layer 2's small ffn_norm does the same to the FFN's;</item>
+    /// <item>the post norms are small: with random weights each layer amplifies a change of its input, and at full scale
+    /// llama.cpp against itself (flash attention on and off) is at a mean KL of 7e-3 and 95% top-1; so it is under 1e-3
+    /// and 99%;</item>
+    /// <item>attn_q_norm is the converter's constant, attn_k_norm 1;</item>
+    /// <item>logit_scale takes the largest logits to 15 to 19 of the soft cap's 20.</item>
+    /// </list></summary>
+    private static GgufBuilder MuseFile(int layers, int heads, int headDim, int window, int seed)
+    {
+        const string arch = "muse-glimmer";
+        const int ff = 512;
+        const float postNorm = 0.05f;
+        var rng = new Random(seed);
+        var b = new GgufBuilder(arch, "Synthetic Muse Glimmer");
+        Common(b, arch, layers, heads * headDim, headDim, ropeBase: 500_000f, eps: 1e-5f);
+        b.Add($"{arch}.feed_forward_length", ff);
+        b.Add($"{arch}.rope.freq_base_swa", 500_000f);
+        b.Add($"{arch}.attention.sliding_window", window);
+        b.Add($"{arch}.attention.sliding_window_pattern", Enumerable.Range(0, layers).Select(l => l % 4 != 3).ToArray());
+        b.Add($"{arch}.final_logit_softcapping", 20f);
+        b.Add($"{arch}.logit_scale", 0.33f);
+        Vocabulary(b, "qwen2", addBos: false);
+        int vocab = b.VocabSize, qd = heads * headDim, kvd = KvHeads * headDim;
+        void Matrix(string name, int cols, int rows, float scale = 1f) =>
+            b.Raw(name, [cols, rows], GgmlType.Q4_K, QuantRandom.CenteredQ4K(cols, rows, rng, scale));
+        Matrix("token_embd.weight", Embd, vocab, 4e-3f);
+        b.Norm("output_norm.weight", Embd, rng);
+        Matrix("output.weight", Embd, vocab);
+        for (int l = 0; l < layers; l++)
+        {
+            string p = $"blk.{l}.";
+            b.Norm(p + "attn_norm.weight", Embd, rng, l == 1 ? 3f : AttnNormScale);
+            Matrix(p + "attn_q.weight", Embd, qd);
+            Matrix(p + "attn_k.weight", Embd, kvd);
+            Matrix(p + "attn_v.weight", Embd, kvd);
+            if (l == 1)
+            {
+                byte[] row = QuantRandom.CenteredQ4K(Embd, 1, rng);
+                b.Raw(p + "attn_gate.weight", [Embd, qd], GgmlType.Q4_K,
+                    Enumerable.Repeat(row, qd).SelectMany(r => r).ToArray());
+            }
+            else
+            {
+                Matrix(p + "attn_gate.weight", Embd, qd);
+            }
+            Matrix(p + "attn_output.weight", qd, Embd);
+            b.F32(p + "attn_q_norm.weight", [headDim], _ => 3.87f);
+            b.F32(p + "attn_k_norm.weight", [headDim], _ => 1f);
+            b.Norm(p + "post_attention_norm.weight", Embd, rng, postNorm);
+            b.Norm(p + "ffn_norm.weight", Embd, rng, l == 2 ? 2.5e-4f : 1f);
+            Matrix(p + "ffn_gate.weight", Embd, ff);
+            Matrix(p + "ffn_up.weight", Embd, ff);
+            Matrix(p + "ffn_down.weight", ff, Embd);
+            b.Norm(p + "post_ffw_norm.weight", Embd, rng, postNorm);
+        }
+        return b;
+    }
+
     private static GgufBuilder Qwen3MoeFile()
     {
         const string arch = "qwen3moe";
@@ -343,7 +422,8 @@ internal static class SyntheticModels
     }
 
     /// <summary>The keys every family reads (<see cref="Model.ModelConfig.ReadCommon"/>).</summary>
-    private static void Common(GgufBuilder b, string arch, int layers, int qd, int headDim = HeadDim)
+    private static void Common(GgufBuilder b, string arch, int layers, int qd, int headDim = HeadDim,
+        float ropeBase = 1_000_000f, float eps = 1e-6f)
     {
         b.Add($"{arch}.block_count", layers);
         b.Add($"{arch}.context_length", 4096);
@@ -352,8 +432,8 @@ internal static class SyntheticModels
         b.Add($"{arch}.attention.head_count_kv", KvHeads);
         b.Add($"{arch}.attention.key_length", headDim);
         b.Add($"{arch}.attention.value_length", headDim);
-        b.Add($"{arch}.rope.freq_base", 1_000_000f);
-        b.Add($"{arch}.attention.layer_norm_rms_epsilon", 1e-6f);
+        b.Add($"{arch}.rope.freq_base", ropeBase);
+        b.Add($"{arch}.attention.layer_norm_rms_epsilon", eps);
     }
 
     /// <summary>The special tokens after the 256 byte tokens: the ones the chat templates write, and the ends of
