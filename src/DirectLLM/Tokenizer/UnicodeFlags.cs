@@ -19,6 +19,12 @@ internal static partial class UnicodeFlags
     /// <summary>\p{M} (combining marks; used by the qwen35 pre-tokenizer).</summary>
     public const byte Mark = 16;
 
+    /// <summary>\p{Lu} or \p{Lt}; always with <see cref="Letter"/>.</summary>
+    public const byte UpperOrTitle = 32;
+
+    /// <summary>\p{Ll}; always with <see cref="Letter"/>. A letter with neither case flag is \p{Lm} or \p{Lo}.</summary>
+    public const byte Lower = 64;
+
     private static readonly byte[] Bmp = BuildBmp();
 
     public static byte Get(int cpt)

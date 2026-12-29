@@ -5,9 +5,10 @@ import os, re, sys
 
 # llama.cpp unicode_cpt_flags bits (src/unicode.h)
 NUMBER, LETTER, ACCENT_MARK = 0x0002, 0x0004, 0x0010
+LOWERCASE, UPPERCASE, TITLECASE = 0x0200, 0x0400, 0x1000
 
-# Compact flags used by DirectLLM (UnicodeFlags / Qwen2PreTokenizer; mark for the qwen35 rules)
-VALID, C_LETTER, C_NUMBER, C_WHITESPACE, C_MARK = 1, 2, 4, 8, 16
+# Compact flags used by DirectLLM (UnicodeFlags; mark for the qwen35 rules, upper (Lu, Lt) and lower (Ll) for o200k's)
+VALID, C_LETTER, C_NUMBER, C_WHITESPACE, C_MARK, C_UPPER, C_LOWER = 1, 2, 4, 8, 16, 32, 64
 
 
 def main():
@@ -30,6 +31,11 @@ def main():
             c |= C_NUMBER
         if fl & ACCENT_MARK:
             c |= C_MARK
+        if fl & (UPPERCASE | TITLECASE):
+            c |= C_UPPER
+        if fl & LOWERCASE:
+            c |= C_LOWER
+        assert not c & (C_UPPER | C_LOWER) or c & C_LETTER
         cuts = {start}
         for w in whitespace:
             if start <= w < end:
@@ -52,7 +58,7 @@ def main():
         f.write("    private static ReadOnlySpan<int> RangeStarts =>\n    [\n")
         for i in range(0, len(merged), 10):
             f.write("        " + " ".join(f"0x{s:06X}," for s, _ in merged[i:i + 10]) + "\n")
-        f.write("    ];\n\n    /// <summary>Compact flags of each range: 1 valid, 2 letter, 4 number, 8 whitespace, 16 mark.</summary>\n")
+        f.write("    ];\n\n    /// <summary>Compact flags of each range: 1 valid, 2 letter, 4 number, 8 whitespace, 16 mark, 32 upper or title case, 64 lower case.</summary>\n")
         f.write("    private static ReadOnlySpan<byte> RangeFlags =>\n    [\n")
         for i in range(0, len(merged), 32):
             f.write("        " + " ".join(f"{c}," for _, c in merged[i:i + 32]) + "\n")

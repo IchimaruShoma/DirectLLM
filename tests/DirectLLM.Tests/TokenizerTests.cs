@@ -113,8 +113,11 @@ public class TokenizerTests(TokenizerFixture fixture) : IClassFixture<TokenizerF
     [Fact]
     public void UnicodeFlagsKnownValues()
     {
-        Assert.Equal(UnicodeFlags.Valid | UnicodeFlags.Letter, UnicodeFlags.Get('a'));
+        Assert.Equal(UnicodeFlags.Valid | UnicodeFlags.Letter | UnicodeFlags.Lower, UnicodeFlags.Get('a'));
         Assert.Equal(UnicodeFlags.Valid | UnicodeFlags.Letter, UnicodeFlags.Get('猫'));
+        Assert.Equal(UnicodeFlags.Valid | UnicodeFlags.Letter | UnicodeFlags.UpperOrTitle, UnicodeFlags.Get('A'));
+        Assert.Equal(UnicodeFlags.Valid | UnicodeFlags.Letter | UnicodeFlags.UpperOrTitle, UnicodeFlags.Get(0x01C5)); // titlecase Dž
+        Assert.Equal(UnicodeFlags.Valid | UnicodeFlags.Letter, UnicodeFlags.Get(0x02B0)); // modifier letter h (Lm)
         Assert.Equal(UnicodeFlags.Valid | UnicodeFlags.Number, UnicodeFlags.Get('7'));
         Assert.Equal(UnicodeFlags.Valid | UnicodeFlags.Number, UnicodeFlags.Get(0x00B2)); // superscript two
         Assert.Equal(UnicodeFlags.Valid | UnicodeFlags.Whitespace, UnicodeFlags.Get(' '));
@@ -149,6 +152,7 @@ public class TokenizerTests(TokenizerFixture fixture) : IClassFixture<TokenizerF
         var e = Assert.Throws<NotSupportedException>(() => BpeTokenizer.EnsurePreTokenizerSupported("default"));
         Assert.Contains("'default'", e.Message);
         BpeTokenizer.EnsurePreTokenizerSupported("llama-bpe");
+        BpeTokenizer.EnsurePreTokenizerSupported("inkling2");
         Assert.Throws<NotSupportedException>(() => BpeTokenizer.EnsurePreTokenizerSupported("tekken"));
         Assert.Throws<NotSupportedException>(() => new BpeTokenizer(["a"], [1], [], -1, -1, -1, false, "gpt-2"));
     }

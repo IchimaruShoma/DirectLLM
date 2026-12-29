@@ -70,6 +70,7 @@ public class TagInjectionTests
     [InlineData(nameof(TestModels.Qwen3_06B), "tokenizer_qwen3.json")]
     [InlineData(nameof(TestModels.Qwen35_08B), "tokenizer_qwen35.json")]
     [InlineData(nameof(TestModels.Qwen4Tiny), "tokenizer_qwen4.json")]
+    [InlineData(nameof(TestModels.MuseGlimmer_30B), "tokenizer_inkling2.json")]
     public void PlainTextMatchesEncodeWithoutSpecials(string model, string corpus)
     {
         BpeTokenizer tok = Load(model);

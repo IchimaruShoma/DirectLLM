@@ -84,6 +84,9 @@ public static class TestModels
     /// <summary>bartowski/Qwen_Qwen4-35B-A3B-GGUF, Q4_K_M (qwen4exp: hyper-connections, QSA, a 14 GB n-gram table).</summary>
     public static string Qwen4_35B_A3B => Path.Combine(ModelsDir, "Qwen4-35B-A3B-Q4_K_M.gguf");
 
+    /// <summary>Muse Glimmer 1.5 30B, Q4_K from QAT weights (muse-glimmer; the inkling2 pre-tokenizer).</summary>
+    public static string MuseGlimmer_30B => Path.Combine(ModelsDir, "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf");
+
     /// <summary>An uncensored fine-tune of Qwen4-35B-A3B (AtomicChat, Q4_K_M in 2 shards; the first shard's path), with
     /// BF16 n-gram conv taps and indexer projections and Q8_0 MTP experts.</summary>
     public static string Qwen4_35B_A3BUncensored =>
@@ -113,7 +116,7 @@ public static class TestModels
 
     /// <summary>Every test model (<see cref="ModelTier.All"/>).</summary>
     public static IReadOnlyList<string> All =>
-        [.. Small, Qwen3_8B, Qwen35_9B, Qwen3_30B_A3B, Qwen35_35B_A3B, Qwen4_35B_A3B, Qwen4Mmproj];
+        [.. Small, Qwen3_8B, Qwen35_9B, Qwen3_30B_A3B, Qwen35_35B_A3B, Qwen4_35B_A3B, Qwen4Mmproj, MuseGlimmer_30B];
 
     /// <summary>The llama.cpp tools the reference tests run.</summary>
     public static IReadOnlyList<string> Tools => ["llama-perplexity.exe", "llama-mtmd-cli.exe"];

@@ -2,6 +2,8 @@
 # Usage: python gen_tokenizer_data.py <llama-tokenize.exe> <model.gguf> [name]
 #   name: qwen3 (default; Qwen3-0.6B), qwen35 (Qwen3.5-0.8B, the qwen35 pre-tokenizer) or qwen4 (a qwen4exp GGUF,
 #   e.g. tiny-random/qwen4-moe converted by convert_hf_to_gguf.py: the qwen35 rules plus ignore_merges)
+#   or inkling2 (Muse-Glimmer-1.5-30B; needs a llama-tokenize of llama.cpp 517de4be6 or later, which fixed the case
+#   splitting; also takes O200K_CORPUS)
 import json, os, subprocess, sys, tempfile
 
 CORPUS = [
@@ -54,16 +56,34 @@ CORPUS = [
     "\u0641\u064a\u0633\u0628\u0648\u0643 \u0437\u0430\u0434\u043e\u043b\u0436\u0435\u043d\u043d\u043e\u0441\u0442\u044c",
 ]
 
+# Where the o200k pattern (inkling2) differs: words split on case, contractions stay with their word, digits in threes,
+# newlines and slashes after punctuation
+O200K_CORPUS = [
+    "HTTPServer XMLHttpRequest parseJSONValue iPhone eBay McDonald OpenAIs ABCdef abcDEF aBcDeF ABC",
+    "\u01c5 \u01c5ep a\u01c5b AB\u01c5cd \u1f88\u03b1 \u03b1\u1f88\u03b1 \u01c4\u01c5\u01c6",
+    "\u0416\u0418\u0417\u041d\u042c\u0436\u0438\u0437\u043d\u044c \u0397\u0395\u03bb\u03bb\u03ac\u03b4\u03b1 \u00c9COLE\u00e9cole \u0130stanbul stra\u00dfeSTRASSE",
+    "I'm I'M it'S IT's you'Re we'VE they'Ll she'D don'T DON'T o'clock rock'n'roll 'tis x'\u017f 'll' ''s 's's a'b'c l'l'l",
+    "1 12 123 1234 12345 123456 1234567 a1b22c333d4444 \u0661\u0662\u0663\u0664 \u00b2\u00b3\u00b9\u2074 \u2167\u2168\u2169\u216a",
+    "a.\n b;\r\n\r\nc !!\n/\n// /usr/local/bin ://x .//\n/ ...\n\n\n./a //\n\n// comment */\n",
+    "\u4e2dABC\u6587abc\u5b57Abc ABC\u4e2d\u6587DEF \u30ab\u30bfkana\u30abNA \ud55c\uae00ABC \u0391\u4e2d",
+    "A\u0301B a\u0301B AB\u0301C \u0301AB \u0301\u0302Ab .\u0301 ..\u0301 !\u0301A 1\u0301A \u0301's \u02b0AB A\u02b0B",
+    "a b  c   D \t e\t\tf \n g\n \n  h \u00a0i \u00a0\u00a0j \u3000K  \u2028L   ",
+    " \n\t \r\n  x", "\r\r\n\n", " ", "  ", "\n", "'", "'s", "/", "A", "\u0301",
+    "<|start|>assistant to=self<|message|>Let me think.<|eom|><|start|>assistant to=user<|message|>Hi!<|eot|>",
+    "<atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"cityName\">New York</atem:parameter>\n"
+    "</atem:invoke>\n</atem:function_calls>",
+]
+
 def main():
     exe, model = sys.argv[1], sys.argv[2]
     name = sys.argv[3] if len(sys.argv) > 3 else "qwen3"
     out = []
-    for text in CORPUS:
+    for text in CORPUS + (O200K_CORPUS if name == "inkling2" else []):
         with tempfile.NamedTemporaryFile("wb", delete=False, suffix=".txt") as f:
             f.write(text.encode("utf-8"))
             path = f.name
         try:
-            r = subprocess.run([exe, "-m", model, "-f", path, "--ids", "--no-escape", "--log-disable"],
+            r = subprocess.run([exe, "-m", model, "-f", path, "--ids", "--no-bos", "--no-escape", "--log-disable"],
                                capture_output=True, check=True)
         finally:
             os.unlink(path)

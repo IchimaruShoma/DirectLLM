@@ -120,6 +120,7 @@ Every family DirectLLM runs uses GPT-2 byte-level BPE (`tokenizer.ggml.model = g
 | `qwen2` (Qwen3, Qwen2.5) | `(?:'[sS]\|'[tT]\|'[rR][eE]\|'[vV][eE]\|'[mM]\|'[lL][lL]\|'[dD])\|[^\r\n\p{L}\p{N}]?\p{L}+\|\p{N}\| ?[^\s\p{L}\p{N}]+[\r\n]*\|\s*[\r\n]+\|\s+(?!\S)\|\s+` (`src/llama-vocab.cpp`) |
 | `qwen35` (Qwen3.5) | `qwen2` with combining marks in letter runs: `[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+` and ` ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*` (hand-written `unicode_regex_split_custom_qwen35`) |
 | `qwen4` (Qwen4) | `qwen35` plus `ignore_merges`: a word that is itself a vocabulary token is emitted as that token without merging |
+| `inkling2` (Muse Glimmer) | llama.cpp's GPT-4o (o200k) pattern plus `ignore_merges`: `[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+C?\|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*C?\|\p{N}{1,3}\| ?[^\s\p{L}\p{N}]+[\r\n/]*\|\s*[\r\n]+\|\s+(?!\S)\|\s+`, where `C` is `(?i:'s\|'t\|'re\|'ve\|'m\|'ll\|'d)` |
 
 - **Bytes to symbols** (GPT-2): bytes 0x21-0x7E, 0xA1-0xAC and 0xAE-0xFF map to themselves; the others map, in ascending order, to 256 + n (space to U+0120, `\n` to U+010A).
 - **Merges** (`tokenizer.ggml.merges`): "A B", split at the first space after the first character; the rank is the index, lower merges first. llama.cpp keeps a bigram priority queue, pops the lowest rank and skips stale entries. Unknown symbols fall back to byte tokens.
