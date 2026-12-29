@@ -30,6 +30,38 @@ public class PlannerTests
         Assert.Equal(0, PlacementSolver.Solve(inv, new HardwareInfo(), Ctx4K).GpuLayers);
     }
 
+    /// <summary>The head and the last layers come in whole pieces: a dense model's head goes to the GPU beside CPU layers,
+    /// or stays on the CPU beside all of them, where that is the faster turn.</summary>
+    [Fact]
+    public void ADenseModelsHeadGoesWhereTheTurnIsFastest()
+    {
+        ModelInventory inv = Inventory(36, moe: false), without = inv with { HeadGpuSupported = false };
+        bool besideCpuLayers = false, onCpuAlone = false;
+        for (double gib = 2; gib < 16; gib += 1.0 / 16)
+        {
+            PlacementPlan plan = PlacementSolver.Solve(inv, Machine(gib, 16, Measured), Ctx4K);
+            PlacementPlan layers = PlacementSolver.Solve(without, Machine(gib, 16, Measured), Ctx4K);
+            Assert.True(plan.TotalBytes <= plan.AvailableBytes);
+            Assert.True(PlacementSolver.ReferenceTurnSeconds(plan, 512) <= PlacementSolver.ReferenceTurnSeconds(layers, 512));
+            besideCpuLayers |= plan.HeadOnGpu && plan.GpuLayers < 36;
+            onCpuAlone |= !plan.HeadOnGpu && plan.GpuLayers == 36;
+        }
+        Assert.True(besideCpuLayers && onCpuAlone);
+
+        // A forced count keeps its layers and takes the head where it fits.
+        PlacementPlan forced = PlacementSolver.Solve(inv, Machine(16, 16, Measured), Ctx4K with { Debug = Ctx4K.Debug with { GpuLayers = 20 } });
+        Assert.Equal((20, true), (forced.GpuLayers, forced.HeadOnGpu));
+        PlacementPlan moe = PlacementSolver.Solve(Moe30B(), Machine(16, 16, Measured), Ctx4K with { Debug = Ctx4K.Debug with { GpuLayers = 20 } });
+        Assert.Equal((20, false), (moe.GpuLayers, moe.HeadOnGpu));
+
+        // The hidden state goes to the CPU and back: one more wait than with the head on the CPU.
+        CostModel cost = Measured;
+        double Seconds(bool head) => PlacementSolver.Estimate(inv, cost, 20, head, ExpertMode.Cpu, 0, ExpertMissPolicy.Cpu).Seconds;
+        double moved = inv.HeadTensorBytes / cost.CpuBandwidth - inv.HeadTensorBytes / cost.VramBandwidth -
+                       PlacementSolver.HeadKernels * cost.DispatchSeconds;
+        Assert.Equal(moved - cost.SyncSeconds - cost.SubmitSeconds, Seconds(false) - Seconds(true), 9);
+    }
+
     [Fact]
     public void PartialDenseOffloadReservesThePrefillStream()
     {
@@ -69,6 +101,7 @@ public class PlannerTests
                 Ctx4K with { Debug = Ctx4K.Debug with { GpuLayers = off.GpuLayers, PrefillStream = PrefillStreamMode.On } }));
         }
         // Room for a layer, but not for a layer and the stream: the layer wins.
+        inv = inv with { HeadGpuSupported = false };
         ulong one = PlacementSolver.Solve(inv, Machine(16, 16), Ctx4K with { Debug = Ctx4K.Debug with { GpuLayers = 1, PrefillStream = PrefillStreamMode.Off } }).TotalBytes;
         HardwareInfo tight = Machine(0, 16) with
         {
@@ -665,18 +698,17 @@ public class PlannerTests
         Assert.False(noHead.HeadOnGpu);
         Assert.Equal(28, noHead.GpuLayers);
 
-        // With arena request lists the solver simulates chunking: 28 layers of 600 MiB + 600 MiB tensors waste most
-        // of every 1 GiB chunk, which the footprint sum ignores.
+        // With arena request lists the solver counts the buffers the build creates for them, not the footprint sum.
         ulong t = 600UL << 20;
         ModelInventory chunky = inv with
         {
             LayerArenaRequests = Enumerable.Range(0, 28).Select(_ => new[] { 8192UL, t }).ToArray(),
             HeadArenaRequests = [8192UL, 250UL << 20],
         };
-        Assert.True(chunky.ArenaBytes(28, true) >= 28UL * (1UL << 30) - (1UL << 30));
+        Assert.InRange(chunky.ArenaBytes(28, true), 28 * t + (250UL << 20), 28 * t + (253UL << 20));
         Assert.True(inv.ArenaBytes(28, true) < chunky.ArenaBytes(28, true));
-        // A budget the footprint sum fits but the simulated arena does not: fewer layers.
-        var tight = hw with { VramBudget = 24UL << 30 };
+        // A budget the footprint sum fits but the arena does not: fewer layers.
+        var tight = hw with { VramBudget = 16UL << 30 };
         PlacementPlan p = PlacementSolver.Solve(chunky, tight, new PlanOptions { ContextSize = 4096 });
         Assert.True(p.GpuLayers < 28);
         Assert.True(p.TotalBytes <= p.AvailableBytes);
@@ -693,7 +725,7 @@ public class PlannerTests
     public void DmlAttentionOnlyWhereTheKernelPathsChoseIt()
     {
         var ctx = new PlanOptions { ContextSize = 8192, MaxBatch = 256, Debug = new DebugOptions { PrefillStream = PrefillStreamMode.Off } };
-        HardwareInfo own = DmlMachine(16).WithPrefillAttention(PrefillAttentionPath.Own);
+        HardwareInfo own = DmlMachine(18).WithPrefillAttention(PrefillAttentionPath.Own);
         ModelInventory grouped = Inventory(36, moe: false);
         ModelInventory pairs = grouped with { Config = grouped.Config with { HeadCountKv = 16 } };
         foreach (ModelInventory inv in new[] { grouped, pairs })
@@ -702,18 +734,18 @@ public class PlannerTests
             Assert.False(ownPlan.DmlAttention);
             Assert.Equal(0UL, ownPlan.DmlAttentionBytes);
             Assert.Contains("attn-prefill", ownPlan.DmlAttentionText);
-            Assert.True(PlacementSolver.Solve(inv, DmlMachine(16), ctx).DmlAttention);
+            Assert.True(PlacementSolver.Solve(inv, DmlMachine(18), ctx).DmlAttention);
         }
     }
 
     [Fact]
     public void DmlAttentionIsReservedWhenVramIsSpare()
     {
+        // Every layer and the head fit, with room to spare.
         ModelInventory inv = Inventory(36, moe: false);
-        // Prefill streaming off: these partial offloads test the DirectML reservation alone.
         var ctx = new PlanOptions { ContextSize = 8192, MaxBatch = 256, Debug = new DebugOptions { PrefillStream = PrefillStreamMode.Off } };
-        PlacementPlan off = PlacementSolver.Solve(inv, DmlMachine(16).WithPrefillAttention(PrefillAttentionPath.Own), ctx);
-        PlacementPlan dml = PlacementSolver.Solve(inv, DmlMachine(16), ctx);
+        PlacementPlan off = PlacementSolver.Solve(inv, DmlMachine(18).WithPrefillAttention(PrefillAttentionPath.Own), ctx);
+        PlacementPlan dml = PlacementSolver.Solve(inv, DmlMachine(18), ctx);
         Assert.False(off.DmlAttention);
         Assert.Equal(0UL, off.DmlAttentionBytes);
         Assert.True(dml.DmlAttention);
@@ -726,15 +758,15 @@ public class PlannerTests
         Assert.Contains("DML attention", dml.ToString());
 
         // Measured sizes (as probed from the device) replace the estimate.
-        HardwareInfo probed = DmlMachine(16) with { DmlAttentionBytes = new Dictionary<(int, int), ulong> { [(256, 8192)] = 100UL << 20 } };
+        HardwareInfo probed = DmlMachine(18) with { DmlAttentionBytes = new Dictionary<(int, int), ulong> { [(256, 8192)] = 100UL << 20 } };
         Assert.Equal((100UL << 20) + DmlAttention.MaskBytes(256, 8192), PlacementSolver.Solve(inv, probed, ctx).DmlAttentionBytes);
 
         // Unsupported devices, short contexts and CPU-only plans: off, with the reason.
-        PlacementPlan unsupported = PlacementSolver.Solve(inv, DmlMachine(16) with { DmlAttentionUnsupported = "feature level 5.0" }, ctx);
+        PlacementPlan unsupported = PlacementSolver.Solve(inv, DmlMachine(18) with { DmlAttentionUnsupported = "feature level 5.0" }, ctx);
         Assert.False(unsupported.DmlAttention);
         Assert.Contains("feature level", unsupported.DmlAttentionText);
-        Assert.False(PlacementSolver.Solve(inv, DmlMachine(16), ctx with { ContextSize = 1024 }).DmlAttention);
-        PlacementPlan cpu = PlacementSolver.Solve(inv, DmlMachine(16), ctx with { Debug = ctx.Debug with { GpuLayers = 0 } });
+        Assert.False(PlacementSolver.Solve(inv, DmlMachine(18), ctx with { ContextSize = 1024 }).DmlAttention);
+        PlacementPlan cpu = PlacementSolver.Solve(inv, DmlMachine(18), ctx with { Debug = ctx.Debug with { GpuLayers = 0 } });
         Assert.False(cpu.DmlAttention);
         Assert.Equal(0UL, cpu.DmlAttentionBytes);
     }
@@ -804,8 +836,8 @@ public class PlannerTests
         ModelConfig c = inv.Config;
         var ctx = new PlanOptions { ContextSize = 8192, MaxBatch = 256, Debug = new DebugOptions { PrefillStream = PrefillStreamMode.Off } };
         KernelPaths Paths(PlacementPlan p) => p.WithAttention(KernelPaths.Defaults(new DeviceCaps()) with { TiledAttention = TiledAttentionMode.Auto });
-        KernelPaths dml = Paths(PlacementSolver.Solve(inv, DmlMachine(16), ctx));
-        KernelPaths own = Paths(PlacementSolver.Solve(inv, DmlMachine(16).WithPrefillAttention(PrefillAttentionPath.Own), ctx));
+        KernelPaths dml = Paths(PlacementSolver.Solve(inv, DmlMachine(18), ctx));
+        KernelPaths own = Paths(PlacementSolver.Solve(inv, DmlMachine(18).WithPrefillAttention(PrefillAttentionPath.Own), ctx));
         Assert.Equal(PrefillAttentionPath.Dml, dml.PrefillAttention);
         Assert.Equal(PrefillAttentionPath.Own, own.PrefillAttention);
         Assert.Equal(PrefillAttentionKernel.DirectML, PlacementSolver.AttentionKernelOf(c, dml, 256, 4096, sparse: false));
@@ -816,6 +848,12 @@ public class PlannerTests
         Assert.Equal(PrefillAttentionKernel.Tiled, PlacementSolver.AttentionKernelOf(c, own, 256, 4096, sparse: false));
         Assert.Equal(PrefillAttentionKernel.Grouped, PlacementSolver.AttentionKernelOf(c, own, 256, 1024, sparse: false));
         Assert.Equal(PrefillAttentionKernel.Sparse, PlacementSolver.AttentionKernelOf(c, own, 256, 4096, sparse: true));
+        // Groups of 16: tiled from 16 rows or 2048 keys, a decoded token included.
+        ModelConfig wide = c with { HeadCount = 32, HeadCountKv = 2, HeadDim = 128 };
+        Assert.Equal(
+            [PrefillAttentionKernel.Grouped, PrefillAttentionKernel.Tiled, PrefillAttentionKernel.Grouped, PrefillAttentionKernel.Tiled],
+            new[] { (1, 2047), (1, 2048), (15, 512), (16, 512) }
+                .Select(b => PlacementSolver.AttentionKernelOf(wide, own, b.Item1, b.Item2, sparse: false)));
         foreach ((int n, int keys) in new[] { (16, 512), (64, 2048), (63, 4096), (256, 1500), (256, 32768) })
         {
             Assert.Equal(PrefillAttention.KernelFor(c.HeadCount, c.HeadCountKv, c.HeadDim, n, keys, dml),

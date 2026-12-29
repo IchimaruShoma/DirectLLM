@@ -350,8 +350,8 @@ internal sealed class GpuArena : IDisposable
 
     private readonly List<(string Name, ulong Bytes)> _requests = new();
 
-    /// <summary>Allocation state shared by <see cref="Allocate"/> and <see cref="Simulate"/>, so the planner's
-    /// estimate follows exactly the same chunking: the unused tail of a chunk when the next tensor does not fit,
+    /// <summary>Allocation state shared by <see cref="Allocate"/> without a layout and <see cref="Simulate"/>, so the
+    /// vision encoder's estimate follows exactly the same chunking: the unused tail of a chunk when the next tensor does not fit,
     /// and dedicated buffers for oversized tensors (which also count against <see cref="ExpectedBytes"/>).</summary>
     private struct Cursor
     {
@@ -450,6 +450,14 @@ internal sealed class GpuArena : IDisposable
     /// <summary>Device bytes the packed layout of <paramref name="requests"/> reserves (<see cref="Pack"/>).</summary>
     public static ulong Packed(IReadOnlyList<ulong> requests, ulong chunkSize = PackedChunkSize) =>
         Pack(requests, chunkSize).Buffers.Aggregate(0UL, (s, b) => s + b);
+
+    /// <summary>Video memory the packed layout of <paramref name="requests"/> takes, what the planner counts: each of
+    /// its buffers is a committed resource, in whole 64 KiB pages.</summary>
+    public static ulong Committed(IReadOnlyList<ulong> requests)
+    {
+        const ulong page = 64 << 10;
+        return Pack(requests).Buffers.Aggregate(0UL, (s, b) => s + (b + page - 1) / page * page);
+    }
 
     private List<GpuBuffer?>? _packed;
     private (int Buffer, ulong Offset)[]? _places;

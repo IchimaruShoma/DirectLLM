@@ -179,9 +179,9 @@ internal static partial class ModelBuilder
         return true;
     }
 
-    /// <summary>The weight-arena requests a GPU build makes, in the planner's order, the arena the planner
-    /// simulated for them (1 GiB chunks) and the bytes the arena's packed layout reserves.</summary>
-    private readonly record struct ArenaExpectation(ulong[] Requests, ulong Planned, ulong Packed);
+    /// <summary>The weight-arena requests a GPU build makes, in the planner's order, and the bytes the arena's
+    /// packed layout reserves for them.</summary>
+    private readonly record struct ArenaExpectation(ulong[] Requests, ulong Packed);
 
     /// <summary>The blocks of a GPU build: every layer's attention and FFN, the output head and the MTP draft head.</summary>
     private sealed record GpuLayers(IAttentionBlock[] Attention, IBlockExecutor[] Ffn, IOutputHead Head, IMtpHead? Mtp,
@@ -432,14 +432,14 @@ internal static partial class ModelBuilder
         }
 
         /// <summary>Creates the weight arena's buffers for the planner's request list (<see cref="GpuArena.Reserve"/>:
-        /// packed in buffers of at most 64 MiB, the largest created first, before any other buffer of the model). The
-        /// plan still counts the arena as 1 GiB chunks (<see cref="GpuArena.Simulate"/>), whose tails stay free now.</summary>
+        /// packed in buffers of at most 64 MiB, the largest created first, before any other buffer of the model), the
+        /// layout the plan counted (<see cref="GpuArena.Committed"/>).</summary>
         public ArenaExpectation ExpectArena(ModelManifest manifest, PlacementPlan placement)
         {
             ulong[] requests = manifest.ArenaRequests(placement.GpuLayers, placement.HeadOnGpu)
                 .Concat(placement.MtpOnGpu ? manifest.Mtp!.ArenaRequests : []).ToArray();
             Gpu.Weights.Reserve(requests);
-            return new ArenaExpectation(requests, GpuArena.Simulate(requests), GpuArena.Packed(requests));
+            return new ArenaExpectation(requests, GpuArena.Packed(requests));
         }
 
         /// <summary>The prefill stream of the CPU layers (when planned), every layer's blocks (uploading the GPU
@@ -506,7 +506,7 @@ internal static partial class ModelBuilder
             }
             MemorySnapshot loaded = _governor.Status().Snapshot;
             log($"GPU: uploaded {gpu.Weights.AllocatedBytes >> 20} MiB of weights (arena {gpu.Weights.ReservedBytes >> 20} " +
-                $"MiB, planned {arena.Planned >> 20} MiB; scratch {gpu.Scratch.AllocatedBytes >> 20} MiB)" +
+                $"MiB; scratch {gpu.Scratch.AllocatedBytes >> 20} MiB)" +
                 (gpu.Lora is { } lora ? $" + {lora.AllocatedBytes / (1024.0 * 1024):F1} MiB of LoRA pairs" : "") +
                 (placement.ExpertVramBytes > 0 ? $" + {placement.ExpertVramBytes >> 20} MiB for experts" : "") +
                 $"; video memory {usage >> 20}/{budget >> 20} MiB budget" +

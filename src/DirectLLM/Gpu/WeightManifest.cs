@@ -55,7 +55,7 @@ internal enum WeightForm
 
 /// <summary>One weight of a manifest: one arena allocation of a GPU part (one tensor, or <see cref="WeightForm.Vectors"/>
 /// packed), or a tensor that stays out of the arena. <see cref="ArenaBytes"/> is the raw request
-/// (<see cref="GpuArena.Simulate"/>), 0 outside the arena.</summary>
+/// (<see cref="GpuArena.Pack"/>), 0 outside the arena.</summary>
 internal sealed record WeightSpec(WeightRole Role, WeightForm Form, string[] Tensors, int Length, ulong ArenaBytes)
 {
     /// <summary>Whether it is uploaded to the weight arena (when its layer runs on the GPU).</summary>

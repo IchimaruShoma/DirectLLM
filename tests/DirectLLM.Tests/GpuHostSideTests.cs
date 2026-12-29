@@ -121,8 +121,9 @@ public class GpuHostSideTests
             Assert.True(buffers[b] - (places[last].Offset + requests[last] + GpuArena.TailPadding) < 32);
         }
         Assert.Equal(buffers.Aggregate(0UL, (s, b) => s + b), GpuArena.Packed(requests, chunk));
-        // The packed layout never takes more than the 1 GiB chunk simulation the planner counts.
+        // The planner counts the same buffers in whole pages.
         ulong[] model = Enumerable.Range(0, 300).Select(i => (ulong)(7 + i % 11) << 20).ToArray();
-        Assert.True(GpuArena.Packed(model) <= GpuArena.Simulate(model));
+        ulong packed = GpuArena.Packed(model), pages = (ulong)GpuArena.Pack(model).Buffers.Count * (64 << 10);
+        Assert.InRange(GpuArena.Committed(model), packed, packed + pages);
     }
 }

@@ -11,8 +11,68 @@ internal static partial class PlacementSolver
     /// prefill stream), then the experts of the GPU layers, the MTP draft head, the vision encoder and DirectML
     /// attention, which only take what the earlier parts leave. The scratch depends on where the experts end up, which
     /// is decided last: a MoE plan is drafted with the expert GEMMs' scratch, and when no expert runs on the GPU
-    /// (<see cref="GpuExperts"/>) again without it, which may fit another layer.</summary>
+    /// (<see cref="GpuExperts"/>) again without it, which may fit another layer. A dense model with CPU layers is
+    /// drafted with the output head in each <see cref="HeadPlacement"/>.</summary>
     internal static PlacementPlan Solve(ModelInventory inv, HardwareInfo hw, PlanOptions o)
+    {
+        PlacementPlan plan = SolveHeadLast(inv, hw, o);
+        if (inv.Config.IsMoe || !inv.HeadGpuSupported || plan.HeadOnGpu || plan.GpuLayers == 0)
+        {
+            return plan;
+        }
+        foreach (HeadPlacement head in new[] { HeadPlacement.Cpu, HeadPlacement.BesideCpuLayers })
+        {
+            if (SolveHead(inv, hw, o, head) is not { } other)
+            {
+                continue;
+            }
+            bool readsLess = other.GpuLayers >= plan.GpuLayers ||
+                other.RamReadPerToken < (1 - HeadGain) * plan.RamReadPerToken;
+            if (readsLess && ReferenceTurnSeconds(other, TypicalPromptTokens) < ReferenceTurnSeconds(plan, TypicalPromptTokens))
+            {
+                plan = other;
+            }
+        }
+        return plan;
+    }
+
+    /// <summary>Where a draft puts the output head. Layers and head come in whole pieces and cost a token about the same
+    /// per byte, so where not everything fits, the placement that leaves the least VRAM empty is the fastest: a dense
+    /// model is drafted with each, and the estimates decide.</summary>
+    private enum HeadPlacement
+    {
+        /// <summary>On the GPU with every layer, else on the CPU.</summary>
+        AfterLayers,
+
+        /// <summary>On the CPU, so that every layer may fit without it.</summary>
+        Cpu,
+
+        /// <summary>On the GPU, with as many layers as fit beside it.</summary>
+        BesideCpuLayers,
+    }
+
+    /// <summary>Share of the bytes a token reads from RAM that a placement of the head must save when it costs layers.
+    /// Only the VRAM the other placement leaves empty makes it faster; trading the same bytes, the estimate is off by
+    /// more than what it promises (Qwen3-0.6B in 512 MiB, 7 layers and the head against 12 layers: 15% and 7% faster at
+    /// 512 and 2K tokens by the estimate, measured 4% faster and 6% slower).</summary>
+    public const double HeadGain = 0.1;
+
+    /// <summary>The dense plan with the head at <paramref name="head"/>; null when it does not fit there (a forced layer
+    /// count) or leaves no layer on the GPU.</summary>
+    private static PlacementPlan? SolveHead(ModelInventory inv, HardwareInfo hw, PlanOptions o, HeadPlacement head)
+    {
+        try
+        {
+            PlanDraft d = Draft(inv, hw, o, gpuExperts: true, head);
+            return d.Count > 0 ? BuildPlan(d) : null;
+        }
+        catch (OutOfVideoMemoryException)
+        {
+            return null;
+        }
+    }
+
+    private static PlacementPlan SolveHeadLast(ModelInventory inv, HardwareInfo hw, PlanOptions o)
     {
         PlanDraft d;
         try
@@ -42,9 +102,10 @@ internal static partial class PlacementSolver
     private static bool GpuExperts(PlanDraft d) =>
         d.C.IsMoe && d.Count > 0 && (d.Mode != ExpertMode.Cpu || d.PrefillSlots > 0 || d.MtpBytes > 0);
 
-    private static PlanDraft Draft(ModelInventory inv, HardwareInfo hw, PlanOptions o, bool gpuExperts)
+    private static PlanDraft Draft(ModelInventory inv, HardwareInfo hw, PlanOptions o, bool gpuExperts,
+        HeadPlacement head = HeadPlacement.AfterLayers)
     {
-        var d = new PlanDraft(inv, hw, o, gpuExperts);
+        var d = new PlanDraft(inv, hw, o, gpuExperts, head);
         ReserveStream(d);
         FitLayers(d);
         SizeStream(d);
@@ -58,7 +119,7 @@ internal static partial class PlacementSolver
 
     /// <summary>The solver's state between the steps of <see cref="Solve"/>: the inputs, what each step decided, and
     /// the VRAM a set of layers needs next to what is reserved so far.</summary>
-    private sealed class PlanDraft(ModelInventory inv, HardwareInfo hw, PlanOptions o, bool gpuExperts)
+    private sealed class PlanDraft(ModelInventory inv, HardwareInfo hw, PlanOptions o, bool gpuExperts, HeadPlacement head)
     {
         public ModelInventory Inv { get; } = inv;
         public HardwareInfo Hw { get; } = hw;
@@ -136,8 +197,10 @@ internal static partial class PlacementSolver
         /// session, so it is reserved for every session the caller plans to keep at once.</summary>
         public ulong Kv(int n) => Inv.SessionBytes(n, O.ContextSize, O.Sessions);
 
-        /// <summary>The head runs on the GPU only when every layer does and its matrix type has a kernel.</summary>
-        public bool HeadWith(int n) => n == Layers && n > 0 && Inv.HeadGpuSupported;
+        /// <summary>Whether the head goes to the GPU with <paramref name="n"/> layers: its matrix type has a kernel, and
+        /// the draft puts it there (<see cref="HeadPlacement"/>).</summary>
+        public bool HeadWith(int n) => n > 0 && Inv.HeadGpuSupported &&
+            (head == HeadPlacement.BesideCpuLayers || head == HeadPlacement.AfterLayers && n == Layers);
 
         public ulong WeightsOf(int n, bool withHead) => Inv.ArenaBytes(n, withHead) + (withHead ? HeadBuffers : 0);
 

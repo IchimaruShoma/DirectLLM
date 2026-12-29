@@ -79,6 +79,7 @@ Entries keep the option names of their time where they quote a measurement.
 - [Hot-expert preload stays on when the model is larger than RAM](#hot-expert-preload-stays-on-when-the-model-is-larger-than-ram)
 - [Layer rebuild only at a turn's start](#layer-rebuild-only-at-a-turns-start)
 - [Weights in buffers of 64 MiB, the largest first](#weights-in-buffers-of-64-mib-the-largest-first)
+- [Muse Glimmer 30B on a 16 GB card](#muse-glimmer-30b-on-a-16-gb-card)
 - [The library picks an adapter by index only](#the-library-picks-an-adapter-by-index-only)
 - [KV cache in tiled buffers](#kv-cache-in-tiled-buffers)
 - [Calibration samples start after the compiles](#calibration-samples-start-after-the-compiles)
@@ -1738,7 +1739,7 @@ The preload's log said "paused while the engine was busy" after every load of `d
 **What would change it.** A driver or workload where the trigger fires and the first request after an idle spell pays a rebuild that a measured idle rebuild would have hidden; then an idle rebuild that yields to a waiting request (a cancellable build) rather than the one removed.
 
 ## Weights in buffers of 64 MiB, the largest first
-**Decision (2026-12-22).** The weight arena of a GPU build packs the plan's requests into buffers of at most 64 MiB (`GpuArena.PackedChunkSize`), each sized to exactly the tensors it holds, a larger tensor in a buffer of its own, and creates all of them before any other buffer of the model, the largest first (`GpuArena.Reserve`, from `ModelBuilder.ExpectArena`). The plan still counts the arena as 1 GiB chunks (`GpuArena.Simulate`), whose tails now stay free, so no plan moves. No planner bound on what all processes hold, `memory-rebuild` stays off by default, and there is no post-load rebuild.
+**Decision (2026-12-22).** The weight arena of a GPU build packs the plan's requests into buffers of at most 64 MiB (`GpuArena.PackedChunkSize`), each sized to exactly the tensors it holds, a larger tensor in a buffer of its own, and creates all of them before any other buffer of the model, the largest first (`GpuArena.Reserve`, from `ModelBuilder.ExpectArena`). The plan counted the arena as 1 GiB chunks until 2026-12-30 and now counts these buffers ([Muse Glimmer 30B on a 16 GB card](#muse-glimmer-30b-on-a-16-gb-card)). No planner bound on what all processes hold, `memory-rebuild` stays off by default, and there is no post-load rebuild.
 
 **Why.** The "cliff at about 14.5 GiB in all" of the dense models at `hog-vram=13G` ([Context and prefill batch weighed on a short turn](#context-and-prefill-batch-weighed-on-a-short-turn)) is not a share of the card. Windows decides at a buffer's creation whether it goes to VRAM or, whole, to system memory, and the free VRAM a buffer needs grows with its size: on the RX 6800 a 1 GiB or 512 MiB buffer was refused with 2,089 MiB free, a 256 MiB one with 1,322, a 128 MiB one with 1,064, a 64 MiB one with 808, while 16 and 4 MiB buffers were still placed with 760 and 628 MiB free ([design-memory.md](design-memory.md#where-the-card-refuses-a-buffer)). Neither the DXGI budget (the process ran 15.0 GiB against a 14.6 GiB budget alone on the card with nothing moved) nor the touched bytes (the decision is made before anything is touched) says it. The weights went up in 1 GiB chunks (one 763 MiB chunk for Qwen3.5-0.8B), the head and the last layers' chunk last, when the least was free: a whole chunk went to system memory with 1.9-2.0 GiB still physically free. A plan "fine over the cliff" (Qwen3.5-9B's 31 layers at 9.7G, 15.08 GiB in all) had no large buffer left to create once the card was that full: at 9G its 4 GiB of weights went up in four chunks with 6.3 down to about 3.3 GiB free, and nothing was demoted. A bound at 91% of the card hid the size rule behind a share and cut layers from such plans; packing small and creating large first removes the cause instead: the last buffers a load creates are the smallest, and they need about the 816 MiB the physically free bound already keeps.
 
@@ -1768,6 +1769,41 @@ The other cells (Qwen3-0.6B and Qwen3.5-0.8B at 0 to 12G, Qwen3-8B at 0 and 8G, 
 The layer rebuild had these cases to recover; with nothing demoted after the load it has none of them left, so it stays opt-in, as does a post-load rebuild: no measured load needs one.
 
 **What would change it.** Another card whose sizes differ (`dllm dev memory --step --segments` measures them): a smaller chunk if a 64 MiB buffer needs much more than the planner's margin there. KV layers past about 32K tokens and the expert cache's 1 GiB pages are larger than 64 MiB; the KV cache now maps 64 MiB heaps as it grows, and the pages were never demoted at creation ([KV cache in tiled buffers](#kv-cache-in-tiled-buffers)).
+
+## Muse Glimmer 30B on a 16 GB card
+**Decision (2026-12-30).** Three rules came out of running `Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` (14.6 GiB, 52 layers of 260 MiB, a 721 MiB head) on the RX 6800:
+- The plan counts the weight arena as the build creates it (`GpuArena.Committed`), not as 1 GiB chunks.
+- A dense model that does not fit whole is planned with the head on either device (`HeadPlacement`). The estimated turn (512 prompt tokens, 256 generated) decides, and a placement that costs GPU layers must read 10% less from RAM per token.
+- GQA groups of 16 decode through `attn_group.hlsl` below 2048 keys and `attn_tile.hlsl` from there; from 16 rows they always run tiled, one token per tile.
+
+**Why.** At a context of 4096 the plan had 51 layers on the GPU and the head on the CPU: 658 MiB of the 13,902 it counted for weights were chunk tails no buffer takes, and a token read the 721 MiB head from RAM where one layer is 260. Counted as built, everything needs 14,547 MiB with batches of 128 and 14,590 with 256, and 14,316 are usable: 231 MiB short, so one layer stays on the CPU. The margins did not change: 1,069 MiB are physically free after the load and nothing is demoted.
+
+**Evidence** (`ctxbench`, `-c 4096`, 96 tokens decoded, median of 3):
+
+| Plan | Decode at 128 / 2K / 4K keys | Prefill to 4K |
+|---|---|---|
+| before: 51 layers, head on the CPU (one reply after 6 tokens) | 14.3 tok/s | |
+| 51 layers + head, per-head decode attention | 21.6 / - / 20.4 | 163 tok/s |
+| 51 layers + head, tiled attention for every batch | 21.2 / - / 21.0 | 163 |
+| 51 layers + head, the rule | 22.2 / 21.4 / 21.2 | 162 |
+
+- *Estimates.* Decode 20.9 / 20.8 / 20.8 (6%, 3% and 2% low); with the per-head kernel's reads it said 18.9 at 4K, 7% low. Prefill 173 to 4K (7% high). The constants stay: they are fitted to every family.
+- *Attention kernels* (GpuBench `attndecode` and `attntile`, one token, us per layer at 512 / 1024 / 2048 / 4096 keys): per-head 23 / 30 / 58 / 109, grouped 8 / 18 / 30 / 64, tiled 22 / 22 / 23 / 28. Attention is 0.5 ms of a 45 ms token at 128 keys and 2.2 ms of 47 at 4K. At 64 to 256 rows one token per tile beats two by 6-12%.
+- *The CPU layer in prefill.* A batch of 128 spends about 410 ms in it and 380 on the 51 GPU layers. Streaming it (26 ms of upload, 7 of GPU work) would prefill at about 300 tok/s; `GpuLayerStream` does not take this family yet.
+- *Head beside CPU layers on small models.* Qwen3.5-0.8B in 450 MiB: 2 layers and the head decode 66.5 / 46.9 tok/s at 512 / 2K, 11 layers without it 55.1 / 46.0. Qwen3-0.6B in 512 MiB, where both placements read about the same bytes: 53.6 / 36.3 against 51.4 / 38.4, with an estimate that promised 15% and 7%; hence the 10% rule.
+- *Golden plans.* The dense models gain a layer or the head where the tails had cost one, forced layer counts take the head where it fits, and the MoE caches gain a few slots.
+
+**Parity** (llama.cpp on the CPU, `MuseGlimmerModelTests`):
+
+| Text | Top-1 | KL mean | KL median |
+|---|---|---|---|
+| 2 chunks of 512, 510 positions | 98.8% | 2.9e-3 | 9.7e-5 |
+| 2 chunks of 3072 (past the window), 3070 positions | 98.1% | 2.8e-3 | 1.6e-3 |
+| llama.cpp against itself: fp32 KV, no flash attention, first chunk of 3072 | 98.4% | 2.8e-3 | 1.6e-3 |
+
+The long text misses the usual median bound of 1e-3 because both sides round the activations to int8: our fp32 GEMMs are 1.3e-3 from llama.cpp and 1.3e-3 from our int8 ones, the error is the same at every depth, and llama.cpp is no closer to itself. Its bound is 2.5e-3. K and V stay below 8.6 and 40.2 after 512 tokens, far from fp16's range.
+
+**What would change it.** 231 MiB more of usable VRAM (the whole model on the GPU), or a prefill stream for post-norm layers, which would make layers on the CPU cheap in prefill.
 
 ## The library picks an adapter by index only
 **Decision (2026-12-22).** `EngineOptions.AdapterIndex` stays the library's only adapter choice: an index in DXGI's high-performance order, null for the first hardware adapter. It may name WARP, as documented on the property (1a4c041); the library neither lists adapters nor offers a WARP option. The CLI's `--device warp` and `gpu:N` find the index.

@@ -11,7 +11,7 @@ namespace DirectLLM.Runtime;
 internal sealed record DebugOptions
 {
     /// <summary>Layers placed on the GPU, counted from the first (null = all that fit). The output head runs on the
-    /// GPU only when every layer does. 0 runs everything on the CPU.</summary>
+    /// GPU when every layer does, or beside a dense model's CPU layers when it fits. 0 runs everything on the CPU.</summary>
     public int? GpuLayers { get; init; }
 
     /// <summary>Bytes of VRAM to occupy before planning and loading, to simulate a smaller card (0 = none). It

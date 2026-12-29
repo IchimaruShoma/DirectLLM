@@ -42,9 +42,9 @@ internal sealed record ModelInventory
     public required ulong FileBytes { get; init; }
 
     /// <summary>Weight-arena requests (raw tensor bytes, in upload order) per layer: attention, then dense FFN or MoE
-    /// norm + router. With <see cref="HeadArenaRequests"/> the solver simulates the arena
-    /// (<see cref="GpuArena.Simulate"/>) instead of summing <see cref="AttentionBytes"/> etc., which counts the
-    /// space wasted at the end of each 1 GiB chunk. Null: sum the footprints.</summary>
+    /// norm + router. With <see cref="HeadArenaRequests"/> the solver counts the arena the
+    /// build creates for them (<see cref="GpuArena.Committed"/>) instead of summing <see cref="AttentionBytes"/> etc.
+    /// Null: sum the footprints.</summary>
     public ulong[][]? LayerArenaRequests { get; init; }
 
     /// <summary>Arena requests of the output head (output_norm, matrix), uploaded after every layer.</summary>
@@ -175,7 +175,7 @@ internal sealed record ModelInventory
         MtpGpuSupported ? Manifest!.Mtp!.Layer.SessionBytes(contextSize) * (ulong)Math.Max(1, sessions) : 0;
 
     /// <summary>VRAM of the weight arena holding the first <paramref name="gpuLayers"/> layers (and the head, and the
-    /// MTP draft head after it): simulated chunking when the request lists are known, else the sum of
+    /// MTP draft head after it): the packed layout when the request lists are known, else the sum of
     /// footprints.</summary>
     public ulong ArenaBytes(int gpuLayers, bool withHead, bool withMtp = false)
     {
@@ -194,7 +194,7 @@ internal sealed record ModelInventory
             {
                 requests = requests.Concat(mtp);
             }
-            return GpuArena.Simulate(requests);
+            return GpuArena.Committed(requests.ToArray());
         }
         ulong w = 0;
         for (int i = 0; i < gpuLayers; i++)

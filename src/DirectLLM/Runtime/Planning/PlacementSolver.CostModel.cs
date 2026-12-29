@@ -310,6 +310,11 @@ internal static partial class PlacementSolver
             // Logits (or the hidden state at the GPU->CPU boundary) are waited for once per token.
             host += m.SyncSeconds + m.SubmitSeconds;
         }
+        if (headOnGpu && count < layers)
+        {
+            // Both: the CPU layers wait for the hidden state, then the GPU head's logits are waited for.
+            host += m.SyncSeconds + m.SubmitSeconds;
+        }
         // Qwen4's n-gram embedding gathers its rows from the mmap on the forward thread before the first layer.
         host += inv.PleRowsPerToken * m.MappedRowSeconds;
         pcie += background;
