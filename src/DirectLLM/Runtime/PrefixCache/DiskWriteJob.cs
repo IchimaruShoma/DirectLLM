@@ -38,8 +38,11 @@ internal sealed record DiskTierOptions
     /// <summary>Journals larger than this are compacted into the index.</summary>
     public long CompactJournalBytes { get; init; } = 1 << 20;
 
-    /// <summary>The volume keeps at least max(this, 5% of its size) free.</summary>
+    /// <summary>The volume keeps at least max(this, <see cref="FreeSpaceShare"/> of its size) free.</summary>
     public long FreeSpaceFloor { get; init; } = 8L << 30;
+
+    /// <summary>The share of the volume's size that stays free.</summary>
+    public double FreeSpaceShare { get; init; } = 0.05;
 }
 
 /// <summary>What the writer writes (docs/design-prefix-cache.md, "Write triggers"): rows [0, <see cref="Length"/>) of

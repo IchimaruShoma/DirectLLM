@@ -15,7 +15,7 @@ internal sealed partial class DiskPrefixStore
         using GcLock? gc = GcLock.TryTake(Root);
         long total = FolderBytes(Root);
         (long free, long size) = VolumeProbe.Space(Root);
-        long floor = Math.Max(Options.FreeSpaceFloor, size / 20);
+        long floor = Math.Max(Options.FreeSpaceFloor, (long)(size * Options.FreeSpaceShare));
         long need = Math.Max(total + bytes - BudgetBytes, size > 0 ? floor - (free - bytes) : 0);
         DateTimeOffset now = Time.GetUtcNow();
         if (gc is null)

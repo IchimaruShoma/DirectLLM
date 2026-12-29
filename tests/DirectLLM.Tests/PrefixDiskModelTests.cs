@@ -41,6 +41,7 @@ public sealed class PrefixDiskModelTests(ITestOutputHelper output) : IDisposable
         MinDiskGainSeconds = 0,
         MinDiskRestoreSeconds = 0,
         FreeSpaceFloor = 0,
+        FreeSpaceShare = 0,
     };
 
     private Engine Load(string model, ComputeDevice device, DiskTriggers triggers = DiskTriggers.StableHead) =>

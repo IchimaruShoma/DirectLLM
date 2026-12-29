@@ -48,6 +48,7 @@ public sealed class PrefixDiskTests : IDisposable
         MinDiskGainSeconds = 0,
         MinDiskRestoreSeconds = 0,
         FreeSpaceFloor = 0,
+        FreeSpaceShare = 0,
     };
 
     private static readonly PrefixChain Chain0 = new(new byte[16]);
