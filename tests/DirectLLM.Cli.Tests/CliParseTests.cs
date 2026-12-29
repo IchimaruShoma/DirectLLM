@@ -60,7 +60,7 @@ public class CliParseTests
     [Theory]
     [InlineData("run -m model.gguf --raw")]
     [InlineData("run -m model.gguf -p hi -n 0")]
-    [InlineData("run -m model.gguf -p hi --reasoning-effort medium")]
+    [InlineData("run -m model.gguf -p hi --reasoning-effort extreme")]
     public void RunRejectsInvalidCombinations(string line) => Assert.NotEmpty(Parse(line).Errors);
 
     [Theory]

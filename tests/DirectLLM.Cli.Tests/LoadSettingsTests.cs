@@ -119,7 +119,7 @@ public class LoadSettingsTests
         var bad = new LoadSettings
         {
             Context = "lots", Threads = -1, Device = "npu", VramLimit = "0", RamLimit = "6", Speculative = "maybe",
-            SpeculativeDepth = 99, Debug = ["no-such-key=1"], ImageMinTokens = 0, ReasoningEffort = "medium",
+            SpeculativeDepth = 99, Debug = ["no-such-key=1"], ImageMinTokens = 0, ReasoningEffort = "extreme",
         };
         Assert.Equal(
             [nameof(LoadSettings.Context), nameof(LoadSettings.Threads), nameof(LoadSettings.Device), nameof(LoadSettings.VramLimit),

@@ -14,8 +14,8 @@ internal sealed class Qwen3ChatTemplate : ChatTemplateBase
     public override ChatTemplateKind Kind => ChatTemplateKind.Qwen3;
     public override ToolCallSyntax ToolCallSyntax => ToolCallSyntax.Json;
 
-    public override string GenerationPrompt(bool enableThinking, string? reasoningEffort = null) =>
-        enableThinking ? "<|im_start|>assistant\n" : "<|im_start|>assistant\n<think>\n\n</think>\n\n";
+    public override string GenerationPrompt(ChatTemplateOptions o) =>
+        o.EnableThinking ? "<|im_start|>assistant\n" : "<|im_start|>assistant\n<think>\n\n</think>\n\n";
 
     protected override void Render(ChatTemplateWriter w, IReadOnlyList<ChatMessage> messages, ChatTemplateOptions o)
     {
@@ -121,7 +121,7 @@ internal sealed class Qwen3ChatTemplate : ChatTemplateBase
         }
         if (o.AddGenerationPrompt)
         {
-            w.Template(GenerationPrompt(o.EnableThinking));
+            w.Template(GenerationPrompt(o));
         }
     }
 }

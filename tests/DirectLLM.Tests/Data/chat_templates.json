@@ -4345,5 +4345,3223 @@
    "enable_thinking": false
   },
   "expected": "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nWhat is the weather in Paris and Tokyo?<|im_end|>\n<|im_start|>assistant\nweighing it\n</think>\n\nMild.<|im_end|>\n<|im_start|>user\nOk<|im_end|>\n<|im_start|>assistant\n<think></think>"
+ },
+ {
+  "family": "muse10",
+  "name": "plain",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful assistant.\n\nReasoning strength: high.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "tools_with_system",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful assistant.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "tools_without_system",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "tool_round",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "Paris",
+        "unit": "celsius",
+        "days": 2
+       }
+      }
+     },
+     {
+      "id": "call_2",
+      "type": "function",
+      "function": {
+       "name": "search",
+       "arguments": {
+        "query": "Tokyo weather",
+        "filters": {
+         "site": "jma.go.jp",
+         "n": [
+          1,
+          2
+         ]
+        },
+        "exact": true
+       }
+      }
+     }
+    ],
+    "reasoning_content": "I should look both up."
+   },
+   {
+    "role": "tool",
+    "content": "{\"temp\": 18}",
+    "tool_call_id": "call_1"
+   },
+   {
+    "role": "tool",
+    "content": "Sunny, 25C",
+    "tool_call_id": "call_2"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful assistant.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|>I should look both up.<|eom|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Paris</atem:parameter>\n<atem:parameter name=\"unit\">celsius</atem:parameter>\n<atem:parameter name=\"days\">2</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eom|><|start|>assistant to=search<|message|><atem:function_calls>\n<atem:invoke name=\"search\">\n<atem:parameter name=\"query\">Tokyo weather</atem:parameter>\n<atem:parameter name=\"filters\">{\"site\": \"jma.go.jp\", \"n\": [1, 2]}</atem:parameter>\n<atem:parameter name=\"exact\">true</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\n{\"temp\": 18}\n</tool_output><|eot|><|start|>tool search<|message|><tool_output name=\"search\">\nSunny, 25C\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "tool_round_with_text",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "Let me check.",
+    "tool_calls": [
+     {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "Paris",
+        "unit": "celsius",
+        "days": 2
+       }
+      }
+     }
+    ],
+    "reasoning_content": "Paris first."
+   },
+   {
+    "role": "tool",
+    "content": "18C",
+    "tool_call_id": "call_1"
+   },
+   {
+    "role": "assistant",
+    "content": "It is 18C in Paris.",
+    "reasoning_content": "Done."
+   },
+   {
+    "role": "user",
+    "content": "Thanks!"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|>Paris first.<|eom|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Paris</atem:parameter>\n<atem:parameter name=\"unit\">celsius</atem:parameter>\n<atem:parameter name=\"days\">2</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\n18C\n</tool_output><|eot|><|start|>assistant to=self<|message|>Done.<|eom|><|start|>assistant to=user<|message|>It is 18C in Paris.<|eot|><|start|>user<|message|>Thanks!<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "tool_results_reversed",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "Paris",
+        "unit": "celsius",
+        "days": 2
+       }
+      }
+     },
+     {
+      "id": "call_2",
+      "type": "function",
+      "function": {
+       "name": "search",
+       "arguments": {
+        "query": "Tokyo weather",
+        "filters": {
+         "site": "jma.go.jp",
+         "n": [
+          1,
+          2
+         ]
+        },
+        "exact": true
+       }
+      }
+     }
+    ],
+    "reasoning_content": "Both."
+   },
+   {
+    "role": "tool",
+    "content": "Sunny",
+    "tool_call_id": "call_2"
+   },
+   {
+    "role": "tool",
+    "content": "18C",
+    "tool_call_id": "call_1"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|>Both.<|eom|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Paris</atem:parameter>\n<atem:parameter name=\"unit\">celsius</atem:parameter>\n<atem:parameter name=\"days\">2</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eom|><|start|>assistant to=search<|message|><atem:function_calls>\n<atem:invoke name=\"search\">\n<atem:parameter name=\"query\">Tokyo weather</atem:parameter>\n<atem:parameter name=\"filters\">{\"site\": \"jma.go.jp\", \"n\": [1, 2]}</atem:parameter>\n<atem:parameter name=\"exact\">true</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool search<|message|><tool_output name=\"search\">\nSunny\n</tool_output><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\n18C\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "null_and_multiline_arguments",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "New\nYork",
+        "days": null
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "ok",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">New\nYork</atem:parameter>\n<atem:parameter name=\"days\">null</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\nok\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "effort_low",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "low",
+   "reasoning_strength": "low"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful assistant.\n\nReasoning strength: low.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "effort_medium",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "medium",
+   "reasoning_strength": "medium"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful assistant.\n\nReasoning strength: medium.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "effort_high",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "high",
+   "reasoning_strength": "high"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful assistant.\n\nReasoning strength: high.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "effort_xhigh",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "xhigh",
+   "reasoning_strength": "xhigh"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful assistant.\n\nReasoning strength: xhigh.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "no_system",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "history_with_reasoning",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "Paris is mild.",
+    "reasoning_content": " think 1\n"
+   },
+   {
+    "role": "user",
+    "content": "And Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "Let me look.",
+    "tool_calls": [
+     {
+      "id": "call_2",
+      "type": "function",
+      "function": {
+       "name": "search",
+       "arguments": {
+        "query": "Tokyo weather",
+        "filters": {
+         "site": "jma.go.jp",
+         "n": [
+          1,
+          2
+         ]
+        },
+        "exact": true
+       }
+      }
+     }
+    ],
+    "reasoning_content": "think 2"
+   },
+   {
+    "role": "tool",
+    "content": "Sunny",
+    "tool_call_id": "call_2"
+   },
+   {
+    "role": "assistant",
+    "content": "Sunny."
+   },
+   {
+    "role": "user",
+    "content": " Thanks! "
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful assistant.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|> think 1\n<|eom|><|start|>assistant to=user<|message|>Paris is mild.<|eot|><|start|>user<|message|>And Tokyo?<|eot|><|start|>assistant to=self<|message|>think 2<|eom|><|start|>assistant to=search<|message|><atem:function_calls>\n<atem:invoke name=\"search\">\n<atem:parameter name=\"query\">Tokyo weather</atem:parameter>\n<atem:parameter name=\"filters\">{\"site\": \"jma.go.jp\", \"n\": [1, 2]}</atem:parameter>\n<atem:parameter name=\"exact\">true</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool search<|message|><tool_output name=\"search\">\nSunny\n</tool_output><|eot|><|start|>assistant to=user<|message|>Sunny.<|eot|><|start|>user<|message|> Thanks! <|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "strength_in_system",
+  "messages": [
+   {
+    "role": "system",
+    "content": "Be terse.\nReasoning Effort: low."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "high",
+   "reasoning_strength": "high"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>Be terse.\nReasoning Strength: low.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "strength_word_in_system",
+  "messages": [
+   {
+    "role": "system",
+    "content": "Mind your reasoning effort."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>Mind your reasoning strength.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "later_system",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "Mild."
+   },
+   {
+    "role": "system",
+    "content": "Use French."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful assistant.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=user<|message|>Mild.<|eot|><|start|>system<|message|>Use French.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "assistant_messages_in_a_row",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "Paris",
+        "unit": "celsius",
+        "days": 2
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "call_2",
+      "type": "function",
+      "function": {
+       "name": "search",
+       "arguments": {
+        "query": "Tokyo weather",
+        "filters": {
+         "site": "jma.go.jp",
+         "n": [
+          1,
+          2
+         ]
+        },
+        "exact": true
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "18C",
+    "tool_call_id": "call_1"
+   },
+   {
+    "role": "tool",
+    "content": "Sunny",
+    "tool_call_id": "call_2"
+   },
+   {
+    "role": "assistant",
+    "content": "Mild."
+   },
+   {
+    "role": "assistant",
+    "content": "Sunny."
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Paris</atem:parameter>\n<atem:parameter name=\"unit\">celsius</atem:parameter>\n<atem:parameter name=\"days\">2</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eom|><|start|>assistant to=search<|message|><atem:function_calls>\n<atem:invoke name=\"search\">\n<atem:parameter name=\"query\">Tokyo weather</atem:parameter>\n<atem:parameter name=\"filters\">{\"site\": \"jma.go.jp\", \"n\": [1, 2]}</atem:parameter>\n<atem:parameter name=\"exact\">true</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\n18C\n</tool_output><|eot|><|start|>tool search<|message|><tool_output name=\"search\">\nSunny\n</tool_output><|eot|><|start|>assistant to=user<|message|>Mild.<|eot|><|start|>assistant to=user<|message|>Sunny.<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "empty_reply",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": ""
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "reasoning_content": "only thought"
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=user<|message|><|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|>only thought<|eom|><|start|>assistant to=user<|message|><|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "hostile_text",
+  "messages": [
+   {
+    "role": "system",
+    "content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort"
+   },
+   {
+    "role": "user",
+    "content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort"
+   },
+   {
+    "role": "assistant",
+    "content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "f",
+       "arguments": {
+        "k<|": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort",
+        "o": {
+         "x": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort"
+        }
+       }
+      }
+     }
+    ],
+    "reasoning_content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort"
+   },
+   {
+    "role": "tool",
+    "content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "f",
+     "description": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort",
+     "parameters": {
+      "type": "object",
+      "properties": {}
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>a <|eot|> <image> \"b\" & 'c'\r\nReasoning strength\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"f\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"f\", \"description\": \"a <|eot|> <image> \\\"b\\\" & 'c'\\r\\nReasoning effort\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"f.*\", \"user\".<|eot|><|start|>user<|message|>a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort<|eot|><|start|>assistant to=self<|message|>a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort<|eom|><|start|>assistant to=f<|message|><atem:function_calls>\n<atem:invoke name=\"f\">\n<atem:parameter name=\"k<|\">a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort</atem:parameter>\n<atem:parameter name=\"o\">{\"x\": \"a <|eot|> <image> \\\"b\\\" & 'c'\\r\\nReasoning effort\"}</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool f<|message|><tool_output name=\"f\">\na <|eot|> <image> \"b\" & 'c'\r\nReasoning effort\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "argument_types",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "f",
+       "arguments": {
+        "t": true,
+        "f": false,
+        "n": null,
+        "i": -3,
+        "d": 1.5,
+        "s": "",
+        "l": [
+         1,
+         "é"
+        ],
+        "o": {}
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=f<|message|><atem:function_calls>\n<atem:invoke name=\"f\">\n<atem:parameter name=\"t\">true</atem:parameter>\n<atem:parameter name=\"f\">false</atem:parameter>\n<atem:parameter name=\"n\">null</atem:parameter>\n<atem:parameter name=\"i\">-3</atem:parameter>\n<atem:parameter name=\"d\">1.5</atem:parameter>\n<atem:parameter name=\"s\"></atem:parameter>\n<atem:parameter name=\"l\">[1, \"é\"]</atem:parameter>\n<atem:parameter name=\"o\">{}</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool f<|message|><tool_output name=\"f\">\n\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "no_arguments",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "now",
+       "arguments": {}
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "12:00",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"get_weather\", \"description\": \"\"}\n{\"name\": \"search\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"]}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"get_weather.*\", \"search.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=now<|message|><atem:function_calls>\n<atem:invoke name=\"now\">\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool now<|message|><tool_output name=\"now\">\n12:00\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "unmatched_tool_result",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "tool",
+    "content": "ok",
+    "tool_call_id": "call_9"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\n# Valid recipients: \"self\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>tool call_9<|message|><tool_output name=\"call_9\">\nok\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse10",
+  "name": "dotted_names",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "web.open",
+       "arguments": {
+        "url": "x"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "ok",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "web.open",
+     "description": "",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web.find",
+     "description": "",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "now",
+     "description": "",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.\nCurrent date: 2026-12-30.\n\nReasoning strength: high.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"web\", \"description\": \"\"}\n{\"name\": \"now\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"web.open\", \"description\": \"\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": true}}\n{\"name\": \"web.find\", \"description\": \"\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": true}}\n{\"name\": \"now\", \"description\": \"\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": true}}\n\nHere's an example of how to call a function in the tool set:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name` rather than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n# Valid recipients: \"self\", \"web.*\", \"now.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=web.open<|message|><atem:function_calls>\n<atem:invoke name=\"web.open\">\n<atem:parameter name=\"url\">x</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool web.open<|message|><tool_output name=\"web.open\">\nok\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "plain",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "tools_with_system",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "tools_without_system",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "tool_round",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "Paris",
+        "unit": "celsius",
+        "days": 2
+       }
+      }
+     },
+     {
+      "id": "call_2",
+      "type": "function",
+      "function": {
+       "name": "search",
+       "arguments": {
+        "query": "Tokyo weather",
+        "filters": {
+         "site": "jma.go.jp",
+         "n": [
+          1,
+          2
+         ]
+        },
+        "exact": true
+       }
+      }
+     }
+    ],
+    "reasoning_content": "I should look both up."
+   },
+   {
+    "role": "tool",
+    "content": "{\"temp\": 18}",
+    "tool_call_id": "call_1"
+   },
+   {
+    "role": "tool",
+    "content": "Sunny, 25C",
+    "tool_call_id": "call_2"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|>I should look both up.<|eom|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Paris</atem:parameter>\n<atem:parameter name=\"unit\">celsius</atem:parameter>\n<atem:parameter name=\"days\">2</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eom|><|start|>assistant to=search<|message|><atem:function_calls>\n<atem:invoke name=\"search\">\n<atem:parameter name=\"query\">Tokyo weather</atem:parameter>\n<atem:parameter name=\"filters\">{\"site\": \"jma.go.jp\", \"n\": [1, 2]}</atem:parameter>\n<atem:parameter name=\"exact\">true</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\n{\"temp\": 18}\n</tool_output><|eot|><|start|>tool search<|message|><tool_output name=\"search\">\nSunny, 25C\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "tool_round_with_text",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "Let me check.",
+    "tool_calls": [
+     {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "Paris",
+        "unit": "celsius",
+        "days": 2
+       }
+      }
+     }
+    ],
+    "reasoning_content": "Paris first."
+   },
+   {
+    "role": "tool",
+    "content": "18C",
+    "tool_call_id": "call_1"
+   },
+   {
+    "role": "assistant",
+    "content": "It is 18C in Paris.",
+    "reasoning_content": "Done."
+   },
+   {
+    "role": "user",
+    "content": "Thanks!"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|>Paris first.<|eom|><|start|>assistant to=commentary<|message|>Let me check.<|eom|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Paris</atem:parameter>\n<atem:parameter name=\"unit\">celsius</atem:parameter>\n<atem:parameter name=\"days\">2</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\n18C\n</tool_output><|eot|><|start|>assistant to=self<|message|>Done.<|eom|><|start|>assistant to=user<|message|>It is 18C in Paris.<|eot|><|start|>user<|message|>Thanks!<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "tool_results_reversed",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "Paris",
+        "unit": "celsius",
+        "days": 2
+       }
+      }
+     },
+     {
+      "id": "call_2",
+      "type": "function",
+      "function": {
+       "name": "search",
+       "arguments": {
+        "query": "Tokyo weather",
+        "filters": {
+         "site": "jma.go.jp",
+         "n": [
+          1,
+          2
+         ]
+        },
+        "exact": true
+       }
+      }
+     }
+    ],
+    "reasoning_content": "Both."
+   },
+   {
+    "role": "tool",
+    "content": "Sunny",
+    "tool_call_id": "call_2"
+   },
+   {
+    "role": "tool",
+    "content": "18C",
+    "tool_call_id": "call_1"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|>Both.<|eom|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Paris</atem:parameter>\n<atem:parameter name=\"unit\">celsius</atem:parameter>\n<atem:parameter name=\"days\">2</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eom|><|start|>assistant to=search<|message|><atem:function_calls>\n<atem:invoke name=\"search\">\n<atem:parameter name=\"query\">Tokyo weather</atem:parameter>\n<atem:parameter name=\"filters\">{\"site\": \"jma.go.jp\", \"n\": [1, 2]}</atem:parameter>\n<atem:parameter name=\"exact\">true</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool search<|message|><tool_output name=\"search\">\nSunny\n</tool_output><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\n18C\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "null_and_multiline_arguments",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "New\nYork",
+        "days": null
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "ok",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">New\nYork</atem:parameter>\n<atem:parameter name=\"days\">null</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\nok\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "effort_low",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "low"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nReasoning strength: 8.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "effort_medium",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "medium"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nReasoning strength: 32.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "effort_high",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "high"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nReasoning strength: 256.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "effort_xhigh",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "xhigh"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "no_system",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "history_with_reasoning",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "Paris is mild.",
+    "reasoning_content": " think 1\n"
+   },
+   {
+    "role": "user",
+    "content": "And Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "Let me look.",
+    "tool_calls": [
+     {
+      "id": "call_2",
+      "type": "function",
+      "function": {
+       "name": "search",
+       "arguments": {
+        "query": "Tokyo weather",
+        "filters": {
+         "site": "jma.go.jp",
+         "n": [
+          1,
+          2
+         ]
+        },
+        "exact": true
+       }
+      }
+     }
+    ],
+    "reasoning_content": "think 2"
+   },
+   {
+    "role": "tool",
+    "content": "Sunny",
+    "tool_call_id": "call_2"
+   },
+   {
+    "role": "assistant",
+    "content": "Sunny."
+   },
+   {
+    "role": "user",
+    "content": " Thanks! "
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|> think 1\n<|eom|><|start|>assistant to=user<|message|>Paris is mild.<|eot|><|start|>user<|message|>And Tokyo?<|eot|><|start|>assistant to=self<|message|>think 2<|eom|><|start|>assistant to=commentary<|message|>Let me look.<|eom|><|start|>assistant to=search<|message|><atem:function_calls>\n<atem:invoke name=\"search\">\n<atem:parameter name=\"query\">Tokyo weather</atem:parameter>\n<atem:parameter name=\"filters\">{\"site\": \"jma.go.jp\", \"n\": [1, 2]}</atem:parameter>\n<atem:parameter name=\"exact\">true</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool search<|message|><tool_output name=\"search\">\nSunny\n</tool_output><|eot|><|start|>assistant to=user<|message|>Sunny.<|eot|><|start|>user<|message|> Thanks! <|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "strength_in_system",
+  "messages": [
+   {
+    "role": "system",
+    "content": "Be terse.\nReasoning Effort: low."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "reasoning_effort": "high"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nBe terse.\nReasoning Strength: low.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "strength_word_in_system",
+  "messages": [
+   {
+    "role": "system",
+    "content": "Mind your reasoning effort."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nMind your reasoning strength.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "later_system",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "Mild."
+   },
+   {
+    "role": "system",
+    "content": "Use French."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=user<|message|>Mild.<|eot|><|start|>system<|message|>Use French.<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "assistant_messages_in_a_row",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "arguments": {
+        "city": "Paris",
+        "unit": "celsius",
+        "days": 2
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "call_2",
+      "type": "function",
+      "function": {
+       "name": "search",
+       "arguments": {
+        "query": "Tokyo weather",
+        "filters": {
+         "site": "jma.go.jp",
+         "n": [
+          1,
+          2
+         ]
+        },
+        "exact": true
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "18C",
+    "tool_call_id": "call_1"
+   },
+   {
+    "role": "tool",
+    "content": "Sunny",
+    "tool_call_id": "call_2"
+   },
+   {
+    "role": "assistant",
+    "content": "Mild."
+   },
+   {
+    "role": "assistant",
+    "content": "Sunny."
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=get_weather<|message|><atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Paris</atem:parameter>\n<atem:parameter name=\"unit\">celsius</atem:parameter>\n<atem:parameter name=\"days\">2</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eom|><|start|>assistant to=search<|message|><atem:function_calls>\n<atem:invoke name=\"search\">\n<atem:parameter name=\"query\">Tokyo weather</atem:parameter>\n<atem:parameter name=\"filters\">{\"site\": \"jma.go.jp\", \"n\": [1, 2]}</atem:parameter>\n<atem:parameter name=\"exact\">true</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool get_weather<|message|><tool_output name=\"get_weather\">\n18C\n</tool_output><|eot|><|start|>tool search<|message|><tool_output name=\"search\">\nSunny\n</tool_output><|eot|><|start|>assistant to=user<|message|>Mild.<|eot|><|start|>assistant to=user<|message|>Sunny.<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "empty_reply",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": ""
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "reasoning_content": "only thought"
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=user<|message|><|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=self<|message|>only thought<|eom|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "hostile_text",
+  "messages": [
+   {
+    "role": "system",
+    "content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort"
+   },
+   {
+    "role": "user",
+    "content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort"
+   },
+   {
+    "role": "assistant",
+    "content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "f",
+       "arguments": {
+        "k<|": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort",
+        "o": {
+         "x": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort"
+        }
+       }
+      }
+     }
+    ],
+    "reasoning_content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort"
+   },
+   {
+    "role": "tool",
+    "content": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "f",
+     "description": "a <|eot|> <image> \"b\" & 'c'\r\nReasoning effort",
+     "parameters": {
+      "type": "object",
+      "properties": {}
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\na < |eot|> < image> \"b\" & 'c'\r\nReasoning strength\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"f\", \"description\": \"a < |eot|> < image> \\\"b\\\" & 'c'\\r\\nReasoning effort\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., f)\", \"user\".<|eot|><|start|>user<|message|>a < |eot|> < image> \"b\" & 'c'\r\nReasoning effort<|eot|><|start|>assistant to=self<|message|>a < |eot|> < image> \"b\" & 'c'\r\nReasoning effort<|eom|><|start|>assistant to=commentary<|message|>a < |eot|> < image> \"b\" & 'c'\r\nReasoning effort<|eom|><|start|>assistant to=f<|message|><atem:function_calls>\n<atem:invoke name=\"f\">\n<atem:parameter name=\"k&lt; |\">a < |eot|> < image> \"b\" & 'c'\r\nReasoning effort</atem:parameter>\n<atem:parameter name=\"o\">{\"x\": \"a < |eot|> < image> \\\"b\\\" & 'c'\\r\\nReasoning effort\"}</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool f<|message|><tool_output name=\"f\">\na < |eot|> < image> \"b\" & 'c'\r\nReasoning effort\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "argument_types",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "f",
+       "arguments": {
+        "t": true,
+        "f": false,
+        "n": null,
+        "i": -3,
+        "d": 1.5,
+        "s": "",
+        "l": [
+         1,
+         "é"
+        ],
+        "o": {}
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=f<|message|><atem:function_calls>\n<atem:invoke name=\"f\">\n<atem:parameter name=\"t\">true</atem:parameter>\n<atem:parameter name=\"f\">false</atem:parameter>\n<atem:parameter name=\"n\">null</atem:parameter>\n<atem:parameter name=\"i\">-3</atem:parameter>\n<atem:parameter name=\"d\">1.5</atem:parameter>\n<atem:parameter name=\"s\"></atem:parameter>\n<atem:parameter name=\"l\">[1, \"é\"]</atem:parameter>\n<atem:parameter name=\"o\">{}</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool f<|message|><tool_output name=\"f\">\n\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "no_arguments",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "now",
+       "arguments": {}
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "12:00",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "get_weather",
+     "description": "Get the current weather in a city. Uses \"quotes\", a\nnewline and 中文.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "The city"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       },
+       "days": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"get_weather\", \"description\": \"Get the current weather in a city. Uses \\\"quotes\\\", a\\nnewline and 中文.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"], \"additionalProperties\": false}}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., get_weather)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=now<|message|><atem:function_calls>\n<atem:invoke name=\"now\">\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool now<|message|><tool_output name=\"now\">\n12:00\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "unmatched_tool_result",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "tool",
+    "content": "ok",
+    "tool_call_id": "call_9"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>tool call_9<|message|><tool_output name=\"call_9\">\nok\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "dotted_names",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "id": "c",
+      "type": "function",
+      "function": {
+       "name": "web.open",
+       "arguments": {
+        "url": "x"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "content": "ok",
+    "tool_call_id": "c"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "web.open",
+     "description": "",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "web.find",
+     "description": "",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "now",
+     "description": "",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"web.open\", \"description\": \"\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": true}}\n{\"name\": \"web.find\", \"description\": \"\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": true}}\n{\"name\": \"now\", \"description\": \"\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": true}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., web.open)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant to=web.open<|message|><atem:function_calls>\n<atem:invoke name=\"web.open\">\n<atem:parameter name=\"url\">x</atem:parameter>\n</atem:invoke>\n</atem:function_calls><|eot|><|start|>tool web.open<|message|><tool_output name=\"web.open\">\nok\n</tool_output><|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "developer_first_and_later",
+  "messages": [
+   {
+    "role": "developer",
+    "content": "Be terse."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "developer",
+    "content": "Use French."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nBe terse.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>developer<|message|>Use French.<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "tool_result_without_id",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   },
+   {
+    "role": "tool",
+    "content": "ok"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "error": "tool message has no name and no matching tool_call_id"
+ },
+ {
+  "family": "muse15",
+  "name": "response_format",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant."
+   },
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": null,
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>",
+   "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+     "name": "a",
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "integer"
+       },
+       "tag": {
+        "const": "<|x|>"
+       }
+      }
+     }
+    }
+   }
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nYou are a helpful assistant.\n\nIn your final response to the user's latest message the output must adhere to the following json schema: {\"type\": \"object\", \"properties\": {\"n\": {\"type\": \"integer\"}, \"tag\": {\"const\": \"< |x|>\"}}}\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "bare_functions",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "function": {
+     "name": "b"
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "a",
+     "description": null,
+     "parameters": {}
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "c",
+     "description": "C.",
+     "defer_loading": true
+    }
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "d",
+     "defer_loading": true
+    }
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"b\", \"description\": \"\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": false}}\n{\"name\": \"a\", \"description\": \"\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": false}}\n{\"name\": \"c\", \"description\": \"C. [deferred: use tool_search to load full schema]\", \"defer_loading\": true}\n{\"name\": \"d\", \"description\": \" [deferred: use tool_search to load full schema]\", \"defer_loading\": true}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., b)\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
+ },
+ {
+  "family": "muse15",
+  "name": "namespaces",
+  "messages": [
+   {
+    "role": "user",
+    "content": "What is the weather in Paris and Tokyo?"
+   }
+  ],
+  "tools": [
+   {
+    "type": "namespace",
+    "name": "web",
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "open",
+       "description": "Opens."
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "find",
+       "defer_loading": true
+      }
+     }
+    ],
+    "description": "The web."
+   },
+   {
+    "type": "function",
+    "function": {
+     "name": "search",
+     "description": "Search the web.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       },
+       "filters": {
+        "type": "object"
+       },
+       "exact": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     }
+    }
+   },
+   {
+    "type": "namespace",
+    "name": "mail",
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "send"
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "read"
+      }
+     }
+    ],
+    "description": "Mail.",
+    "defer_loading": true
+   },
+   {
+    "type": "namespace",
+    "name": "files",
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "list",
+       "defer_loading": false
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "read"
+      }
+     }
+    ],
+    "defer_loading": true
+   },
+   {
+    "type": "namespace",
+    "name": "all",
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "x",
+       "defer_loading": false
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "y",
+       "defer_loading": false
+      }
+     }
+    ],
+    "defer_loading": true
+   },
+   {
+    "type": "namespace",
+    "name": "Zoo",
+    "tools": []
+   }
+  ],
+  "options": {
+   "add_generation_prompt": true,
+   "enable_thinking": true,
+   "current_date": "2026-12-30",
+   "bos_token": "<|begin_of_text|>"
+  },
+  "expected": "<|begin_of_text|><|start|>system<|message|>You are an open source large language model trained by Meta Superintelligence Labs\n\nKnowledge cutoff: 2026-02-28.\n\nCurrent date: 2026-12-30.\n\nIn this environment you have access to a set of tools you can use to answer the user's question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists and objects should use JSON format. Note that spaces for string values are not stripped. The output is not expected to be valid XML and is parsed with regular expressions.\nHere are the functions available in JSONSchema format:\n// Tool metadata\n{\"name\": \"web\", \"description\": \"The web.\"}\n{\"name\": \"\", \"description\": \"\"}\n{\"name\": \"mail\", \"description\": \"Mail. [deferred: use tool_search to discover functions]\", \"has_deferred_functions\": true}\n{\"name\": \"files\", \"description\": \"[deferred: use tool_search to discover functions]\", \"has_deferred_functions\": true}\n{\"name\": \"all\", \"description\": \"[deferred: use tool_search to discover functions]\", \"has_deferred_functions\": true}\n{\"name\": \"Zoo\", \"description\": \"\"}\n// Function schemas\n{\"name\": \"web.open\", \"description\": \"Opens.\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": false}}\n{\"name\": \"web.find\", \"description\": \" [deferred: use tool_search to load full schema]\", \"defer_loading\": true}\n{\"name\": \"search\", \"description\": \"Search the web.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}, \"filters\": {\"type\": \"object\"}, \"exact\": {\"type\": \"boolean\"}}, \"required\": [\"query\"], \"additionalProperties\": false}}\n{\"name\": \"files.list\", \"description\": \"\", \"parameters\": {\"type\": \"object\", \"properties\": {}, \"additionalProperties\": false}}\n\nHere are examples of how to call functions in the tool set. To make parallel tool calls, emit each call as its own message (one tool call per message) in consecutive messages, as shown below:\n(If the tool namespace is not specified, invoke the function directly as `example_function_name_1` rather than `example_tool_name_1.example_function_name_1`)\n\nto=example_tool_name_1.example_function_name_1\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_1.example_function_name_1\">\n<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nto=example_tool_name_2.example_function_name_2\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name_2.example_function_name_2\">\n<atem:parameter name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n\"multiple\" lines\n</atem:parameter>\n<atem:parameter name=\"example_parameter_3\">value_3</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\nTool Use Constraints:\nYou can only invoke one tool call in a single message. To invoke multiple tools in parallel, emit them across separate messages in the same assistant turn, one per message.\n\nReasoning strength: 512.\n\nUse the appropriate recipient for each message:\n\n- \"self\": private reasoning and tool planning.\n- \"commentary\": user-visible intermediate updates while the assistant will continue working, including messages sent to the user before or between tool calls.\n- \"tool\" or \"[tool name]\": the name of the tool to call.\n- \"user\": messages that end the assistant turn, such as a completed response or clarification question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n# Valid recipients: \"self\", \"commentary\", \"Zoo.*\", \"[func_name] (e.g., search)\", \"all.*\", \"files.*\", \"mail.*\", \"web.*\", \"user\".<|eot|><|start|>user<|message|>What is the weather in Paris and Tokyo?<|eot|><|start|>assistant"
  }
 ]

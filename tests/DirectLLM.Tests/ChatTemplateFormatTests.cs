@@ -24,6 +24,8 @@ public class ChatTemplateFormatTests
     [InlineData(ChatTemplateKind.Qwen4, ToolCallSyntax.Xml)]
     [InlineData(ChatTemplateKind.Granite, ToolCallSyntax.Xml)]
     [InlineData(ChatTemplateKind.Llama3, ToolCallSyntax.BareJson)]
+    [InlineData(ChatTemplateKind.MuseGlimmer10, ToolCallSyntax.Atem)]
+    [InlineData(ChatTemplateKind.MuseGlimmer15, ToolCallSyntax.Atem)]
     public void SyntaxPerTemplate(Enum kindArg, Enum syntaxArg) =>
         Assert.Equal((ToolCallSyntax)syntaxArg, ChatTemplate.For((ChatTemplateKind)kindArg).ToolCallSyntax);
 
@@ -51,6 +53,76 @@ public class ChatTemplateFormatTests
         Assert.False(ChatTemplate.For(ChatTemplateKind.Llama3).Thinks);
         Assert.True(ChatTemplate.For(ChatTemplateKind.Granite).Thinks);
     }
+
+    /// <summary>Muse Glimmer has no "off": it is the lowest strength, and the reply starts addressed to the user unless
+    /// it may have to address a tool.</summary>
+    [Theory]
+    [InlineData(ChatTemplateKind.MuseGlimmer10, "low", "medium", "high", "high")]
+    [InlineData(ChatTemplateKind.MuseGlimmer15, "8", "32", "256", "512")]
+    public void MuseGlimmerEfforts(Enum kindArg, string low, string medium, string high, string byDefault)
+    {
+        IChatTemplate muse = ChatTemplate.For((ChatTemplateKind)kindArg);
+        string Render(ReasoningEffort effort, bool tools = false)
+        {
+            (bool thinking, string? name) = muse.Reasoning(effort);
+            var options = new ChatTemplateOptions
+            {
+                EnableThinking = thinking, ReasoningEffort = name,
+                Tools = tools ? [System.Text.Json.Nodes.JsonNode.Parse("""{"type": "function", "function": {"name": "f"}}""")!] : null,
+            };
+            string text = string.Concat(muse.RenderSegments([ChatMessage.User("q")], options).Select(s => s.Text));
+            Assert.EndsWith("<|start|>user<|message|>q<|eot|>" + muse.GenerationPrompt(options), text);
+            return text;
+        }
+        foreach ((ReasoningEffort effort, string strength) in new[]
+                 {
+                     (ReasoningEffort.Low, low), (ReasoningEffort.Medium, medium), (ReasoningEffort.High, high), (ReasoningEffort.Default, byDefault),
+                 })
+        {
+            string text = Render(effort);
+            Assert.Contains($"Reasoning strength: {strength}.", text);
+            Assert.EndsWith("<|eot|><|start|>assistant", text);
+        }
+        Assert.Contains($"Reasoning strength: {low}.", Render(ReasoningEffort.Off));
+        Assert.EndsWith("<|start|>assistant to=user<|message|>", Render(ReasoningEffort.Off));
+        Assert.Contains($"Reasoning strength: {low}.", Render(ReasoningEffort.Off, tools: true));
+        Assert.EndsWith("<|eot|><|start|>assistant", Render(ReasoningEffort.Off, tools: true));
+
+        Assert.Equal("off", muse.SettleEffort(false, null));
+        Assert.Throws<ArgumentException>(() => muse.SettleEffort(false, "low"));
+        Assert.StartsWith("Unexpected reasoning effort max.", Assert.Throws<ArgumentException>(() => muse.SettleEffort(true, "max")).Message);
+        // The other families keep Qwen4's efforts.
+        Assert.Throws<ArgumentException>(() => ChatTemplate.For(ChatTemplateKind.Qwen35).SettleEffort(true, "medium"));
+    }
+
+    [Fact]
+    public void MuseGlimmerVersionsAreToldApartByTheirSource()
+    {
+        string Source(string name) => File.ReadAllText(Path.Combine(TestModels.RepoRoot(), "tests", "DirectLLM.Tests", "Data", "templates", name + ".jinja"));
+        foreach ((string name, ChatTemplateKind kind) in new[] { ("muse10", ChatTemplateKind.MuseGlimmer10), ("muse15", ChatTemplateKind.MuseGlimmer15) })
+        {
+            Assert.Equal(kind, MuseGlimmerChatTemplate.ForGguf(Source(name)).Kind);
+            Assert.Equal([kind], ChatTemplate.All.Where(t => t.LooksLike(Source(name))).Select(t => t.Kind));
+        }
+        Assert.False(ChatTemplate.LooksLike(ChatTemplateKind.MuseGlimmer10, Source("llama3")));
+    }
+
+    [Fact]
+    public void MuseGlimmerForcesACallInTheHeader()
+    {
+        IChatTemplate muse = ChatTemplate.For(ChatTemplateKind.MuseGlimmer15);
+        Assert.True(muse.ReplyFraming.AddressesCalls);
+        Assert.Throws<ArgumentNullException>(() => muse.ForcedToolCall(null));
+        Assert.Equal(
+            [new ChatSegment(" to=f", false), new ChatSegment("<|message|>", true), new ChatSegment("<atem:function_calls>\n<atem:invoke name=\"f\">\n", false)],
+            muse.ForcedToolCall("f"));
+        Assert.Equal("<|start|>assistant", muse.AfterThink);
+        Assert.Equal(["<|eot|>"], muse.StopTags);
+    }
+
+    [Fact]
+    public void MuseGlimmerSampling() =>
+        Assert.Equal(new SamplingOptions { Temperature = 1, TopP = 0.95f, TopK = 64, MinP = 0 }, SamplingOptions.MuseGlimmer);
 
     [Fact]
     public void Llama3EndsTurnsAtEotAndEom()

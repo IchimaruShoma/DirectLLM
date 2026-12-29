@@ -20,8 +20,7 @@ internal abstract class ChatTemplateBase : IChatTemplate
     public virtual bool Thinks => true;
     public virtual bool SupportsReasoningEffort => false;
     public virtual bool PreservesThinking => false;
-    public virtual string ThinkOpen => "<think>";
-    public virtual string ThinkClose => "</think>";
+    public virtual ReplyFraming ReplyFraming => ThinkTagFraming.Default;
     public virtual IReadOnlyList<string> ToolCallTags { get; } = [ToolCallOpen, ToolCallClose];
     public virtual IReadOnlyList<string> StopTags { get; } = ["<|im_end|>"];
 
@@ -35,7 +34,11 @@ internal abstract class ChatTemplateBase : IChatTemplate
     public virtual (bool EnableThinking, string? TemplateEffort) Reasoning(ReasoningEffort effort) =>
         (effort.Thinks(), SupportsReasoningEffort ? effort.Name() : null);
 
-    public abstract string GenerationPrompt(bool enableThinking, string? reasoningEffort = null);
+    /// <summary>Qwen4's rules for every family, whether or not its template takes the effort
+    /// (<see cref="Qwen4ChatTemplate.Effort"/>).</summary>
+    public virtual string SettleEffort(bool enableThinking, string? reasoningEffort) => Qwen4ChatTemplate.Effort(enableThinking, reasoningEffort);
+
+    public abstract string GenerationPrompt(ChatTemplateOptions o);
 
     /// <summary>Writes the conversation, generation prompt included when <see cref="ChatTemplateOptions.AddGenerationPrompt"/>.</summary>
     protected abstract void Render(ChatTemplateWriter w, IReadOnlyList<ChatMessage> messages, ChatTemplateOptions o);

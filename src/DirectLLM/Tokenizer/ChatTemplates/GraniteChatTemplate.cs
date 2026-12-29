@@ -18,8 +18,8 @@ internal sealed class GraniteChatTemplate : ChatTemplateBase
     /// <summary>The template writes the calls on the line after the closed think block.</summary>
     public override string AfterThink => "\n";
 
-    public override string GenerationPrompt(bool enableThinking, string? reasoningEffort = null) =>
-        enableThinking ? "<|im_start|>assistant\n<think>\n" : "<|im_start|>assistant\n<think></think>";
+    public override string GenerationPrompt(ChatTemplateOptions o) =>
+        o.EnableThinking ? "<|im_start|>assistant\n<think>\n" : "<|im_start|>assistant\n<think></think>";
 
     protected override void Render(ChatTemplateWriter w, IReadOnlyList<ChatMessage> messages, ChatTemplateOptions o)
     {
@@ -92,7 +92,7 @@ internal sealed class GraniteChatTemplate : ChatTemplateBase
         }
         if (o.AddGenerationPrompt)
         {
-            w.Template(GenerationPrompt(o.EnableThinking));
+            w.Template(GenerationPrompt(o));
         }
     }
 

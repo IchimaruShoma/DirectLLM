@@ -1,1 +1,3 @@
 #nullable enable
+DirectLLM.Runtime.ReasoningEffort.Medium = 5 -> DirectLLM.Runtime.ReasoningEffort
+static DirectLLM.Runtime.SamplingOptions.MuseGlimmer.get -> DirectLLM.Runtime.SamplingOptions!

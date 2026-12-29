@@ -79,7 +79,7 @@ public sealed record LoadSettings
     [JsonPropertyName("imageMinTokens")] public int? ImageMinTokens { get; init; }
     [JsonPropertyName("imageMaxTokens")] public int? ImageMaxTokens { get; init; }
 
-    /// <summary>"off", "low", "high" or "xhigh"; null: the model's (<see cref="ReasoningEfforts"/>).</summary>
+    /// <summary>"off", "low", "medium", "high" or "xhigh"; null: the model's (<see cref="ReasoningEfforts"/>).</summary>
     [JsonPropertyName("reasoningEffort")] public string? ReasoningEffort { get; init; }
 
     [JsonPropertyName("temperature")] public float? Temperature { get; init; }

@@ -56,6 +56,9 @@ public sealed record SamplingOptions
 
     /// <summary>Granite 4.2's (the GGUF's general.sampling.temp and top_p).</summary>
     public static SamplingOptions Granite => new() { Temperature = 1.0f, TopP = 0.95f };
+
+    /// <summary>Muse Glimmer's (the GGUF's general.sampling.temp, top_p and top_k), at every reasoning effort.</summary>
+    public static SamplingOptions MuseGlimmer => new() { Temperature = 1.0f, TopK = 64, TopP = 0.95f, MinP = 0 };
 }
 
 /// <summary>Sampling fields set by the user (CLI flags, <c>dllm serve</c> defaults); null fields keep the value of the

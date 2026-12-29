@@ -28,8 +28,8 @@ internal sealed class Qwen4ChatTemplate : ChatTemplateBase
     /// <summary>The reasoning efforts (<c>reasoning_effort</c>); thinking on defaults to high, off is off.</summary>
     public static IReadOnlyList<string> Efforts { get; } = ["xhigh", "high", "low", "off"];
 
-    public override string GenerationPrompt(bool enableThinking, string? reasoningEffort = null) =>
-        Effort(enableThinking, reasoningEffort) == "off" ? "<|im_start|>assistant\n<think></think>" : "<|im_start|>assistant\n<think>";
+    public override string GenerationPrompt(ChatTemplateOptions o) =>
+        Effort(o.EnableThinking, o.ReasoningEffort) == "off" ? "<|im_start|>assistant\n<think></think>" : "<|im_start|>assistant\n<think>";
 
     /// <summary>The effort the template settles on, raising where it raises.</summary>
     public static string Effort(bool enableThinking, string? reasoningEffort)
@@ -137,7 +137,7 @@ internal sealed class Qwen4ChatTemplate : ChatTemplateBase
         }
         if (o.AddGenerationPrompt)
         {
-            w.Template(GenerationPrompt(o.EnableThinking, o.ReasoningEffort));
+            w.Template(GenerationPrompt(o));
         }
     }
 

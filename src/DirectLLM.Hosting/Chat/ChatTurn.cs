@@ -157,7 +157,7 @@ public sealed record GenerationRequest
     /// <summary>Thinking is on (the reply may open or continue a think block before its answer).</summary>
     public bool Thinking { get; init; }
 
-    /// <summary>The template's think tags (<see cref="IChatTemplate.ThinkOpen"/>).</summary>
+    /// <summary>The template's think tags (<see cref="ThinkTagFraming"/>).</summary>
     public string ThinkOpen { get; init; } = "<think>";
     public string ThinkClose { get; init; } = "</think>";
 

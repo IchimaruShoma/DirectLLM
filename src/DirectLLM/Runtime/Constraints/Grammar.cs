@@ -44,6 +44,13 @@ public sealed class Grammar
     /// <summary>Any JSON object (OpenAI's <c>response_format: {"type": "json_object"}</c>).</summary>
     public static Grammar JsonObject { get; } = JsonSchemaGrammar.AnyObject();
 
+    /// <summary>Exactly one of <paramref name="texts"/>.</summary>
+    internal static Grammar OneOf(IEnumerable<string> texts)
+    {
+        var b = new GrammarBuilder();
+        return b.Build(b.Rule([.. texts.Select(b.Literal)]));
+    }
+
     /// <summary>True if the whole of <paramref name="text"/> (UTF-8) is a sentence of the grammar.</summary>
     public bool Matches(string text)
     {

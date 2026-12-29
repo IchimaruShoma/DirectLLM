@@ -51,8 +51,8 @@ internal static class ChatTurnBuilder
             // Refused before tokenizing: the count is an estimate (4 bytes a token), and above the context.
             throw TooLong(engine.ContextSize, (int)Math.Clamp(bytes / 4, engine.ContextSize + 1L, int.MaxValue), names.Messages);
         }
-        (bool thinking, string settled) = Reasoning(turn, defaults, names);
         IChatTemplate template = engine.Template;
+        (bool thinking, string settled) = Reasoning(turn, template, defaults, names);
         var templateOptions = new ChatTemplateOptions
         {
             EnableThinking = thinking, ReasoningEffort = template.SupportsReasoningEffort ? settled : null, Tools = tools,
@@ -61,8 +61,8 @@ internal static class ChatTurnBuilder
         };
         List<int> prompt = Encode(template, messages, templateOptions, engine.Tokenizer, engine, out string generationPrompt, out PromptMedia? media);
         // Only the generation prompt (template text after the last message) can open a think block for the output.
-        int open = generationPrompt.LastIndexOf(template.ThinkOpen, StringComparison.Ordinal);
-        bool startInReasoning = open >= 0 && open > generationPrompt.LastIndexOf(template.ThinkClose, StringComparison.Ordinal);
+        var tags = template.ReplyFraming as ThinkTagFraming;
+        bool startInReasoning = tags?.OpenAfter(generationPrompt) == true;
 
         if (promptOnly)
         {
@@ -78,15 +78,15 @@ internal static class ChatTurnBuilder
         }
         return req with
         {
-            ParseThinking = true, StartInReasoning = startInReasoning, Thinking = thinking, Tools = toolOutput, Media = media,
-            ThinkOpen = template.ThinkOpen, ThinkClose = template.ThinkClose,
+            ParseThinking = tags is not null, StartInReasoning = startInReasoning, Thinking = thinking, Tools = toolOutput, Media = media,
+            ThinkOpen = tags?.Open ?? "", ThinkClose = tags?.Close ?? "",
         };
     }
 
     /// <summary>The turn's thinking and the effort the template settles on: the turn's enable_thinking and effort,
     /// else the host's default effort; the Qwen4 template's rules settle the pair for every family (an unknown effort,
     /// or enable_thinking false with an effort other than off, is an error).</summary>
-    private static (bool Thinking, string Settled) Reasoning(ChatTurn turn, ChatDefaults defaults, ChatFieldNames names)
+    private static (bool Thinking, string Settled) Reasoning(ChatTurn turn, IChatTemplate template, ChatDefaults defaults, ChatFieldNames names)
     {
         string? effort = turn.ReasoningEffort;
         bool? thinkingSet = turn.EnableThinking;
@@ -96,7 +96,7 @@ internal static class ChatTurnBuilder
         }
         try
         {
-            string settled = ChatTemplate.Qwen4Effort(thinkingSet ?? true, effort);
+            string settled = template.SettleEffort(thinkingSet ?? true, effort);
             return (settled != "off", settled);
         }
         catch (ArgumentException e)
@@ -187,7 +187,7 @@ internal static class ChatTurnBuilder
         {
             throw new ChatTurnException(e.Message, "messages");
         }
-        generationPrompt = template.GenerationPrompt(options.EnableThinking, options.ReasoningEffort);
+        generationPrompt = template.GenerationPrompt(options);
         media = null;
         if (!segments.Any(s => s.Image is not null))
         {

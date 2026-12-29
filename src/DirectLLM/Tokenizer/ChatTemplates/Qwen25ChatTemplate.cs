@@ -14,7 +14,7 @@ internal sealed class Qwen25ChatTemplate : ChatTemplateBase
     public override bool Thinks => false;
     public override ToolCallSyntax ToolCallSyntax => ToolCallSyntax.Json;
 
-    public override string GenerationPrompt(bool enableThinking, string? reasoningEffort = null) => "<|im_start|>assistant\n";
+    public override string GenerationPrompt(ChatTemplateOptions o) => "<|im_start|>assistant\n";
 
     protected override void Render(ChatTemplateWriter w, IReadOnlyList<ChatMessage> messages, ChatTemplateOptions o)
     {
@@ -86,7 +86,7 @@ internal sealed class Qwen25ChatTemplate : ChatTemplateBase
         }
         if (o.AddGenerationPrompt)
         {
-            w.Template(GenerationPrompt(o.EnableThinking));
+            w.Template(GenerationPrompt(o));
         }
     }
 }

@@ -85,6 +85,12 @@ internal enum ChatTemplateKind
 
     /// <summary><see cref="GraniteChatTemplate"/>.</summary>
     Granite,
+
+    /// <summary><see cref="MuseGlimmer10ChatTemplate"/>.</summary>
+    MuseGlimmer10,
+
+    /// <summary><see cref="MuseGlimmer15ChatTemplate"/>.</summary>
+    MuseGlimmer15,
 }
 
 /// <summary>How to render a conversation.</summary>
@@ -96,8 +102,8 @@ internal sealed record ChatTemplateOptions
     public bool AddGenerationPrompt { get; init; } = true;
     public bool EnableThinking { get; init; } = true;
 
-    /// <summary>Templates with <see cref="IChatTemplate.SupportsReasoningEffort"/> only (Qwen4: one of
-    /// <see cref="Qwen4ChatTemplate.Efforts"/>), null for the default of <see cref="EnableThinking"/>.</summary>
+    /// <summary>Templates with <see cref="IChatTemplate.SupportsReasoningEffort"/> only: one of the efforts
+    /// <see cref="IChatTemplate.SettleEffort"/> takes, null for the default of <see cref="EnableThinking"/>.</summary>
     public string? ReasoningEffort { get; init; }
 
     /// <summary>Tool definitions as the request gives them (OpenAI's <c>{"type": "function", "function": {...}}</c>);
@@ -108,9 +114,13 @@ internal sealed record ChatTemplateOptions
     /// replies before the last user message (the template's default).</summary>
     public bool PreserveThinking { get; init; } = true;
 
-    /// <summary>Llama 3 only: the date the system turn gives (its <c>strftime_now("%d %b %Y")</c>); null for
+    /// <summary>Llama 3 and Muse Glimmer: the date the system turn gives (the templates' <c>strftime_now</c>); null for
     /// today.</summary>
     public DateOnly? Date { get; init; }
+
+    /// <summary>Muse Glimmer 1.5 only: the JSON schema the answer must follow (<c>response_format</c>), which the system
+    /// turn quotes; null for none.</summary>
+    public JsonNode? ResponseSchema { get; init; }
 }
 
 /// <summary>A piece of a rendered prompt: text, or one of the template's own tags (<see cref="ChatTemplate.Tags"/>),
@@ -133,7 +143,7 @@ internal static class ChatTemplate
     public static IReadOnlyList<IChatTemplate> All { get; } =
     [
         Qwen3ChatTemplate.Instance, Qwen35ChatTemplate.Instance, Qwen4ChatTemplate.Instance, Qwen25ChatTemplate.Instance,
-        Llama3ChatTemplate.Instance, GraniteChatTemplate.Instance,
+        Llama3ChatTemplate.Instance, GraniteChatTemplate.Instance, MuseGlimmer10ChatTemplate.Instance, MuseGlimmer15ChatTemplate.Instance,
     ];
 
     /// <summary>The template named <paramref name="kind"/>.</summary>
@@ -142,7 +152,8 @@ internal static class ChatTemplate
     /// <summary>The tags the templates write that are special tokens of the vocabularies.</summary>
     public static IReadOnlyList<string> Tags { get; } =
         ["<|im_start|>", "<|im_end|>", "<think>", "</think>", "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>",
-            VisionStart, ImagePad, VisionEnd, "<|begin_of_text|>", "<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>"];
+            VisionStart, ImagePad, VisionEnd, "<|begin_of_text|>", "<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>",
+            "<|start|>", "<|message|>", "<|eom|>", "<|eot|>"];
 
     /// <summary>The tags around an image's tokens (Qwen3.5 and Qwen4); the image is <see cref="ImagePad"/> repeated
     /// once per token.</summary>
@@ -196,7 +207,7 @@ internal static class ChatTemplate
 
     /// <summary><see cref="IChatTemplate.GenerationPrompt"/> of the template <paramref name="kind"/>.</summary>
     public static string GenerationPrompt(bool enableThinking, ChatTemplateKind kind, string? reasoningEffort = null) =>
-        For(kind).GenerationPrompt(enableThinking, reasoningEffort);
+        For(kind).GenerationPrompt(new ChatTemplateOptions { Kind = kind, EnableThinking = enableThinking, ReasoningEffort = reasoningEffort });
 
     /// <summary>Replaces each image marker in the text segments by the image's tags, as the templates render an
     /// image part: <c>&lt;|vision_start|&gt;&lt;|image_pad|&gt;&lt;|vision_end|&gt;</c>.</summary>

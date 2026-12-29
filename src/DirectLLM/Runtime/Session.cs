@@ -43,10 +43,17 @@ public sealed record GenerationOptions
     /// sentence is complete. A constrained generation does not speculate.</summary>
     public Grammar? Grammar { get; init; }
 
+    /// <summary>Generate one of a few texts instead of a reply (the tool a forced call goes to), or null.</summary>
+    internal TokenChoice? Choice { get; init; }
+
     /// <summary>Reuse the cached prefix of earlier requests (llama.cpp's cache_prompt); false reads the whole prompt
     /// from an empty cache (the prefix cache still parks the conversation it replaces).</summary>
     internal bool CachePrompt { get; init; } = true;
 }
+
+/// <summary>A generation of exactly one sentence of <paramref name="Grammar"/>, which holds from the first token whatever
+/// the reply's framing says; <paramref name="EndToken"/>, a control token, ends the sentence and the generation.</summary>
+internal sealed record TokenChoice(Grammar Grammar, int EndToken);
 
 public sealed record GenerationStats
 {

@@ -47,6 +47,8 @@ public class ChatTemplateGoldenTests
             "qwen25" => ChatTemplateKind.Qwen25,
             "llama3" => ChatTemplateKind.Llama3,
             "granite" => ChatTemplateKind.Granite,
+            "muse10" => ChatTemplateKind.MuseGlimmer10,
+            "muse15" => ChatTemplateKind.MuseGlimmer15,
             _ => ChatTemplateKind.Qwen4,
         };
         JsonNode o = c["options"]!;
@@ -55,11 +57,12 @@ public class ChatTemplateGoldenTests
             Kind = kind,
             Date = o["date_string"] is JsonNode date
                 ? DateOnly.ParseExact((string)date!, "dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)
-                : null,
+                : o["current_date"] is JsonNode iso ? DateOnly.ParseExact((string)iso!, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
             AddGenerationPrompt = (bool)o["add_generation_prompt"]!,
             EnableThinking = (bool)o["enable_thinking"]!,
             ReasoningEffort = (string?)o["reasoning_effort"],
             PreserveThinking = (bool?)o["preserve_thinking"] ?? true,
+            ResponseSchema = o["response_format"]?["json_schema"]?["schema"]?.DeepClone(),
             Tools = c["tools"]?.AsArray().Select(t => t!.DeepClone()).ToList(),
         };
         List<ChatMessage> messages = c["messages"]!.AsArray().Select(m => ToMessage(m!)).ToList();

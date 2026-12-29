@@ -26,7 +26,7 @@ internal sealed class Llama3ChatTemplate : ChatTemplateBase
     public override bool LooksLike(string? ggufTemplate) =>
         ggufTemplate?.Contains("<|start_header_id|>", StringComparison.Ordinal) == true;
 
-    public override string GenerationPrompt(bool enableThinking, string? reasoningEffort = null) =>
+    public override string GenerationPrompt(ChatTemplateOptions o) =>
         "<|start_header_id|>assistant<|end_header_id|>\n\n";
 
     protected override void Render(ChatTemplateWriter w, IReadOnlyList<ChatMessage> messages, ChatTemplateOptions o)
@@ -101,7 +101,7 @@ internal sealed class Llama3ChatTemplate : ChatTemplateBase
         }
         if (o.AddGenerationPrompt)
         {
-            w.Template(GenerationPrompt(o.EnableThinking));
+            w.Template(GenerationPrompt(o));
         }
     }
 }

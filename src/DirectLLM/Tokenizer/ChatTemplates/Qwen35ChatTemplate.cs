@@ -16,8 +16,8 @@ internal sealed class Qwen35ChatTemplate : ChatTemplateBase
     public override bool SupportsImages => true;
     public override ToolCallSyntax ToolCallSyntax => ToolCallSyntax.Xml;
 
-    public override string GenerationPrompt(bool enableThinking, string? reasoningEffort = null) =>
-        enableThinking ? "<|im_start|>assistant\n<think>\n" : "<|im_start|>assistant\n<think>\n\n</think>\n\n";
+    public override string GenerationPrompt(ChatTemplateOptions o) =>
+        o.EnableThinking ? "<|im_start|>assistant\n<think>\n" : "<|im_start|>assistant\n<think>\n\n</think>\n\n";
 
     private const string ToolsHeader = "# Tools\n\nYou have access to the following functions:\n\n<tools>";
 
@@ -121,7 +121,7 @@ internal sealed class Qwen35ChatTemplate : ChatTemplateBase
         }
         if (o.AddGenerationPrompt)
         {
-            w.Template(GenerationPrompt(o.EnableThinking));
+            w.Template(GenerationPrompt(o));
         }
     }
 

@@ -562,7 +562,7 @@ internal static class RunCommand
             }
             catch (ArgumentException)
             {
-                _renderer.Error($"Unexpected reasoning '{arg}': expected on, off, low, high, xhigh or default.");
+                _renderer.Error($"Unexpected reasoning '{arg}': expected on, off, low, medium, high, xhigh or default.");
                 return;
             }
             if (_effort.Thinks())
@@ -586,7 +586,7 @@ internal static class RunCommand
                   /system [TEXT]            set the system prompt (empty: clear it)
                   /image [PATH]             attach an image to the next message (no argument: list attached)
                   /think [on|off]           thinking on or off (no argument: toggle)
-                  /reasoning [LEVEL]        off, low, high, xhigh or default (no argument: show)
+                  /reasoning [LEVEL]        off, low, medium, high, xhigh or default (no argument: show)
                   /show-thinking [MODE]     reasoning display: full, summary or none (no argument: toggle full/summary)
                   /stats                    last reply's statistics, KV cache and memory
                   /quit                     exit (or Ctrl+C twice at the prompt, or end of input)

@@ -38,6 +38,9 @@ internal sealed class TokenConstraint
     /// think first), or -1.</summary>
     public int ExtraToken { get; set; } = -1;
 
+    /// <summary>The control token that ends the sentence in place of the end-of-generation tokens, or -1.</summary>
+    public int EndToken { get; init; } = -1;
+
     /// <summary>The grammar state (for tests).</summary>
     internal int State => _state;
 
@@ -72,7 +75,7 @@ internal sealed class TokenConstraint
         }
         long t0 = Stopwatch.GetTimestamp();
         Checks++;
-        bool ok = _tok.IsEog(token) ? _m.IsAccepting(_state) : (uint)token < (uint)_trie.VocabSize && _trie.Bytes[token].Length > 0 && _m.Next(_state, _trie.Bytes[token]) >= 0;
+        bool ok = token == EndToken || _tok.IsEog(token) ? (EndToken < 0 || token == EndToken) && _m.IsAccepting(_state) : (uint)token < (uint)_trie.VocabSize && _trie.Bytes[token].Length > 0 && _m.Next(_state, _trie.Bytes[token]) >= 0;
         _checkTicks += Stopwatch.GetTimestamp() - t0;
         return ok;
     }
@@ -80,7 +83,7 @@ internal sealed class TokenConstraint
     /// <summary>Records the token that was chosen (call for every generated token while <see cref="Active"/>).</summary>
     public void Accept(int token)
     {
-        if (!Active || token == ExtraToken || _tok.IsEog(token))
+        if (!Active || token == ExtraToken || token == EndToken || _tok.IsEog(token))
         {
             return;
         }
@@ -154,11 +157,11 @@ internal sealed class TokenConstraint
         var bits = new ulong[(_trie.VocabSize + 63) / 64];
         if (_m.IsAccepting(state))
         {
-            foreach (int eog in _tok.EogIds)
+            foreach (int end in EndToken >= 0 ? (IEnumerable<int>)[EndToken] : _tok.EogIds)
             {
-                if ((uint)eog < (uint)_trie.VocabSize)
+                if ((uint)end < (uint)_trie.VocabSize)
                 {
-                    bits[eog >> 6] |= 1UL << (eog & 63);
+                    bits[end >> 6] |= 1UL << (end & 63);
                 }
             }
         }
