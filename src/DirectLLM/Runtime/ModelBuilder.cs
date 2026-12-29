@@ -27,7 +27,8 @@ internal static partial class ModelBuilder
     /// An allocation that fails for lack of video memory while building (another program took memory after the
     /// probe, or the free figure was stale) is a size hint, not a fatal error: everything is released, and the build
     /// is planned again with one step less (<see cref="BackOff"/>: an expert-cache page, then DirectML attention, then
-    /// GPU layers), up to <see cref="MaxLoadRetries"/> times.</summary>
+    /// GPU layers), up to <see cref="MaxLoadRetries"/> times. A retry always asks for less than the build that failed
+    /// (<see cref="PlanBelow"/>).</summary>
     internal static Transformer? CreateGpu(GgufFile file, ModelConfig config, Options options, out PlacementPlan placement,
         bool onlyIfFaster = false)
     {
@@ -42,13 +43,13 @@ internal static partial class ModelBuilder
             catch (BuildOutOfMemoryException e)
             {
                 // The context the first plan chose stays: a smaller build gives up memory, not context.
-                current = current.WithPlan(e.Plan);
+                current = e.Options.WithPlan(e.Plan) with { BelowVram = e.Plan.TotalBytes };
                 (Options Options, string What)? next = retry < MaxLoadRetries ? BackOff(e.Plan, current, config) : null;
                 if (next is null)
                 {
                     ExceptionDispatchInfo.Throw(e.InnerException!);
                 }
-                log($"warning: out of video memory while loading ({e.InnerException!.Message}); retrying with " +
+                log($"warning: out of video memory while loading ({e.InnerException!.Message}); planning again with " +
                     next.Value.What);
                 current = next.Value.Options;
             }
@@ -57,20 +58,28 @@ internal static partial class ModelBuilder
 
     /// <summary>The next smaller build after <paramref name="plan"/> ran out of video memory, and what it gives up;
     /// null when nothing is left to give up. Order (cheapest loss first): one expert-cache page (experts on the CPU
-    /// below <see cref="PlacementSolver.MinSlots"/>; resident experts become a cache a page smaller), then the GPU MTP
-    /// draft head, then DirectML attention, then an eighth of the GPU layers (at least one).</summary>
+    /// below <see cref="PlacementSolver.MinSlots"/>; resident experts become a cache a page smaller; the prefill-only
+    /// slots of experts on the CPU shrink alike), then the GPU MTP draft head, then DirectML attention, then an eighth of
+    /// the GPU layers (at least one; an output head that was on the CPU stays there), then the output head beside the
+    /// last layer.</summary>
     internal static (Options Options, string What)? BackOff(PlacementPlan plan, Options options, ModelConfig config)
     {
         DebugOptions po = options.Debug;
-        if (plan.GpuLayers > 0 && plan.ExpertMode is ExpertMode.Cache or ExpertMode.Resident && plan.ExpertSlotBytes > 0)
+        bool prefillOnly = plan.ExpertMode == ExpertMode.Cpu && plan.PrefillExpertSlots > 0;
+        if (plan.GpuLayers > 0 && plan.ExpertSlotBytes > 0 &&
+            (prefillOnly || plan.ExpertMode is ExpertMode.Cache or ExpertMode.Resident))
         {
             int perPage = (int)Math.Max(1, new GpuMoeOptions().MaxPageBytes / plan.ExpertSlotBytes);
-            int slots = plan.ExpertMode == ExpertMode.Cache ? plan.ExpertSlots : plan.GpuLayers * config.ExpertCount;
+            int slots = prefillOnly ? plan.PrefillExpertSlots
+                : plan.ExpertMode == ExpertMode.Cache ? plan.ExpertSlots
+                : plan.GpuLayers * config.ExpertCount;
             int fewer = slots - perPage;
             return fewer >= PlacementSolver.MinSlots(config)
-                ? (options with { Debug = po with { ExpertMode = null, MaxExpertSlots = fewer } },
+                ? (options with { Debug = po with { ExpertMode = prefillOnly ? ExpertMode.Cpu : null, MaxExpertSlots = fewer } },
                     $"{fewer} expert slots")
-                : (options with { Debug = po with { ExpertMode = ExpertMode.Cpu, MaxExpertSlots = 0 } },
+                // Without the prefill policy the plan would fill the VRAM just given up with prefill-only slots.
+                : (options with { Debug = po with { ExpertMode = ExpertMode.Cpu, MaxExpertSlots = 0,
+                        PrefillMissPolicy = ExpertMissPolicy.Cpu } },
                     "the experts on the CPU");
         }
         if (plan.MtpOnGpu)
@@ -85,16 +94,44 @@ internal static partial class ModelBuilder
         if (plan.GpuLayers > 1)
         {
             int layers = Math.Min(plan.GpuLayers - 1, plan.GpuLayers * 7 / 8);
-            return (options with { Debug = po with { GpuLayers = layers } }, $"{layers} GPU layers");
+            // Fewer layers may leave room for a head that was on the CPU, which would take back what they gave up.
+            return (options with { Debug = po with { GpuLayers = layers, HeadOnGpu = plan.HeadOnGpu ? po.HeadOnGpu : false } },
+                $"{layers} GPU layers");
+        }
+        if (plan.GpuLayers == 1 && plan.HeadOnGpu)
+        {
+            return (options with { Debug = po with { GpuLayers = 1, HeadOnGpu = false } }, "the output head on the CPU");
         }
         return null;
     }
 
-    /// <summary>A build that ran out of video memory after planning <see cref="Plan"/> (everything is released).</summary>
-    private sealed class BuildOutOfMemoryException(PlacementPlan plan, OutOfVideoMemoryException inner)
+    /// <summary>The first plan that takes less video memory than <see cref="Options.BelowVram"/> (0: any): what a step of
+    /// <see cref="BackOff"/> gave up may let the planner add something else (the prefill stream of the layers now on the
+    /// CPU, the vision encoder, a larger batch), so further steps are taken without building until the plan is
+    /// smaller. <paramref name="options"/> becomes what the plan was made with. Throws when nothing is left to give up:
+    /// a build that asks for as much as the failed one would fail too.</summary>
+    internal static T PlanBelow<T>(Func<Options, T> plan, Func<T, PlacementPlan> planOf, ref Options options, ModelConfig config)
+    {
+        while (true)
+        {
+            T report = plan(options);
+            PlacementPlan p = planOf(report);
+            if (options.BelowVram == 0 || p.GpuLayers == 0 || p.TotalBytes < options.BelowVram)
+            {
+                return report;
+            }
+            options = BackOff(p, options, config)?.Options ?? throw new OutOfVideoMemoryException(
+                $"no plan takes less than the {options.BelowVram >> 20} MiB of video memory that failed");
+        }
+    }
+
+    /// <summary>A build that ran out of video memory after planning <see cref="Plan"/> with <see cref="Options"/>
+    /// (everything is released).</summary>
+    private sealed class BuildOutOfMemoryException(PlacementPlan plan, Options options, OutOfVideoMemoryException inner)
         : Exception(inner.Message, inner)
     {
         public PlacementPlan Plan { get; } = plan;
+        public Options Options { get; } = options;
     }
 
     /// <summary>Tests: the next builds (this many, in this async flow) fail with
@@ -115,9 +152,13 @@ internal static partial class ModelBuilder
         var build = new GpuBuild(file, config, new GpuDevice(options.DeviceOptions(config)), log);
         build.Device.UploadCancellation = ct; // every weight upload checks it, chunk by chunk
         PlacementPlan? planned = null;
+        Options plannedWith = options;
         try
         {
-            PlanReport report = build.Plan(options);
+            PlanReport report = PlanBelow(build.Plan, r => r.Plan, ref options, config);
+            plannedWith = options;
+            log($"GPU: {(options.BelowVram > 0 ? "retrying with " : "")}{report.Plan}");
+            log($"GPU: {report.Hardware.DescribeVram()}");
             ct.ThrowIfCancellationRequested();
             placement = report.Plan;
             options = options.WithPlan(report.Options) with { MaxBatch = placement.MaxBatch };
@@ -155,7 +196,7 @@ internal static partial class ModelBuilder
             build.Dispose();
             if (e is OutOfVideoMemoryException oom && planned is not null && !build.Device.IsLost)
             {
-                throw new BuildOutOfMemoryException(planned, oom);
+                throw new BuildOutOfMemoryException(planned, plannedWith, oom);
             }
             throw;
         }
@@ -226,12 +267,13 @@ internal static partial class ModelBuilder
 
         private CpuBackend Cpu => _cpu ?? throw new InvalidOperationException("the CPU backend is not built yet");
 
-        /// <summary>Holds the VRAM hog (a simulated smaller card), then plans on the device.</summary>
+        /// <summary>Holds the VRAM hog (a simulated smaller card; once, <see cref="PlanBelow"/> may plan again), then plans
+        /// on the device.</summary>
         public PlanReport Plan(Options options)
         {
             if (options.Debug.VramHog > 0)
             {
-                _hog = device.HoldVideoMemory((ulong)options.Debug.VramHog);
+                _hog ??= device.HoldVideoMemory((ulong)options.Debug.VramHog);
             }
             PlanReport report = ModelBuilder.Plan(file, options, device);
             if (report.Hardware.Kernels.Unusable is { } why)
@@ -242,8 +284,6 @@ internal static partial class ModelBuilder
             {
                 log($"warning: the GPU failed the calibration's correctness check ({warning}); loading anyway because kernel= is set");
             }
-            log($"GPU: {report.Plan}");
-            log($"GPU: {report.Hardware.DescribeVram()}");
             return report;
         }
 

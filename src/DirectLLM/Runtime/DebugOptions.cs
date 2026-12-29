@@ -14,6 +14,11 @@ internal sealed record DebugOptions
     /// GPU when every layer does, or beside a dense model's CPU layers when it fits. 0 runs everything on the CPU.</summary>
     public int? GpuLayers { get; init; }
 
+    /// <summary>Where the output head goes (null = the planner decides): true beside whatever layers are on the GPU,
+    /// false on the CPU. No debug key: a retry after running out of video memory and the rollback of a layer rebuild
+    /// set it, so that they place exactly what they mean to.</summary>
+    internal bool? HeadOnGpu { get; init; }
+
     /// <summary>Bytes of VRAM to occupy before planning and loading, to simulate a smaller card (0 = none). It
     /// occupies the memory physically, which a planning limit (<see cref="EngineOptions.VramLimit"/>) does not.</summary>
     public long VramHog { get; init; }

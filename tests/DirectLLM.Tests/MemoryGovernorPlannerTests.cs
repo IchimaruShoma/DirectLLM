@@ -5,13 +5,14 @@ using DirectLLM.Runtime;
 using DirectLLM.Runtime.Memory;
 using DirectLLM.Runtime.Selection;
 using DirectLLM.TestSupport;
+using Xunit.Abstractions;
 using static DirectLLM.Tests.MemoryGovernorFakes;
 
 namespace DirectLLM.Tests;
 
 /// <summary>The planner's physical-free VRAM bound and the load back-off steps.</summary>
 [Collection(MemoryGovernorFakes.Collection)]
-public class MemoryGovernorPlannerTests
+public class MemoryGovernorPlannerTests(ITestOutputHelper output)
 {
     [Fact]
     public void UsableVramTakesThePhysicallyFreeBound()
@@ -98,5 +99,64 @@ public class MemoryGovernorPlannerTests
         Assert.Contains("42 GPU layers", what4);
         Assert.Equal(1, ModelBuilder.BackOff(Plan(ExpertMode.Cpu, 0, 2, 0), options, c)!.Value.Options.Debug.GpuLayers);
         Assert.Null(ModelBuilder.BackOff(Plan(ExpertMode.Cpu, 0, 1, 0), options, c));
+        // Prefill-only slots go a page at a time too, and the experts on the CPU leave none.
+        var (o5, _) = ModelBuilder.BackOff(Plan(ExpertMode.Cpu, 0, 48, 0) with { PrefillExpertSlots = 4000 }, options, c)!.Value;
+        Assert.Equal((ExpertMode.Cpu, 4000 - perPage), (o5.Debug.ExpertMode, o5.Debug.MaxExpertSlots));
+        Assert.Equal(ExpertMissPolicy.Cpu, o2.Debug.PrefillMissPolicy);
+    }
+
+    /// <summary>Every build after one that ran out of video memory plans less than the failed one, down to a layer:
+    /// from layers without the head (fewer layers would leave room for it), from every layer with the head on the CPU,
+    /// from layers beside the head, and from expert caches.</summary>
+    [SkippableTheory]
+    [InlineData("Qwen3-0.6B", 1)]
+    [InlineData("dense", 2)]
+    [InlineData("dense", 3.6)]
+    [InlineData("dense", 5.375)]
+    [InlineData("every layer, head on the CPU", 0)]
+    [InlineData("dense", 16)]
+    [InlineData("moe", 2)]
+    [InlineData("moe", 8)]
+    [InlineData("moe", 24)]
+    public void EveryRetryPlansLess(string model, double vramGiB)
+    {
+        ModelInventory inv;
+        if (model == "Qwen3-0.6B")
+        {
+            TestModels.Require(TestModels.Qwen3_06B);
+            using var f = Gguf.GgufFile.Open(TestModels.Qwen3_06B);
+            inv = ModelInventory.FromGguf(f);
+        }
+        else
+        {
+            inv = model == "moe" ? PlannerInputs.Moe30B() : PlannerInputs.Dense8B();
+        }
+        HardwareInfo Machine(double gib) => PlannerInputs.Machine(gib, 32, PlannerInputs.Measured);
+        HardwareInfo hw = Machine(vramGiB);
+        if (vramGiB == 0)
+        {
+            hw = Enumerable.Range(32, 480).Select(i => Machine(i / 32.0)).First(h =>
+                PlacementSolver.Solve(inv, h, new PlanOptions { ContextSize = 4096, MaxBatch = 256 }) is { HeadOnGpu: false } p &&
+                p.GpuLayers == p.LayerCount);
+        }
+        PlacementPlan Solve(ModelBuilder.Options o) =>
+            PlacementSolver.Solve(inv, hw, new PlanOptions { ContextSize = 4096, MaxBatch = 256, Debug = o.Debug });
+        var options = new ModelBuilder.Options();
+        PlacementPlan plan = Solve(options);
+        output.WriteLine($"{plan.PlacedText}, {plan.TotalBytes >> 20} MiB");
+        int retries = 0;
+        while (ModelBuilder.BackOff(plan, options, inv.Config) is { } next)
+        {
+            options = next.Options with { BelowVram = plan.TotalBytes };
+            PlacementPlan smaller = ModelBuilder.PlanBelow(Solve, p => p, ref options, inv.Config);
+            output.WriteLine($"{next.What}: {smaller.PlacedText}, {smaller.TotalBytes >> 20} MiB");
+            Assert.True(smaller.TotalBytes < plan.TotalBytes);
+            Assert.True(smaller.GpuLayers <= plan.GpuLayers && (plan.HeadOnGpu || !smaller.HeadOnGpu));
+            plan = smaller;
+            Assert.True(++retries < 100);
+        }
+        Assert.Equal((1, false), (plan.GpuLayers, plan.HeadOnGpu));
+        options = options with { BelowVram = plan.TotalBytes };
+        Assert.Throws<OutOfVideoMemoryException>(() => ModelBuilder.PlanBelow(Solve, p => p, ref options, inv.Config));
     }
 }

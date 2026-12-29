@@ -114,7 +114,7 @@ public class LayerRebuildTests(GpuFixture gpu, ITestOutputHelper output)
         });
         output.WriteLine($"{model}: {full.GpuLayers} -> {after} GPU layers");
         Assert.InRange(after, 1, full.GpuLayers - 1);
-        using Engine fresh = Engine.Load(path, Options(new DebugOptions { PrefillBatch = 64, GpuLayers = after }));
+        using Engine fresh = Engine.Load(path, Options(new DebugOptions { PrefillBatch = 64, GpuLayers = after, HeadOnGpu = engine.Placement!.HeadOnGpu }));
         float[][] reference = Run(fresh, tokens, 32, () => { });
         var d = new LogitsDiff(engine.Config.VocabSize);
         for (int i = 0; i < reference.Length; i++)

@@ -17,7 +17,8 @@ internal sealed record RebuildRequest(bool More, string Reason, bool Again = fal
 /// <see cref="MemoryPolicy.RebuildSignal"/>. More layers: after the quiet period since the last rebuild
 /// (<see cref="MemoryPolicy.RebuildQuiet"/>, doubled when fewer layers followed more within
 /// <see cref="MemoryPolicy.GrowSurvival"/>), at most every <see cref="MemoryPolicy.RebuildRetry"/>, while the model
-/// has CPU layers, nothing of ours is demoted and physically free VRAM is at least the dead band
+/// has CPU layers, or an output head there that could move, nothing of ours is demoted and physically free VRAM is at
+/// least the dead band
 /// (<see cref="MemoryPolicy.RebuildMargin"/>).</summary>
 internal sealed class LayerRebuildMonitor
 {
@@ -95,10 +96,13 @@ internal sealed class LayerRebuildMonitor
     public TimeSpan Retry(bool more) => more ? _retryMore : _retryFewer;
 
     /// <summary>One governor sample of a model with <paramref name="gpuLayers"/> of <paramref name="layerCount"/>
-    /// layers on the GPU and <paramref name="liveVramUnits"/> expert-cache pages live. <paramref name="optionalReleases"/>
+    /// layers on the GPU, the output head there or not (<paramref name="headOnGpu"/>), and
+    /// <paramref name="liveVramUnits"/> expert-cache pages live. <paramref name="optionalReleases"/>
     /// is the governor's count of shrink level 3 releases (<see cref="MemoryGovernor.OptionalReleases"/>): when it moved,
-    /// the optional items just went before any layer, and the count of demoted samples starts again.</summary>
-    public void OnSample(MemorySnapshot s, int liveVramUnits, int gpuLayers, int layerCount, int optionalReleases = 0)
+    /// the optional items just went before any layer, and the count of demoted samples starts again.
+    /// <paramref name="movableHead"/>: <see cref="PlacementPlan.MovableHeadBytes"/>.</summary>
+    public void OnSample(MemorySnapshot s, int liveVramUnits, int gpuLayers, int layerCount, bool headOnGpu,
+        int optionalReleases = 0, ulong movableHead = 0)
     {
         if (optionalReleases != _optionalReleases)
         {
@@ -117,7 +121,7 @@ internal sealed class LayerRebuildMonitor
             {
                 _fewerSince = now;
             }
-            if (++_streak >= Policy.RebuildSamples && now >= _nextFewer && gpuLayers > 1)
+            if (++_streak >= Policy.RebuildSamples && now >= _nextFewer && (gpuLayers > 1 || headOnGpu))
             {
                 Pending = new RebuildRequest(false, $"{why} for {_streak} samples", Again: _refusedFewer is not null);
             }
@@ -130,7 +134,10 @@ internal sealed class LayerRebuildMonitor
             _refusedFewer = null;
             _retryFewer = Policy.RebuildRetry;
         }
-        bool room = gpuLayers < layerCount && s.KmtDemoted is not > 0 && s.PhysicalFree is { } f && f >= Policy.RebuildMargin;
+        // With every layer on the GPU only the head can follow, if it can run there.
+        bool more = gpuLayers < layerCount || movableHead > 0;
+        ulong needed = Policy.RebuildMargin + (gpuLayers < layerCount ? 0 : movableHead);
+        bool room = more && s.KmtDemoted is not > 0 && s.PhysicalFree is { } f && f >= needed;
         if (!room)
         {
             _moreSince = long.MaxValue;

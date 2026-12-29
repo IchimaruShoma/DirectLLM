@@ -141,7 +141,7 @@ internal sealed record MemoryPolicy
     public TimeSpan RebuildQuiet { get; init; } = TimeSpan.FromMinutes(5);
 
     /// <summary>The dead band of a rebuild to more layers: a plan that leaves this much more VRAM free than the
-    /// planner's margin must still have more GPU layers than the live model.</summary>
+    /// planner's margin must still place more on the GPU than the live model.</summary>
     public ulong RebuildMargin { get; init; } = 2UL << 30;
 
     /// <summary>Least time between two checks for more layers, and before a refused rebuild is asked again (each
@@ -164,13 +164,14 @@ internal sealed record MemoryPolicy
             : null;
     }
 
-    /// <summary>Why a rebuild from <paramref name="liveLayers"/> GPU layers to <paramref name="candidate"/> (the plan
-    /// for the memory free now) should not happen (null = it should). Fewer layers: the candidate must have fewer but
-    /// at least one, and its decode estimate must beat <paramref name="measured"/> (the last reply's tok/s, null =
+    /// <summary>Why a rebuild from <paramref name="live"/> to <paramref name="candidate"/> (the plan for the memory free
+    /// now) should not happen (null = it should). Placements are compared by the VRAM of their layers and output head
+    /// (<see cref="PlacementPlan.PlacedBytes"/>), as either may give way to the other. Fewer layers: the candidate must
+    /// place less but at least one layer, and its decode estimate must beat <paramref name="measured"/> (the last reply's tok/s, null =
     /// unknown), so a slow but working model is not reloaded for one that ends the same. More layers:
-    /// <paramref name="band"/>, the plan with <see cref="RebuildMargin"/> more left free, must have more layers
+    /// <paramref name="band"/>, the plan with <see cref="RebuildMargin"/> more left free, must place more
     /// (the dead band), nothing of ours may be demoted, and the estimate must beat the measured speed too.</summary>
-    public string? RebuildRefusal(bool more, int liveLayers, PlacementPlan? candidate, PlacementPlan? band,
+    public string? RebuildRefusal(bool more, PlacementPlan live, PlacementPlan? candidate, PlacementPlan? band,
         double? measured, MemorySnapshot s)
     {
         if (candidate is null)
@@ -183,16 +184,16 @@ internal sealed record MemoryPolicy
             {
                 return "memory is demoted";
             }
-            if (band is null || band.GpuLayers <= liveLayers)
+            if (band is null || band.PlacedBytes <= live.PlacedBytes)
             {
-                return $"a plan leaving {RebuildMargin >> 30} GiB free has no more than {liveLayers} GPU layers";
+                return $"a plan leaving {RebuildMargin >> 30} GiB free has no more than {live.PlacedText}";
             }
         }
         else
         {
-            if (candidate.GpuLayers >= liveLayers)
+            if (candidate.PlacedBytes >= live.PlacedBytes)
             {
-                return $"the plan for the free memory keeps {candidate.GpuLayers} GPU layers";
+                return $"the plan for the free memory keeps {candidate.PlacedText}";
             }
             if (candidate.GpuLayers == 0)
             {

@@ -15,7 +15,24 @@ internal static partial class PlacementSolver
     /// drafted with the output head in each <see cref="HeadPlacement"/>.</summary>
     internal static PlacementPlan Solve(ModelInventory inv, HardwareInfo hw, PlanOptions o)
     {
-        PlacementPlan plan = SolveHeadLast(inv, hw, o);
+        if (o.Debug.HeadOnGpu is bool forced)
+        {
+            return SolveAt(inv, hw, o, forced ? HeadPlacement.BesideCpuLayers : HeadPlacement.Cpu);
+        }
+        PlacementPlan plan;
+        try
+        {
+            plan = SolveAt(inv, hw, o, HeadPlacement.AfterLayers);
+        }
+        catch (OutOfVideoMemoryException) when (!inv.Config.IsMoe && inv.HeadGpuSupported)
+        {
+            // A forced count of every layer may fit without the head, as the automatic plan would place it.
+            if (SolveHead(inv, hw, o, HeadPlacement.Cpu) is { } withoutHead)
+            {
+                return withoutHead;
+            }
+            throw;
+        }
         if (inv.Config.IsMoe || !inv.HeadGpuSupported || plan.HeadOnGpu || plan.GpuLayers == 0)
         {
             return plan;
@@ -72,17 +89,18 @@ internal static partial class PlacementSolver
         }
     }
 
-    private static PlacementPlan SolveHeadLast(ModelInventory inv, HardwareInfo hw, PlanOptions o)
+    /// <summary>The plan with the head at <paramref name="head"/>.</summary>
+    private static PlacementPlan SolveAt(ModelInventory inv, HardwareInfo hw, PlanOptions o, HeadPlacement head)
     {
         PlanDraft d;
         try
         {
-            d = Draft(inv, hw, o, gpuExperts: true);
+            d = Draft(inv, hw, o, gpuExperts: true, head);
         }
         catch (OutOfVideoMemoryException) when (inv.Config.IsMoe && o.Debug.ExpertMode is null or ExpertMode.Cpu)
         {
             // A forced layer count may fit without the expert scratch.
-            d = Draft(inv, hw, o, gpuExperts: false);
+            d = Draft(inv, hw, o, gpuExperts: false, head);
             if (GpuExperts(d))
             {
                 throw;
@@ -92,7 +110,7 @@ internal static partial class PlacementSolver
         if (inv.Config.IsMoe && hw.GpuAvailable && !GpuExperts(d))
         {
             // The scratch given back may just make room for slots, which need it: then the first draft stands.
-            PlanDraft without = Draft(inv, hw, o, gpuExperts: false);
+            PlanDraft without = Draft(inv, hw, o, gpuExperts: false, head);
             d = GpuExperts(without) ? d : without;
         }
         return BuildPlan(d);
@@ -103,7 +121,7 @@ internal static partial class PlacementSolver
         d.C.IsMoe && d.Count > 0 && (d.Mode != ExpertMode.Cpu || d.PrefillSlots > 0 || d.MtpBytes > 0);
 
     private static PlanDraft Draft(ModelInventory inv, HardwareInfo hw, PlanOptions o, bool gpuExperts,
-        HeadPlacement head = HeadPlacement.AfterLayers)
+        HeadPlacement head)
     {
         var d = new PlanDraft(inv, hw, o, gpuExperts, head);
         ReserveStream(d);
@@ -701,6 +719,9 @@ internal static partial class PlacementSolver
             GpuLayers = count,
             LayerCount = layers,
             HeadOnGpu = headOnGpu,
+            MovableHeadBytes = count > 0 && !headOnGpu && inv.HeadGpuSupported
+                ? d.WeightsOf(count, withHead: true) - d.Weights
+                : 0,
             IsMoe = c.IsMoe,
             ExpertMode = mode,
             ExpertSlots = slots,

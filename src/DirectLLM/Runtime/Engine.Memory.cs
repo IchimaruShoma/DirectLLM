@@ -155,7 +155,7 @@ public sealed partial class Engine
 
     /// <summary>Replaces the model, under the gate. The old model goes first (its VRAM is what the new plan counts
     /// on), then the new one is built, rolling back on failure: the build for the memory free now (with VRAM capped
-    /// at <paramref name="vramCap"/>, 0 = as free), else <paramref name="previous"/>'s number of GPU layers (a layer
+    /// at <paramref name="vramCap"/>, 0 = as free), else <paramref name="previous"/>'s GPU layers and output head (a layer
     /// rebuild keeps the placement it had), else the CPU. When all of them fail the engine is faulted
     /// (<see cref="IsFaulted"/>) and this throws <see cref="EngineFaultedException"/>. Every KV cache is
     /// invalidated; <paramref name="inheritMemory"/> carries the memory governor's history over.</summary>
@@ -215,14 +215,14 @@ public sealed partial class Engine
             DebugOptions debug = _build.Debug;
             try
             {
-                _build = _build with { Debug = debug with { GpuLayers = previous!.GpuLayers } };
+                _build = _build with { Debug = debug with { GpuLayers = previous!.GpuLayers, HeadOnGpu = previous.HeadOnGpu } };
                 (Transformer, PlacementPlan?) kept = BuildModel(Options.Device, GpuFallback.Throw);
-                _log($"warning: {what}: kept {previous.GpuLayers} GPU layers");
+                _log($"warning: {what}: kept {previous.PlacedText}");
                 return kept;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                _log($"warning: {what}: building the previous {previous!.GpuLayers} GPU layers failed ({e.Message})");
+                _log($"warning: {what}: building the previous {previous!.PlacedText} failed ({e.Message})");
             }
             finally
             {
@@ -272,7 +272,8 @@ public sealed partial class Engine
             return;
         }
         bool before = r.Pending is not null;
-        r.OnSample(s, governor.LiveCachePages, Placement?.GpuLayers ?? 0, Config.LayerCount, governor.OptionalReleases);
+        r.OnSample(s, governor.LiveCachePages, Placement?.GpuLayers ?? 0, Config.LayerCount,
+            Placement?.HeadOnGpu ?? false, governor.OptionalReleases, Placement?.MovableHeadBytes ?? 0);
         if (!before && r.Pending is { Again: false } request)
         {
             if (request.More)
@@ -353,7 +354,7 @@ public sealed partial class Engine
         PlacementPlan? band = request.More ? PlanFor(s, monitor.Policy.RebuildMargin).Plan : null;
         // A speed measured before the pressure began (or before the memory came back) is not the model's speed now.
         double? measured = monitor.MeasuredFor(request);
-        string? refusal = monitor.Policy.RebuildRefusal(request.More, live.GpuLayers, candidate, band, measured, s);
+        string? refusal = monitor.Policy.RebuildRefusal(request.More, live, candidate, band, measured, s);
         if (refusal is not null)
         {
             // Said once per reason while the condition holds; the retries back off.
@@ -366,21 +367,20 @@ public sealed partial class Engine
         }
         // The cap counts what this process holds (the VRAM limit's convention), so an in-process hog stays outside it.
         ulong hog = (ulong)Math.Max(0, Options.Debug.VramHog);
-        RebuildLayers(request.More, usable + hog, $"{request.Reason}; planned {candidate!.GpuLayers} GPU layers at " +
+        RebuildLayers(request.More, usable + hog, $"{request.Reason}; planned {candidate!.PlacedText} at " +
             $"{candidate.EstimatedTokensPerSecond:F1} tok/s" + (measured is { } m ? $", measured {m:F1}" : ""));
     }
 
     /// <summary>Rebuilds the model with VRAM capped at <paramref name="vramCap"/> (0 = as free), keeping every session:
     /// each one's KV cache, recurrent states with their checkpoints, token log and draft-head cache are copied to the
     /// host, the model is replaced (<see cref="SwapModel"/>: planned against the memory free now, rolling back to the
-    /// current number of GPU layers, then the CPU, if that build fails), and the states are copied into the new
+    /// current placement, then the CPU, if that build fails), and the states are copied into the new
     /// model's caches on whatever devices their layers moved to. Under the gate, between forward passes. Raises a
     /// <see cref="Memory.MemoryEventKind.Rebuild"/> event.</summary>
     internal void RebuildLayers(bool more, ulong vramCap, string reason)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         PlacementPlan? previous = Placement;
-        int before = previous?.GpuLayers ?? 0;
         List<Session> sessions = LiveSessions();
         foreach (Session session in sessions)
         {
@@ -403,7 +403,8 @@ public sealed partial class Engine
         }
         _rebuild?.Rebuilt(more);
         int after = Placement?.GpuLayers ?? 0;
-        string message = $"rebuilt the model with {after} of {Config.LayerCount} layers on the GPU (was {before}; " +
+        static string Placed(PlacementPlan? p) => p?.PlacedText ?? "no GPU layers";
+        string message = $"rebuilt the model with {Placed(Placement)} (was {Placed(previous)}; " +
                          $"{reason}); moved {moved >> 20} MiB of state of {states.Count(p => p.State is not null)} " +
                          $"sessions in {sw.Elapsed.TotalSeconds:F1} s";
         if (Model.Memory is { } governor)

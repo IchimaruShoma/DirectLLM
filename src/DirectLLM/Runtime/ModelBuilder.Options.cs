@@ -48,6 +48,10 @@ internal static partial class ModelBuilder
         /// <summary>VRAM the plan may use at most (0 = no limit).</summary>
         public ulong VramLimit { get; init; }
 
+        /// <summary>A build that needs this much video memory failed: its retry must plan less (<see cref="PlanBelow"/>;
+        /// 0 = the first build).</summary>
+        public ulong BelowVram { get; init; }
+
         /// <summary>RAM the plan may count on for host-read weights (0 = no limit).</summary>
         public ulong RamLimit { get; init; }
 

@@ -23,7 +23,7 @@ public class MemoryGovernorLevelThreeTests
         g.Register(new ReservationMemory("prefill stream", stream));
         Assert.Equal(4, g.LiveCachePages); // reservations are not pages
         var monitor = new LayerRebuildMonitor(new MemoryPolicy { Rebuild = true }, () => clock.Now);
-        g.Sampled = s => monitor.OnSample(s, g.LiveCachePages, 48, 48, g.OptionalReleases);
+        g.Sampled = s => monitor.OnSample(s, g.LiveCachePages, 48, 48, true, g.OptionalReleases);
 
         // Dense weights and KV in system memory: the cache cannot absorb it; three samples in a row release level 3.
         probe.Next = Critical;
@@ -100,14 +100,14 @@ public class MemoryGovernorLevelThreeTests
     {
         var clock = new Clock();
         var m = new LayerRebuildMonitor(new MemoryPolicy { Rebuild = true }, () => clock.Now);
-        m.OnSample(Critical, 0, 48, 48, 0);
-        m.OnSample(Critical, 0, 48, 48, 0);
-        m.OnSample(Critical, 0, 48, 48, 1); // the governor released the optional items on this sample
+        m.OnSample(Critical, 0, 48, 48, true, 0);
+        m.OnSample(Critical, 0, 48, 48, true, 0);
+        m.OnSample(Critical, 0, 48, 48, true, 1); // the governor released the optional items on this sample
         Assert.Null(m.Pending);
-        m.OnSample(Critical, 0, 48, 48, 1);
-        m.OnSample(Critical, 0, 48, 48, 1);
+        m.OnSample(Critical, 0, 48, 48, true, 1);
+        m.OnSample(Critical, 0, 48, 48, true, 1);
         Assert.Null(m.Pending);
-        m.OnSample(Critical, 0, 48, 48, 1);
+        m.OnSample(Critical, 0, 48, 48, true, 1);
         Assert.NotNull(m.Pending);
     }
 

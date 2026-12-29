@@ -444,6 +444,19 @@ internal sealed record PlacementPlan
         WeightBytes + ExpertVramBytes + KvBytes + ScratchBytes + DmlAttentionBytes + StreamBytes + MtpBytes +
         VisionVramBytes + LoraVramBytes;
 
+    /// <summary>What the layers and the output head on the GPU take: their weights, and their KV with the context
+    /// full. It orders two placements of a model by size where the head makes the layer count alone wrong (4 layers and
+    /// the head may take more than 9 layers without it).</summary>
+    public ulong PlacedBytes => WeightBytes + KvFullBytes;
+
+    /// <summary>The VRAM an output head on the CPU would take beside the GPU layers; 0 where it is on the GPU, cannot run
+    /// there or has no GPU layer beside it.</summary>
+    public ulong MovableHeadBytes { get; init; }
+
+    /// <summary>The placement in words: the GPU layers, and the output head where the count does not tell.</summary>
+    public string PlacedText => $"{GpuLayers} GPU layers" +
+        (HeadOnGpu == (GpuLayers == LayerCount) ? "" : HeadOnGpu ? " and the output head" : " without the output head");
+
     /// <summary>The old one-line summary.</summary>
     public override string ToString() =>
         $"{GpuLayers}/{LayerCount} layers on {Adapter}{(HeadOnGpu ? " + output head" : "")}" +

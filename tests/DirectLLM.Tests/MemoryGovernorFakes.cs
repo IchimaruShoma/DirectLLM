@@ -199,7 +199,7 @@ internal static class MemoryGovernorFakes
     internal static PlacementPlan Plan(int gpuLayers, double tokensPerSecond) => new()
     {
         GpuLayers = gpuLayers, LayerCount = 48, HeadOnGpu = gpuLayers == 48, IsMoe = false, ExpertMode = ExpertMode.Resident,
-        ExpertSlots = 0, ExpertSlotBytes = 0, WeightBytes = 0, ExpertVramBytes = 0, KvBytes = 0, ScratchBytes = 0,
+        ExpertSlots = 0, ExpertSlotBytes = 0, WeightBytes = (ulong)(gpuLayers + (gpuLayers == 48 ? 7 : 0)) << 20, ExpertVramBytes = 0, KvBytes = 0, ScratchBytes = 0,
         AvailableBytes = 0, RamBytes = 0, Adapter = "test", EstimatedHitRate = 1, VramReadPerToken = 0,
         PcieBytesPerToken = 0, RamReadPerToken = 0, EstimatedTokensPerSecond = tokensPerSecond,
         EstimatedCpuTokensPerSecond = 1,

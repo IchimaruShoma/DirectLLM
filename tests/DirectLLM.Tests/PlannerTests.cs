@@ -54,6 +54,19 @@ public class PlannerTests
         PlacementPlan moe = PlacementSolver.Solve(Moe30B(), Machine(16, 16, Measured), Ctx4K with { Debug = Ctx4K.Debug with { GpuLayers = 20 } });
         Assert.Equal((20, false), (moe.GpuLayers, moe.HeadOnGpu));
 
+        // Every layer fits, the head does not: the forced count takes the automatic plan's placement, and a placement
+        // to return to is planned as it was.
+        PlacementPlan alone = Enumerable.Range(16, 240).Select(i => PlacementSolver.Solve(inv, Machine(i / 16.0, 16, Measured), Ctx4K))
+            .First(p => p.GpuLayers == 36 && !p.HeadOnGpu);
+        HardwareInfo tight = Enumerable.Range(16, 240).Select(i => Machine(i / 16.0, 16, Measured)).First(hw => hw.UsableVram == alone.AvailableBytes);
+        PlacementPlan all = PlacementSolver.Solve(inv, tight, Ctx4K with { Debug = Ctx4K.Debug with { GpuLayers = 36 } });
+        Assert.Equal((36, false), (all.GpuLayers, all.HeadOnGpu));
+        foreach ((int layers, bool head) in new[] { (36, false), (20, true), (20, false), (1, true) })
+        {
+            PlacementPlan back = PlacementSolver.Solve(inv, tight, Ctx4K with { Debug = Ctx4K.Debug with { GpuLayers = layers, HeadOnGpu = head } });
+            Assert.Equal((layers, head), (back.GpuLayers, back.HeadOnGpu));
+        }
+
         // The hidden state goes to the CPU and back: one more wait than with the head on the CPU.
         CostModel cost = Measured;
         double Seconds(bool head) => PlacementSolver.Estimate(inv, cost, 20, head, ExpertMode.Cpu, 0, ExpertMissPolicy.Cpu).Seconds;
