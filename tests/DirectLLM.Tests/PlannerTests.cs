@@ -867,6 +867,10 @@ public class PlannerTests
             [PrefillAttentionKernel.Grouped, PrefillAttentionKernel.Tiled, PrefillAttentionKernel.Grouped, PrefillAttentionKernel.Tiled],
             new[] { (1, 2047), (1, 2048), (15, 512), (16, 512) }
                 .Select(b => PlacementSolver.AttentionKernelOf(wide, own, b.Item1, b.Item2, sparse: false)));
+        // attn-tile=per-head reaches attn.hlsl for the shapes the other two cover.
+        KernelPaths perHead = own with { TiledAttention = TiledAttentionMode.PerHead };
+        Assert.Equal(PrefillAttentionKernel.PerHead, PlacementSolver.AttentionKernelOf(wide, perHead, 1, 512, sparse: false));
+        Assert.Equal(PrefillAttentionKernel.PerHead, PlacementSolver.AttentionKernelOf(wide, perHead, 256, 4096, sparse: false));
         foreach ((int n, int keys) in new[] { (16, 512), (64, 2048), (63, 4096), (256, 1500), (256, 32768) })
         {
             Assert.Equal(PrefillAttention.KernelFor(c.HeadCount, c.HeadCountKv, c.HeadDim, n, keys, dml),

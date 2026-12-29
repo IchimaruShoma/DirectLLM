@@ -73,12 +73,12 @@ internal static class PrefillAttention
     /// <summary>The own kernel for the batch: the tiled kernel where <paramref name="tiled"/> and
     /// <see cref="AttnTileConfig.Covers"/> take it (auto: at least <see cref="TiledMinRows"/> rows over
     /// <see cref="TiledMinKeys"/> keys where the grouped kernel covers the shape, either bound for groups of
-    /// <see cref="TiledWideGroup"/>, <see cref="TiledMinRowsPerHeadShapes"/> rows elsewhere), else the grouped kernel where it covers the shape (<see cref="GpuKernels.GroupedShape"/>), else
-    /// the per-head one.</summary>
+    /// <see cref="TiledWideGroup"/>, <see cref="TiledMinRowsPerHeadShapes"/> rows elsewhere), else the grouped kernel where it covers the
+    /// shape (<see cref="GpuKernels.GroupedShape"/>), else the per-head one; per-head takes that one for every batch.</summary>
     public static PrefillAttentionKernel OwnKernelFor(int nHead, int nKv, int hd, int n, int keys,
         TiledAttentionMode tiled)
     {
-        bool grouped = GpuKernels.GroupedShape(nHead, nKv, hd);
+        bool grouped = tiled != TiledAttentionMode.PerHead && GpuKernels.GroupedShape(nHead, nKv, hd);
         bool tile = AttnTileConfig.Covers(nHead, nKv, hd) && tiled switch
         {
             TiledAttentionMode.On => true,

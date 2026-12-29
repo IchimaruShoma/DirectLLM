@@ -331,8 +331,8 @@ public class MuseGlimmerWarpTests(WarpFixture fixture, ITestOutputHelper output)
 [Trait("Category", "Model")]
 public class MuseGlimmerModelTests(GpuFixture gpu, ITestOutputHelper output)
 {
-    /// <summary>Measured with 51 layers and the head on the RX 6800: top-1 98.8% and 98.1%, mean KL 2.9e-3 and 2.9e-3, median 8e-5
-    /// and 1.6e-3. The long text's median is the rounding of the activations to int8, which chance alone moves:
+    /// <summary>Measured with 51 layers and the head on the RX 6800: top-1 98.8% and 98.1%, mean KL 2.9e-3 and 2.8e-3,
+    /// median 9.7e-5 and 1.6e-3. The long text's median is the rounding of the activations to int8, which chance alone moves:
     /// llama.cpp is as far from itself there with an fp32 KV cache and without flash attention (1.6e-3, mean 2.8e-3,
     /// top-1 98.4%), and we are 1.3e-3 from it with fp32 GEMMs, at every depth alike.</summary>
     [Trait("Category", "Slow")]

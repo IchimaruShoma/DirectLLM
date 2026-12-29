@@ -82,7 +82,7 @@ internal sealed partial class GpuKernels
     /// prompt; every other kernel compiles with the first batch.</summary>
     public void PrepareWindowedAttention(int nHead, int nKv, int hd)
     {
-        if (TiledAttention != TiledAttentionMode.Off && AttnTileConfig.Covers(nHead, nKv, hd))
+        if (TiledAttention is TiledAttentionMode.Auto or TiledAttentionMode.On && AttnTileConfig.Covers(nHead, nKv, hd))
         {
             TileKernel(hd, nHead / nKv, TileConfig(nHead, nKv, hd), AttentionKeys.Window);
         }

@@ -15,6 +15,10 @@ internal enum TiledAttentionMode
 
     /// <summary>Every batch whose shape it covers, decode included (for tests and A/B).</summary>
     On,
+
+    /// <summary>Never, nor the grouped kernel: attn.hlsl for every shape and batch, for a GPU where reading the K/V rows
+    /// once per query head beats sharing them.</summary>
+    PerHead,
 }
 
 /// <summary>How a load derives attn_tile.hlsl's tile shapes from <see cref="AttnTileConfig.Default"/> (the
