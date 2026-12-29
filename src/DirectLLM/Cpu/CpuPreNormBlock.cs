@@ -4,7 +4,7 @@ using DirectLLM.Storage;
 
 namespace DirectLLM.Cpu;
 
-/// <summary>The Qwen3 MoE / Qwen3.5 wrapper around a CPU body (as <see cref="Gpu.GpuPreNormBlock"/> on the GPU):
+/// <summary>The pre-norm wrapper around a CPU body, for every family but Qwen4 (as <see cref="Gpu.GpuPreNormBlock"/> on the GPU):
 /// x += body(rms_norm(x)). The body adds its output into the hidden state, which it also reads as the residual.</summary>
 internal unsafe class CpuPreNormBlock : IBlockExecutor
 {
@@ -39,6 +39,11 @@ internal unsafe class CpuPreNormBlock : IBlockExecutor
         new(backend, f, layer, BlockKind.Moe, $"blk.{layer}.{backend.Config.FfnNormName}",
             CpuSharedExpertBody.CreateMoe(backend, f, layer, store), CpuStep.FfnIn);
 
+    /// <summary>The dense FFN block of layer <paramref name="layer"/> under the layer's FFN norm.</summary>
+    public static CpuPreNormBlock DenseFfn(CpuBackend backend, GgufFile f, int layer) =>
+        new(backend, f, layer, BlockKind.Ffn, $"blk.{layer}.{backend.Config.FfnNormName}",
+            new CpuDenseFfnBody(backend, f, layer), CpuStep.FfnIn);
+
     public void Run(HiddenState hidden, in BlockContext ctx)
     {
         int n = hidden.NTokens;
@@ -64,11 +69,16 @@ internal unsafe class CpuPreNormBlock : IBlockExecutor
     public void Dispose() => Body.Dispose();
 }
 
-/// <summary>A pre-norm token mixer (Qwen3.5's gated attention and Gated DeltaNet): the layer's attn_norm, then the
-/// body, which also creates the layer's session state.</summary>
-internal sealed class CpuPreNormAttention(CpuBackend backend, GgufFile f, int layer, ICpuAttentionBody body)
-    : CpuPreNormBlock(backend, f, layer, BlockKind.Attention, $"blk.{layer}.attn_norm.weight", body), IKvFillBlock
+/// <summary>A pre-norm token mixer (the dense attention, Qwen3.5's gated attention and Gated DeltaNet): the layer's
+/// attn_norm, then the body, which also creates the layer's session state.</summary>
+internal sealed class CpuPreNormAttention(CpuBackend backend, GgufFile f, int layer, ICpuAttentionBody body,
+    CpuStep? prefetch = null)
+    : CpuPreNormBlock(backend, f, layer, BlockKind.Attention, $"blk.{layer}.attn_norm.weight", body, prefetch), IKvFillBlock
 {
+    /// <summary>The dense attention block of layer <paramref name="layer"/>.</summary>
+    public static CpuPreNormAttention Dense(CpuBackend backend, GgufFile f, int layer) =>
+        new(backend, f, layer, new CpuDenseAttention(backend, f, layer), CpuStep.AttnIn);
+
     public IKvLayer CreateKvLayer(int capacity) => ((ICpuAttentionBody)Body).CreateKvLayer(capacity);
 
     public bool CanFillKv => Body is ICpuKvFillBody;

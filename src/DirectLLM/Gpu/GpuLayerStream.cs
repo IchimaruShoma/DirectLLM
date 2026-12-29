@@ -267,8 +267,11 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
         _b.EnsureOnGpu(hidden);
         Load(layer, 0);
         LoadKv(kv, pos0);
-        GpuAttnBlock.Record(_b, l.Range(Weights, l.AttnNorm), l.Range(Weights, l.QkNorm), l.Weight(Weights, 0, _b.Lora),
-            l.Weight(Weights, 1, _b.Lora), l.Weight(Weights, 2, _b.Lora), l.Weight(Weights, 3, _b.Lora), KBuffer, VBuffer, Capacity, n, pos0);
+        ModelConfig c = _b.Config;
+        _b.Kernels.RmsNorm(_b.Hidden, l.Range(Weights, l.AttnNorm), _b.Norm, n, c.EmbeddingLength, c.RmsEps);
+        GpuDenseAttention.Record(_b, _b.Norm, l.Range(Weights, l.QkNorm), l.Weight(Weights, 0, _b.Lora),
+            l.Weight(Weights, 1, _b.Lora), l.Weight(Weights, 2, _b.Lora), l.Weight(Weights, 3, _b.Lora), KBuffer, VBuffer,
+            Capacity, n, pos0, _b.Hidden, accumulate: true);
         ulong rows = (ulong)n * _kvRowBytes, from = (ulong)pos0 * _kvRowBytes;
         if (_pending.Count == _kvOutSlots)
         {

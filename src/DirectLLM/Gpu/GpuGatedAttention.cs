@@ -87,14 +87,14 @@ internal sealed class GpuGatedAttention : IGpuAttentionBody
         ], () => CheckShapes(c));
     }
 
-    /// <summary>Scratch: the attention buffers (<see cref="GpuAttnBlock.Scratch"/>) and the [q | gate] projection
+    /// <summary>Scratch: the attention buffers (<see cref="GpuDenseAttention.Scratch"/>) and the [q | gate] projection
     /// (<see cref="ScratchNames.Qkvz"/>, shared with the Gated DeltaNet).</summary>
     public static IEnumerable<ScratchBuffer> Scratch(ModelConfig c) =>
-        GpuAttnBlock.Scratch(c).Append(ScratchBuffer.PerToken(ScratchNames.Qkvz, 2 * c.QDim + 2 * c.KvDim));
+        GpuDenseAttention.Scratch(c).Append(ScratchBuffer.PerToken(ScratchNames.Qkvz, 2 * c.QDim + 2 * c.KvDim));
 
     /// <summary>VRAM of one session's state: the KV cache, with the indexer keys under a QSA key selector.</summary>
     public static ulong SessionBytes(ModelConfig c, int contextSize, bool qsa) =>
-        qsa ? GpuQsaKvLayer.BytesFor(c, contextSize) : GpuAttnBlock.SessionBytes(c, contextSize);
+        qsa ? GpuQsaKvLayer.BytesFor(c, contextSize) : GpuDenseAttention.SessionBytes(c, contextSize);
 
     public IKvLayer CreateKvLayer(int capacity)
     {

@@ -7,7 +7,7 @@ namespace DirectLLM.Gpu;
 /// <summary>The GPU attention blocks of a Qwen3.5 (qwen35) hybrid model: the attn_norm pre-norm wrapper
 /// (<see cref="GpuPreNormAttention"/>) around <see cref="GpuDeltaNetBody"/> for the recurrent layers and
 /// <see cref="GpuGatedAttention"/> (dense) for the others (graph as the CPU blocks in <see cref="Qwen35Blocks"/>). The
-/// FFN is <see cref="GpuFfnBlock"/> or the pre-norm MoE (its norm is post_attention_norm).</summary>
+/// FFN is <see cref="GpuDenseFfnBody"/> or the pre-norm MoE (its norm is post_attention_norm).</summary>
 internal static class GpuQwen35Blocks
 {
     public static IAttentionBlock Create(GpuBackend backend, GgufFile f, int layer) =>

@@ -66,7 +66,7 @@ internal sealed record ModelConfig
     /// architecture.</summary>
     public bool PartialRope { get; init; }
 
-    /// <summary>How the dense attention block (<c>CpuAttnBlock</c>, <c>GpuAttnBlock</c>) projects and rotates Q and K:
+    /// <summary>How the dense attention block (<c>CpuDenseAttention</c>, <c>GpuDenseAttention</c>) projects and rotates Q and K:
     /// Qwen3's by default; set by the architecture for the other dense families.</summary>
     public AttentionStyle Attention { get; init; } = AttentionStyle.Qwen3;
 

@@ -3,7 +3,7 @@ using DirectLLM.Model;
 
 namespace DirectLLM.Gpu;
 
-/// <summary>The Qwen3 / Qwen3.5 wrapper around a GPU body: x += body(rms_norm(x)). The norm of
+/// <summary>The pre-norm wrapper around a GPU body, for every family but Qwen4: x += body(rms_norm(x)). The norm of
 /// <see cref="GpuBackend.Hidden"/> goes to <see cref="GpuBackend.Norm"/>, the body's input; the body adds its output
 /// into the hidden state. An FFN or MoE block ends the layer (<see cref="GpuBackend.EndLayer"/> may submit).</summary>
 internal class GpuPreNormBlock : IBlockExecutor
@@ -41,6 +41,14 @@ internal class GpuPreNormBlock : IBlockExecutor
     public static GpuPreNormBlock Moe(GpuBackend backend, GpuMoeShared moe, GgufFile f, int layer) =>
         Ffn(backend, f, layer, BlockKind.Moe, () => GpuSharedExpertBody.CreateMoe(backend, moe, f, layer));
 
+    /// <summary>The dense FFN block of layer <paramref name="layer"/>.</summary>
+    public static GpuPreNormBlock DenseFfn(GpuBackend backend, GgufFile f, int layer) =>
+        Ffn(backend, f, layer, BlockKind.Ffn, () => new GpuDenseFfnBody(backend, f, layer));
+
+    /// <summary>The manifest of <see cref="DenseFfn"/>.</summary>
+    public static BlockManifest DenseFfnManifest(GgufFile f, ModelConfig c, int layer) =>
+        Manifest(c, FfnNorm(c, layer), GpuDenseFfnBody.Manifest(f, layer)).As(WeightRole.DenseFfn);
+
     /// <summary>A pre-norm block's manifest: the norm <paramref name="normTensor"/> and its kernel, then the
     /// body's.</summary>
     public static BlockManifest Manifest(ModelConfig c, string normTensor, BlockManifest body) =>
@@ -76,10 +84,18 @@ internal class GpuPreNormBlock : IBlockExecutor
     public void Dispose() => Body.Dispose();
 }
 
-/// <summary>A pre-norm token mixer (Qwen3.5's gated attention and Gated DeltaNet): the layer's attn_norm, then the
-/// body, which also creates the layer's session state.</summary>
+/// <summary>A pre-norm token mixer (the dense attention, Qwen3.5's gated attention and Gated DeltaNet): the layer's
+/// attn_norm, then the body, which also creates the layer's session state.</summary>
 internal sealed class GpuPreNormAttention(GpuBackend backend, GgufFile f, int layer, Func<IGpuAttentionBody> body)
     : GpuPreNormBlock(backend, f, layer, BlockKind.Attention, AttentionNorm(layer), body), IAttentionBlock
 {
+    /// <summary>The dense attention block of layer <paramref name="layer"/>.</summary>
+    public static GpuPreNormAttention Dense(GpuBackend backend, GgufFile f, int layer) =>
+        new(backend, f, layer, () => new GpuDenseAttention(backend, f, layer));
+
+    /// <summary>The manifest of <see cref="Dense"/>.</summary>
+    public static BlockManifest DenseManifest(GgufFile f, ModelConfig c, int layer) =>
+        Manifest(c, AttentionNorm(layer), GpuDenseAttention.Manifest(f, c, layer)).As(WeightRole.Attention);
+
     public IKvLayer CreateKvLayer(int capacity) => ((IGpuAttentionBody)Body).CreateKvLayer(capacity);
 }

@@ -22,7 +22,7 @@ internal abstract class QwenArchitecture : IModelArchitecture
         ModelConfig c = b.Config;
         if (!c.IsMoe)
         {
-            return onGpu ? new GpuFfnBlock(b.RequireGpu(), b.File, layer) : new CpuFfnBlock(b.Cpu, b.File, layer);
+            return onGpu ? GpuPreNormBlock.DenseFfn(b.RequireGpu(), b.File, layer) : CpuPreNormBlock.DenseFfn(b.Cpu, b.File, layer);
         }
         return onGpu
             ? GpuPreNormBlock.Moe(b.RequireGpu(), b.RequireMoe(), b.File, layer)
@@ -48,13 +48,13 @@ internal abstract class QwenArchitecture : IModelArchitecture
     /// the shared expert when the model has one).</summary>
     protected static BlockManifest DescribeFfn(GgufFile f, ModelConfig c, int layer) =>
         !c.IsMoe
-            ? GpuFfnBlock.Manifest(f, c, layer)
+            ? GpuPreNormBlock.DenseFfnManifest(f, c, layer)
             : GpuPreNormBlock.Manifest(c, GpuPreNormBlock.FfnNorm(c, layer), GpuSharedExpertBody.MoeManifest(f, c, layer))
                 .As(WeightRole.Router);
 
     /// <summary>Scratch of the FFN of <see cref="CreateFfn"/>.</summary>
     protected static IEnumerable<ScratchBuffer> FfnScratch(ModelConfig c) =>
-        c.IsMoe ? GpuSharedExpertBody.MoeScratch(c) : GpuFfnBlock.Scratch(c);
+        c.IsMoe ? GpuSharedExpertBody.MoeScratch(c) : GpuDenseFfnBody.Scratch(c);
 
     public virtual BlockManifest DescribeHead(GgufFile f, ModelConfig c) => GpuOutputHead.Manifest(f, c);
 
@@ -153,17 +153,17 @@ internal sealed class Qwen3Architecture : QwenArchitecture
     public override ModelConfig Configure(GgufFile f, ModelConfig common) => common;
 
     public override IAttentionBlock CreateAttention(BlockBuild b, int layer, bool onGpu) =>
-        onGpu ? new GpuAttnBlock(b.RequireGpu(), b.File, layer) : new CpuAttnBlock(b.Cpu, b.File, layer);
+        onGpu ? GpuPreNormAttention.Dense(b.RequireGpu(), b.File, layer) : CpuPreNormAttention.Dense(b.Cpu, b.File, layer);
 
     /// <summary>Qwen3's attention block and the FFN; a dense layer can be streamed for prefill
     /// (<see cref="GpuLayerStream"/>, which records Qwen3's blocks).</summary>
     public override LayerManifest DescribeLayer(GgufFile f, ModelConfig c, int layer) =>
-        new(layer, GpuAttnBlock.Manifest(f, c, layer), DescribeFfn(f, c, layer),
-            context => GpuAttnBlock.SessionBytes(c, context),
+        new(layer, GpuPreNormAttention.DenseManifest(f, c, layer), DescribeFfn(f, c, layer),
+            context => GpuDenseAttention.SessionBytes(c, context),
             c.IsMoe ? 0 : GpuLayerStream.LayerBytes(f, c, layer));
 
     public override IEnumerable<ScratchBuffer> GpuScratch(ModelConfig c) =>
-        GpuAttnBlock.Scratch(c).Concat(FfnScratch(c));
+        GpuDenseAttention.Scratch(c).Concat(FfnScratch(c));
 
     /// <summary>Qwen3, or Qwen3.5's flavour when the GGUF template opens the think block itself (a Qwen3 model
     /// shipped with the newer template).</summary>

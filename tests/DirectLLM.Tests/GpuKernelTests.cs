@@ -263,7 +263,7 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
     }
 
     /// <summary>QK-norm + RoPE + KV store, then attention, against a straightforward CPU computation that mirrors
-    /// CpuAttnBlock (CpuOps.RmsNorm, CpuOps.RopeNeox, fp16 cache, optional fp16 rounding of Q).</summary>
+    /// CpuDenseAttention (CpuOps.RmsNorm, CpuOps.RopeNeox, fp16 cache, optional fp16 rounding of Q).</summary>
     [SkippableTheory]
     [InlineData(1, 0, 64)]
     [InlineData(1, 700, 128)]

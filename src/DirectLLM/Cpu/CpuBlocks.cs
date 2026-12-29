@@ -99,26 +99,24 @@ internal static unsafe class CpuBlockUtil
     }
 }
 
-/// <summary>x += Wo · attention(rope(qk_norm(Wq,Wk,Wv · rms(x)))) on the CPU, with the layer's KV cache in host memory.
-/// The config's <see cref="AttentionStyle"/> picks the variant: QK norm or none, projection biases, NEOX or
-/// interleaved RoPE, a query scale.</summary>
-internal sealed unsafe class CpuAttnBlock : IAttentionBlock
+/// <summary>The dense attention body on the CPU: Wo · attention(rope(qk_norm(Wq,Wk,Wv · input))), with the layer's KV
+/// cache in host memory. The config's <see cref="AttentionStyle"/> picks the variant: QK norm or none, projection
+/// biases, NEOX or interleaved RoPE, a query scale. Qwen3, Qwen2, Llama and Granite run it under
+/// <see cref="CpuPreNormAttention"/>.</summary>
+internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
 {
     private readonly CpuBackend _b;
     private readonly WeightRef _wq, _wk, _wv, _wo;
-    private readonly float* _attnNorm, _qNorm, _kNorm, _qBias, _kBias, _vBias;
+    private readonly float* _qNorm, _kNorm, _qBias, _kBias, _vBias;
 
     public int Layer { get; }
-    public BlockKind Kind => BlockKind.Attention;
-    public string Device => "cpu";
 
-    public CpuAttnBlock(CpuBackend backend, GgufFile f, int layer)
+    public CpuDenseAttention(CpuBackend backend, GgufFile f, int layer)
     {
         _b = backend;
         Layer = layer;
         ModelConfig c = backend.Config;
         string p = $"blk.{layer}.";
-        _attnNorm = CpuBlockUtil.F32Vector(f, p + "attn_norm.weight", c.EmbeddingLength);
         if (c.Attention.QkNorm)
         {
             _qNorm = CpuBlockUtil.F32Vector(f, p + "attn_q_norm.weight", c.HeadDim);
@@ -148,42 +146,77 @@ internal sealed unsafe class CpuAttnBlock : IAttentionBlock
 
     public IKvLayer CreateKvLayer(int capacity) => new CpuKvLayer(capacity, _b.Config.KvDim);
 
-    public void Run(HiddenState hidden, in BlockContext ctx)
+    public void Forward(float* input, int n, float* output, bool accumulate, float* residual, in BlockContext ctx)
     {
         ModelConfig c = _b.Config;
-        var kv = (CpuKvLayer)ctx.Kv[Layer];
-        int n = hidden.NTokens;
+        CpuKvLayer kv = KvFor(ctx, n);
         int pos0 = ctx.Pos0;
-        int nEmbd = c.EmbeddingLength, hd = c.HeadDim, nHead = c.HeadCount, nKv = c.HeadCountKv;
-        int qDim = c.QDim, kvDim = c.KvDim;
-        float eps = c.RmsEps;
-        if (pos0 + n > kv.Capacity)
-        {
-            throw new InvalidOperationException($"Context overflow: {pos0 + n} > {kv.Capacity}");
-        }
+        int hd = c.HeadDim, nHead = c.HeadCount, nKv = c.HeadCountKv;
         CpuThreadPool pool = _b.Pool;
-        float* x = hidden.Pointer;
-        float* norm = _b.Scratch("norm", (long)n * nEmbd);
-        float* q = _b.Scratch("q", (long)n * qDim);
-        float* k = _b.Scratch("k", (long)n * kvDim);
-        float* v = _b.Scratch("v", (long)n * kvDim);
-        float* att = _b.Scratch("att", (long)n * qDim);
-        float* o = _b.Scratch("o", (long)n * nEmbd);
+        float* q = _b.Scratch("q", (long)n * c.QDim);
+        float* k = _b.Scratch("k", (long)n * c.KvDim);
+        float* v = _b.Scratch("v", (long)n * c.KvDim);
+        float* att = _b.Scratch("att", (long)n * c.QDim);
         float* scores = _b.Scratch("scores", CpuAttention.ScratchFloats(pool.Threads, kv.Capacity, nHead, nKv));
         float* rope = _b.RopeTable(ctx, n);
 
         long t0 = CpuProfiler.Start();
-        if (n == 1)
-        {
-            _b.PrefetchNext(Layer, CpuStep.AttnIn);
-        }
-        CpuBlockUtil.NormRows(pool, x, _attnNorm, norm, n, nEmbd, eps);
-        CpuBlockUtil.MatMulShared(_b.MatMul, norm, n, (_wq, (IntPtr)q), (_wk, (IntPtr)k), (_wv, (IntPtr)v));
+        CpuBlockUtil.MatMulShared(_b.MatMul, input, n, (_wq, (IntPtr)q), (_wk, (IntPtr)k), (_wv, (IntPtr)v));
         CpuProfiler.Stop("attn.qkv", t0);
         t0 = CpuProfiler.Start();
+        PrepareHeads(q, k, v, n, rope);
+        CpuAttention.Store(kv, k, v, n, pos0);
+        CpuProfiler.Stop("attn.rope", t0);
+        t0 = CpuProfiler.Start();
+        CpuAttention.Run(pool, kv, q, att, n, pos0, nHead, nKv, hd, scores, _b.Attention.RoundQueryToF16,
+            groupedDecode: true);
+        CpuProfiler.Stop("attn.core", t0);
+        t0 = CpuProfiler.Start();
+        if (n == 1)
+        {
+            _b.PrefetchNext(Layer, CpuStep.AttnOut);
+        }
+        float* o = CpuBodyOutput.Target(_b, output, accumulate, n);
+        _b.MatMul.Run(_wo, att, n, o);
+        CpuBodyOutput.Finish(_b, output, o, n);
+        CpuProfiler.Stop("attn.out", t0);
+    }
 
-        float* qNorm = _qNorm, kNorm = _kNorm, qBias = _qBias, kBias = _kBias;
+    /// <summary>Forward's K/V of the batch, without the queries, the attention or the output.</summary>
+    public void FillKv(float* input, int n, in BlockContext ctx)
+    {
+        ModelConfig c = _b.Config;
+        CpuKvLayer kv = KvFor(ctx, n);
+        float* k = _b.Scratch("k", (long)n * c.KvDim);
+        float* v = _b.Scratch("v", (long)n * c.KvDim);
+        float* rope = _b.RopeTable(ctx, n);
+        long t0 = CpuProfiler.Start();
+        CpuBlockUtil.MatMulShared(_b.MatMul, input, n, (_wk, (IntPtr)k), (_wv, (IntPtr)v));
+        PrepareHeads(null, k, v, n, rope);
+        CpuAttention.Store(kv, k, v, n, ctx.Pos0);
+        CpuProfiler.Stop("attn.kv-fill", t0);
+    }
+
+    private CpuKvLayer KvFor(in BlockContext ctx, int n)
+    {
+        var kv = (CpuKvLayer)ctx.Kv[Layer];
+        if (ctx.Pos0 + n > kv.Capacity)
+        {
+            throw new InvalidOperationException($"Context overflow: {ctx.Pos0 + n} > {kv.Capacity}");
+        }
+        return kv;
+    }
+
+    /// <summary>The projections' way into the attention, in place: biases, QK norm and RoPE, and the query scale.
+    /// <paramref name="q"/> null: K and V only.</summary>
+    private void PrepareHeads(float* q, float* k, float* v, int n, float* rope)
+    {
+        ModelConfig c = _b.Config;
         AttentionStyle style = c.Attention;
+        int hd = c.HeadDim, nQ = q is null ? 0 : c.HeadCount, heads = nQ + c.HeadCountKv;
+        int qDim = c.QDim, kvDim = c.KvDim;
+        float eps = c.RmsEps;
+        float* qNorm = _qNorm, kNorm = _kNorm, qBias = _qBias, kBias = _kBias;
         if (_vBias is not null)
         {
             for (int t = 0; t < n; t++)
@@ -191,18 +224,18 @@ internal sealed unsafe class CpuAttnBlock : IAttentionBlock
                 CpuOps.Add(v + (long)t * kvDim, _vBias, kvDim);
             }
         }
-        pool.For(n * (nHead + nKv), (s, e) =>
+        _b.Pool.For(n * heads, (s, e) =>
         {
             for (int i = s; i < e; i++)
             {
-                int t = i / (nHead + nKv);
-                int h = i % (nHead + nKv);
+                int t = i / heads;
+                int h = i % heads;
                 float* r = rope + (long)t * hd;
-                bool isQ = h < nHead;
-                float* head = isQ ? q + (long)t * qDim + h * hd : k + (long)t * kvDim + (h - nHead) * hd;
+                bool isQ = h < nQ;
+                float* head = isQ ? q + (long)t * qDim + h * hd : k + (long)t * kvDim + (h - nQ) * hd;
                 if (qBias is not null)
                 {
-                    CpuOps.Add(head, isQ ? qBias + h * hd : kBias + (h - nHead) * hd, hd);
+                    CpuOps.Add(head, isQ ? qBias + h * hd : kBias + (h - nQ) * hd, hd);
                 }
                 if (style.QkNorm)
                 {
@@ -222,21 +255,6 @@ internal sealed unsafe class CpuAttnBlock : IAttentionBlock
                 }
             }
         });
-
-        CpuAttention.Store(kv, k, v, n, pos0);
-        CpuProfiler.Stop("attn.rope", t0);
-        t0 = CpuProfiler.Start();
-        CpuAttention.Run(pool, kv, q, att, n, pos0, nHead, nKv, hd, scores, _b.Attention.RoundQueryToF16,
-            groupedDecode: true);
-        CpuProfiler.Stop("attn.core", t0);
-        t0 = CpuProfiler.Start();
-        if (n == 1)
-        {
-            _b.PrefetchNext(Layer, CpuStep.AttnOut);
-        }
-        _b.MatMul.Run(_wo, att, n, o);
-        CpuOps.Add(x, o, (long)n * nEmbd);
-        CpuProfiler.Stop("attn.out", t0);
     }
 
     public void Dispose()
@@ -244,24 +262,20 @@ internal sealed unsafe class CpuAttnBlock : IAttentionBlock
     }
 }
 
-/// <summary>x += W_down · (silu(W_gate · h) * (W_up · h)), h = rms(x) on the CPU.</summary>
-internal sealed unsafe class CpuFfnBlock : IBlockExecutor
+/// <summary>The dense SwiGLU FFN body on the CPU: W_down · (silu(W_gate · input) * (W_up · input)).</summary>
+internal sealed unsafe class CpuDenseFfnBody : ICpuBody
 {
     private readonly CpuBackend _b;
     private readonly WeightRef _gate, _up, _down;
-    private readonly float* _norm;
 
     public int Layer { get; }
-    public BlockKind Kind => BlockKind.Ffn;
-    public string Device => "cpu";
 
-    public CpuFfnBlock(CpuBackend backend, GgufFile f, int layer)
+    public CpuDenseFfnBody(CpuBackend backend, GgufFile f, int layer)
     {
         _b = backend;
         Layer = layer;
         ModelConfig c = backend.Config;
         string p = $"blk.{layer}.";
-        _norm = CpuBlockUtil.F32Vector(f, p + c.FfnNormName, c.EmbeddingLength);
         _gate = CpuBlockUtil.Weight(f, p + "ffn_gate.weight");
         _up = CpuBlockUtil.Weight(f, p + "ffn_up.weight");
         _down = CpuBlockUtil.Weight(f, p + "ffn_down.weight");
@@ -272,25 +286,18 @@ internal sealed unsafe class CpuFfnBlock : IBlockExecutor
         backend.RegisterStep(layer, CpuStep.FfnOut, _down);
     }
 
-    public void Run(HiddenState hidden, in BlockContext ctx)
+    public void Forward(float* input, int n, float* output, bool accumulate, float* residual, in BlockContext ctx)
     {
         ModelConfig c = _b.Config;
-        int n = hidden.NTokens;
         int nEmbd = c.EmbeddingLength, nFf = c.FeedForwardLength;
-        CpuThreadPool pool = _b.Pool;
-        float* x = hidden.Pointer;
-        float* norm = _b.Scratch("norm", (long)n * nEmbd);
         float* gate = _b.Scratch("gate", (long)n * nFf);
         float* up = _b.Scratch("up", (long)n * nFf);
-        float* o = _b.Scratch("o", (long)n * nEmbd);
+        float* o = CpuBodyOutput.Target(_b, output, accumulate, n);
 
         long t0 = CpuProfiler.Start();
         if (n == 1)
         {
-            _b.PrefetchNext(Layer, CpuStep.FfnIn);
-            CpuOps.RmsNorm(x, _norm, norm, nEmbd, c.RmsEps);
-            long arb = 0;
-            byte* act = _b.MatMul.GateUpSilu(_gate, _up, norm, gate, up, _down.Type, out arb);
+            byte* act = _b.MatMul.GateUpSilu(_gate, _up, input, gate, up, _down.Type, out long arb);
             if (act is not null)
             {
                 CpuProfiler.Stop("ffn.gate_up", t0);
@@ -298,16 +305,15 @@ internal sealed unsafe class CpuFfnBlock : IBlockExecutor
                 _b.PrefetchNext(Layer, CpuStep.FfnOut);
                 _b.MatMul.Compute(_down, act, arb, 1, o, nEmbd, 0, nEmbd);
                 _b.MatMul.AddLora(_down, gate, 1, o, nEmbd, 0, nEmbd); // gate holds silu(gate) * up
-                CpuOps.Add(x, o, nEmbd);
+                CpuBodyOutput.Finish(_b, output, o, 1);
                 CpuProfiler.Stop("ffn.down", t0);
                 return;
             }
         }
-        CpuBlockUtil.NormRows(pool, x, _norm, norm, n, nEmbd, c.RmsEps);
-        CpuBlockUtil.MatMulShared(_b.MatMul, norm, n, (_gate, (IntPtr)gate), (_up, (IntPtr)up));
+        CpuBlockUtil.MatMulShared(_b.MatMul, input, n, (_gate, (IntPtr)gate), (_up, (IntPtr)up));
         CpuProfiler.Stop("ffn.gate_up", t0);
         t0 = CpuProfiler.Start();
-        pool.For(n, (s, e) => CpuOps.SiluMul(gate + (long)s * nFf, up + (long)s * nFf, (e - s) * nFf));
+        _b.Pool.For(n, (s, e) => CpuOps.SiluMul(gate + (long)s * nFf, up + (long)s * nFf, (e - s) * nFf));
         CpuProfiler.Stop("ffn.silu", t0);
         t0 = CpuProfiler.Start();
         if (n == 1)
@@ -315,7 +321,7 @@ internal sealed unsafe class CpuFfnBlock : IBlockExecutor
             _b.PrefetchNext(Layer, CpuStep.FfnOut);
         }
         _b.MatMul.Run(_down, gate, n, o);
-        CpuOps.Add(x, o, (long)n * nEmbd);
+        CpuBodyOutput.Finish(_b, output, o, n);
         CpuProfiler.Stop("ffn.down", t0);
     }
 

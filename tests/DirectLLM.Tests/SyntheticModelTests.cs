@@ -1,3 +1,4 @@
+using DirectLLM.Cpu;
 using DirectLLM.Gguf;
 using DirectLLM.Model;
 using DirectLLM.Runtime;
@@ -76,6 +77,47 @@ public class SyntheticModelTests(ITestOutputHelper output)
         output.WriteLine($"{model}: {string.Join(" ", tokens)}");
         Assert.InRange(tokens.Length, 1, 8);
         Assert.All(tokens, t => Assert.InRange(t, 0, vocab - 1));
+    }
+}
+
+/// <summary>The dense attention's KV-only pass (<see cref="IKvFillBlock.FillKv"/>) in every prologue variant.</summary>
+public class DenseKvFillTests
+{
+    [Theory]
+    [InlineData("qwen3")]
+    [InlineData("qwen2")]
+    [InlineData("llama")]
+    [InlineData("granite")]
+    public void FillKvStoresWhatRunStores(string model)
+    {
+        using GgufFile f = GgufFile.Open(SyntheticModels.All[model]());
+        ModelConfig c = ModelArchitectures.ReadConfig(f);
+        using var cpu = new CpuBackend(c, 4);
+        using var block = CpuPreNormAttention.Dense(cpu, f, 0);
+        Assert.True(block.CanFillKv);
+        using var run = new KvCache([block], 16);
+        using var fill = new KvCache([block], 16);
+        var random = new Random(3);
+        int pos0 = 0;
+        foreach (int n in new[] { 5, 1 })
+        {
+            var hidden = new HiddenState(n, c.EmbeddingLength);
+            hidden.Resize(n);
+            foreach (ref float v in hidden.Span)
+            {
+                v = random.NextSingle() - 0.5f;
+            }
+            float[] input = hidden.Span.ToArray();
+            block.FillKv(hidden, new BlockContext(pos0, fill, default));
+            Assert.Equal(input, hidden.Span.ToArray());
+            block.Run(hidden, new BlockContext(pos0, run, default));
+            Assert.NotEqual(input, hidden.Span.ToArray());
+            pos0 += n;
+        }
+        KvLayerState expected = run[0].Save(pos0), got = fill[0].Save(pos0);
+        Assert.Contains(expected.K!, b => b != 0);
+        Assert.Equal(expected.K, got.K);
+        Assert.Equal(expected.V, got.V);
     }
 }
 

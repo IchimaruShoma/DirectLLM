@@ -487,13 +487,13 @@ internal sealed class GpuKvLayer : IKvLayer
     public void Dispose() => Release();
 }
 
-/// <summary>x += Wo · attention(rope(qk_norm(Wq,Wk,Wv · rms(x)))) on the GPU, with the layer's KV cache in VRAM.
-/// Records only; the hidden state stays on the GPU. The config's <see cref="AttentionStyle"/> picks the variant of
-/// the prologue (qk_norm_rope's defines).</summary>
-internal sealed class GpuAttnBlock : IAttentionBlock
+/// <summary>The dense attention body on the GPU: Wo · attention(rope(qk_norm(Wq,Wk,Wv · input))), with the layer's KV
+/// cache in VRAM. The config's <see cref="AttentionStyle"/> picks the variant of the prologue (qk_norm_rope's
+/// defines). Qwen3, Qwen2, Llama and Granite run it under <see cref="GpuPreNormAttention"/>.</summary>
+internal sealed class GpuDenseAttention : IGpuAttentionBody
 {
     private readonly GpuBackend _b;
-    private readonly GpuBufferRange _attnNorm, _qkNorm;
+    private readonly GpuBufferRange _qkNorm;
     private readonly GpuWeight _wq, _wk, _wv, _wo;
 
     /// <summary>The projection biases: q [q_dim] and k | v [2][kv_dim]; null without them.</summary>
@@ -506,21 +506,17 @@ internal sealed class GpuAttnBlock : IAttentionBlock
     private readonly bool _stackV;
 
     public int Layer { get; }
-    public BlockKind Kind => BlockKind.Attention;
-    public string Device => "gpu";
 
-    public GpuAttnBlock(GpuBackend backend, GgufFile f, int layer)
+    public GpuDenseAttention(GpuBackend backend, GgufFile f, int layer)
     {
         _b = backend;
         Layer = layer;
         ModelConfig c = backend.Config;
         CheckShapes(c);
         string p = $"blk.{layer}.";
-        _attnNorm = backend.UploadVectors(f, p + "attn_norm", c.EmbeddingLength, p + "attn_norm.weight");
-        // Without QK norm the kernel does not read the norms, but the binding needs a buffer: the attention norm.
-        _qkNorm = c.Attention.QkNorm
+        GpuBufferRange? qkNorm = c.Attention.QkNorm
             ? backend.UploadVectors(f, p + "attn_qk_norm", c.HeadDim, p + "attn_q_norm.weight", p + "attn_k_norm.weight")
-            : _attnNorm;
+            : default(GpuBufferRange?);
         if (c.Attention.Bias)
         {
             _bias = (backend.UploadVectors(f, p + "attn_q_bias", c.QDim, p + "attn_q.bias"),
@@ -548,6 +544,8 @@ internal sealed class GpuAttnBlock : IAttentionBlock
             _wv = GpuWeight.Upload(backend, f, p + "attn_v.weight", c.EmbeddingLength, c.KvDim);
         }
         _wo = GpuWeight.Upload(backend, f, p + "attn_output.weight", c.QDim, c.EmbeddingLength);
+        // Without QK norm the kernel does not read the norms, but the binding needs a buffer: any weight.
+        _qkNorm = qkNorm ?? _wo.Range;
     }
 
     /// <summary>How many of q, k, v are stacked into one matrix: 3 when all share a type, 2 when q and k do (Q4_K_M
@@ -571,8 +569,8 @@ internal sealed class GpuAttnBlock : IAttentionBlock
         }
     }
 
-    /// <summary>The block's manifest: its weights in upload order and its decode kernels (norm, q, k, v,
-    /// qk_norm_rope, attention split and combine, o).</summary>
+    /// <summary>The body's manifest: its weights in upload order and its decode kernels (q, k, v, qk_norm_rope,
+    /// attention split and combine, o).</summary>
     public static BlockManifest Manifest(GgufFile f, ModelConfig c, int layer)
     {
         string p = $"blk.{layer}.";
@@ -589,17 +587,16 @@ internal sealed class GpuAttnBlock : IAttentionBlock
         WeightSpec[] bias = c.Attention.Bias
             ? [WeightSpec.Vectors(c.QDim, p + "attn_q.bias"), WeightSpec.Vectors(c.KvDim, p + "attn_k.bias", p + "attn_v.bias")]
             : [];
-        return BlockManifest.Of(8 - (parts > 0 ? parts - 1 : 0),
+        return BlockManifest.Of(7 - (parts > 0 ? parts - 1 : 0),
         [
-            WeightSpec.Vectors(c.EmbeddingLength, p + "attn_norm.weight"),
             .. qkNorm,
             .. bias,
             .. qkv,
             WeightSpec.Matrix(f, p + "attn_output.weight"),
-        ], () => CheckShapes(c)).As(WeightRole.Attention);
+        ], () => CheckShapes(c));
     }
 
-    /// <summary>Scratch of the attention parts (this block, <see cref="GpuGatedAttention"/>): Q, K, V, the
+    /// <summary>Scratch of the attention parts (this body, <see cref="GpuGatedAttention"/>): Q, K, V, the
     /// attention output and the RoPE table (<see cref="GpuBackend.RopeTable"/>, grown with the context).</summary>
     public static IEnumerable<ScratchBuffer> Scratch(ModelConfig c) =>
     [
@@ -620,42 +617,43 @@ internal sealed class GpuAttnBlock : IAttentionBlock
         return new GpuKvLayer(_b.Device, Layer, capacity, _b.Config.KvDim, _b);
     }
 
-    public void Run(HiddenState hidden, in BlockContext ctx)
+    public void Begin(int n, in BlockContext ctx)
     {
-        ModelConfig c = _b.Config;
         var kv = (GpuKvLayer)ctx.Kv[Layer];
-        int n = hidden.NTokens;
-        int pos0 = ctx.Pos0;
-        if (pos0 + n > kv.Allocated)
+        if (ctx.Pos0 + n > kv.Allocated)
         {
-            throw new InvalidOperationException($"KV cache of {kv.Allocated} positions: {pos0 + n} needed (KvCache.Reserve grows it)");
+            throw new InvalidOperationException($"KV cache of {kv.Allocated} positions: {ctx.Pos0 + n} needed (KvCache.Reserve grows it)");
         }
-        _b.EnsureOnGpu(hidden);
+    }
+
+    public void Record(GpuBufferRange input, int n, in BlockContext ctx, GpuBodyOutput output, bool accumulate)
+    {
+        var kv = (GpuKvLayer)ctx.Kv[Layer];
         if (n == 1 && _stack is { } stack)
         {
-            RecordStacked(stack, kv, pos0);
+            RecordStacked(stack, input, kv, ctx.Pos0, output.Range, accumulate);
         }
         else
         {
-            Record(_b, _attnNorm, _qkNorm, _wq, _wk, _wv, _wo, kv.K, kv.V, kv.Capacity, n, pos0, _bias);
+            Record(_b, input, _qkNorm, _wq, _wk, _wv, _wo, kv.K, kv.V, kv.Capacity, n, ctx.Pos0, output.Range,
+                accumulate, _bias);
         }
-        hidden.MarkOnDevice(_b);
     }
 
-    /// <summary><see cref="Record"/> for one token with the stacked projection: [q | k (| v)] in one matvec, then
-    /// qk_norm_rope reading q from it (the same values, so the same bits).</summary>
-    private void RecordStacked(in GpuWeight stack, GpuKvLayer kv, int pos0)
+    /// <summary>The body for one token with the stacked projection: [q | k (| v)] in one matvec, then qk_norm_rope
+    /// reading q from it (the same values, so the same bits).</summary>
+    private void RecordStacked(in GpuWeight stack, GpuBufferRange input, GpuKvLayer kv, int pos0, GpuBufferRange output,
+        bool accumulate)
     {
         GpuBackend b = _b;
         ModelConfig c = b.Config;
         GpuKernels k = b.Kernels;
         GpuBuffer qkv = b.Scratch[ScratchNames.Qkvz];
-        k.RmsNorm(b.Hidden, _attnNorm, b.Norm, 1, c.EmbeddingLength, c.RmsEps);
-        stack.MatMul(k, b.Norm, 1, qkv);
+        stack.MatMul(k, input, 1, qkv);
         GpuBufferRange v = qkv.Slice((ulong)(c.QDim + c.KvDim) * 4);
         if (!_stackV)
         {
-            _wv.MatMul(k, b.Norm, 1, b.V);
+            _wv.MatMul(k, input, 1, b.V);
             v = b.V;
         }
         k.QkNormRope(b.Q, qkv.Slice((ulong)c.QDim * 4), v, _qkNorm, b.RopeTable(kv.Capacity), kv.K, kv.V, 1, pos0,
@@ -663,27 +661,27 @@ internal sealed class GpuAttnBlock : IAttentionBlock
             bias: _bias);
         k.Attention(b.Q, kv.K, kv.V, b.Att, b.Partials, b.AttentionSlots, 1, pos0, c.HeadCount, c.HeadCountKv,
             c.HeadDim);
-        _wo.MatMul(k, b.Att, 1, b.Hidden, accumulate: true);
+        _wo.MatMul(k, b.Att, 1, output, accumulate);
     }
 
-    /// <summary>Records the block for the <paramref name="n"/> tokens in <see cref="GpuBackend.Hidden"/> at
-    /// <paramref name="pos0"/>, with the given weights and a KV cache of <paramref name="kvCapacity"/> slots (also
-    /// used by <see cref="GpuLayerStream"/>, whose weights and KV are streamed in).</summary>
-    internal static void Record(GpuBackend b, GpuBufferRange attnNorm, GpuBufferRange qkNorm, in GpuWeight wq,
+    /// <summary>Records the body for <paramref name="n"/> tokens of <paramref name="input"/> at <paramref name="pos0"/>
+    /// into <paramref name="output"/>, with the given weights and a KV cache of <paramref name="kvCapacity"/> slots
+    /// (also used by <see cref="GpuLayerStream"/>, whose weights and KV are streamed in).</summary>
+    internal static void Record(GpuBackend b, GpuBufferRange input, GpuBufferRange qkNorm, in GpuWeight wq,
         in GpuWeight wk, in GpuWeight wv, in GpuWeight wo, GpuBufferRange kCache, GpuBufferRange vCache,
-        int kvCapacity, int n, int pos0, (GpuBufferRange Q, GpuBufferRange Kv)? bias = null)
+        int kvCapacity, int n, int pos0, GpuBufferRange output, bool accumulate,
+        (GpuBufferRange Q, GpuBufferRange Kv)? bias = null)
     {
         ModelConfig c = b.Config;
         GpuKernels k = b.Kernels;
-        k.RmsNorm(b.Hidden, attnNorm, b.Norm, n, c.EmbeddingLength, c.RmsEps);
-        wq.MatMul(k, b.Norm, n, b.Q);
-        wk.MatMul(k, b.Norm, n, b.K);
-        wv.MatMul(k, b.Norm, n, b.V);
+        wq.MatMul(k, input, n, b.Q);
+        wk.MatMul(k, input, n, b.K);
+        wv.MatMul(k, input, n, b.V);
         k.QkNormRope(b.Q, b.K, b.V, qkNorm, b.RopeTable(kvCapacity), kCache, vCache, n, pos0, c.HeadCount,
             c.HeadCountKv, c.HeadDim, c.RmsEps, b.Attention.RoundsQuery(n), style: c.Attention, bias: bias);
         k.Attention(b.Q, kCache, vCache, b.Att, b.Partials, b.AttentionSlots, n, pos0, c.HeadCount, c.HeadCountKv,
             c.HeadDim);
-        wo.MatMul(k, b.Att, n, b.Hidden, accumulate: true);
+        wo.MatMul(k, b.Att, n, output, accumulate);
     }
 
     public void Dispose()
@@ -691,42 +689,36 @@ internal sealed class GpuAttnBlock : IAttentionBlock
     }
 }
 
-/// <summary>x += W_down · (silu(W_gate · h) * (W_up · h)), h = rms(x) on the GPU. Ends a GPU layer
-/// (<see cref="GpuBackend.EndLayer"/> may submit).</summary>
-internal sealed class GpuFfnBlock : IBlockExecutor
+/// <summary>The dense SwiGLU FFN body on the GPU: W_down · (silu(W_gate · input) * (W_up · input)).</summary>
+internal sealed class GpuDenseFfnBody : IGpuBody
 {
     private readonly GpuBackend _b;
-    private readonly GpuBufferRange _norm;
     private readonly GpuWeight _gate, _up, _down;
 
     public int Layer { get; }
-    public BlockKind Kind => BlockKind.Ffn;
-    public string Device => "gpu";
 
-    public GpuFfnBlock(GpuBackend backend, GgufFile f, int layer)
+    public GpuDenseFfnBody(GpuBackend backend, GgufFile f, int layer)
     {
         _b = backend;
         Layer = layer;
         ModelConfig c = backend.Config;
         string p = $"blk.{layer}.";
-        _norm = backend.UploadVectors(f, p + "ffn_norm", c.EmbeddingLength, p + c.FfnNormName);
         _gate = GpuWeight.Upload(backend, f, p + "ffn_gate.weight", c.EmbeddingLength, c.FeedForwardLength);
         _up = GpuWeight.Upload(backend, f, p + "ffn_up.weight", c.EmbeddingLength, c.FeedForwardLength);
         _down = GpuWeight.Upload(backend, f, p + "ffn_down.weight", c.FeedForwardLength, c.EmbeddingLength);
     }
 
-    /// <summary>The block's manifest: its weights in upload order and its decode kernels (norm, gate, up, silu,
+    /// <summary>The body's manifest: its weights in upload order and its decode kernels (gate, up, silu,
     /// down).</summary>
-    public static BlockManifest Manifest(GgufFile f, ModelConfig c, int layer)
+    public static BlockManifest Manifest(GgufFile f, int layer)
     {
         string p = $"blk.{layer}.";
-        return BlockManifest.Of(5,
+        return BlockManifest.Of(4,
         [
-            WeightSpec.Vectors(c.EmbeddingLength, p + c.FfnNormName),
             WeightSpec.Matrix(f, p + "ffn_gate.weight"),
             WeightSpec.Matrix(f, p + "ffn_up.weight"),
             WeightSpec.Matrix(f, p + "ffn_down.weight"),
-        ]).As(WeightRole.DenseFfn);
+        ]);
     }
 
     /// <summary>Scratch: the gate and up activations.</summary>
@@ -736,27 +728,14 @@ internal sealed class GpuFfnBlock : IBlockExecutor
         ScratchBuffer.PerToken(ScratchNames.Up, c.FeedForwardLength),
     ];
 
-    public void Run(HiddenState hidden, in BlockContext ctx)
+    public void Record(GpuBufferRange input, int n, in BlockContext ctx, GpuBodyOutput output, bool accumulate)
     {
-        int n = hidden.NTokens;
-        _b.EnsureOnGpu(hidden);
-        Record(_b, _norm, _gate, _up, _down, n);
-        hidden.MarkOnDevice(_b);
-        _b.EndLayer(n);
-    }
-
-    /// <summary>Records the block for the <paramref name="n"/> tokens in <see cref="GpuBackend.Hidden"/> with the
-    /// given weights (also used by <see cref="GpuLayerStream"/>).</summary>
-    internal static void Record(GpuBackend b, GpuBufferRange norm, in GpuWeight gate, in GpuWeight up,
-        in GpuWeight down, int n)
-    {
-        ModelConfig c = b.Config;
+        GpuBackend b = _b;
         GpuKernels k = b.Kernels;
-        k.RmsNorm(b.Hidden, norm, b.Norm, n, c.EmbeddingLength, c.RmsEps);
-        gate.MatMul(k, b.Norm, n, b.Gate);
-        up.MatMul(k, b.Norm, n, b.Up);
-        k.SiluMul(b.Gate, b.Up, n * c.FeedForwardLength);
-        down.MatMul(k, b.Gate, n, b.Hidden, accumulate: true);
+        _gate.MatMul(k, input, n, b.Gate);
+        _up.MatMul(k, input, n, b.Up);
+        k.SiluMul(b.Gate, b.Up, n * b.Config.FeedForwardLength);
+        _down.MatMul(k, b.Gate, n, output.Range, accumulate);
     }
 
     public void Dispose()

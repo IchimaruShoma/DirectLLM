@@ -38,10 +38,10 @@ public class GpuBlockTests(GpuFixture fixture, ITestOutputHelper output)
         ModelConfig c = ModelArchitectures.ReadConfig(f);
         using var cpu = new CpuBackend(c, 4);
         using var gpu = new GpuBackend(device, c, 32, ModelArchitectures.Of(c).GpuScratch(c), ownsDevice: false);
-        var cpuAttn = new CpuAttnBlock(cpu, f, layer);
-        var gpuAttn = new GpuAttnBlock(gpu, f, layer);
-        var cpuFfn = new CpuFfnBlock(cpu, f, layer);
-        var gpuFfn = new GpuFfnBlock(gpu, f, layer);
+        var cpuAttn = CpuPreNormAttention.Dense(cpu, f, layer);
+        var gpuAttn = GpuPreNormAttention.Dense(gpu, f, layer);
+        var cpuFfn = CpuPreNormBlock.DenseFfn(cpu, f, layer);
+        var gpuFfn = GpuPreNormBlock.DenseFfn(gpu, f, layer);
         // KvCache indexes layers by Layer: pad the list with the block itself.
         IAttentionBlock[] Pad(IAttentionBlock b) => Enumerable.Repeat(b, layer + 1).ToArray();
         using var cpuKv = new KvCache(Pad(cpuAttn), 64);
@@ -90,14 +90,14 @@ public class GpuBlockTests(GpuFixture fixture, ITestOutputHelper output)
         using var stream = new GpuLayerStream(gpu, cpu.Pool, f, [first, first + 1], capacity,
             oneLayerKvOut ? 1 : GpuLayerStream.MaxKvOutBytes);
         Assert.Equal(oneLayerKvOut ? 1 : 2, stream.KvOutLayers);
-        var gpuAttn = new GpuAttnBlock[] { new(gpu, f, first), new(gpu, f, first + 1) };
-        var gpuFfn = new GpuFfnBlock[] { new(gpu, f, first), new(gpu, f, first + 1) };
+        var gpuAttn = new IAttentionBlock[] { GpuPreNormAttention.Dense(gpu, f, first), GpuPreNormAttention.Dense(gpu, f, first + 1) };
+        var gpuFfn = new IBlockExecutor[] { GpuPreNormBlock.DenseFfn(gpu, f, first), GpuPreNormBlock.DenseFfn(gpu, f, first + 1) };
         var attn = new IAttentionBlock[2];
         var ffn = new IBlockExecutor[2];
         for (int i = 0; i < 2; i++)
         {
-            attn[i] = new StreamedAttnBlock(new CpuAttnBlock(cpu, f, first + i), stream);
-            ffn[i] = new StreamedFfnBlock(new CpuFfnBlock(cpu, f, first + i), stream);
+            attn[i] = new StreamedAttnBlock(CpuPreNormAttention.Dense(cpu, f, first + i), stream);
+            ffn[i] = new StreamedFfnBlock(CpuPreNormBlock.DenseFfn(cpu, f, first + i), stream);
         }
         // KvCache indexes layers by Layer: pad the lists with the first layer's block.
         IAttentionBlock[] Pad(IAttentionBlock[] b) => Enumerable.Repeat(b[0], first).Concat(b).ToArray();
@@ -170,10 +170,10 @@ public class GpuBlockTests(GpuFixture fixture, ITestOutputHelper output)
         using var cpu = new CpuBackend(c, 4);
         using var gpu = new GpuBackend(device, c, 64, ModelArchitectures.Of(c).GpuScratch(c), ownsDevice: false);
         using var stream = new GpuLayerStream(gpu, cpu.Pool, f, [layer], streamCapacity);
-        using var gpuAttn = new GpuAttnBlock(gpu, f, layer);
-        using var gpuFfn = new GpuFfnBlock(gpu, f, layer);
-        using var attn = new StreamedAttnBlock(new CpuAttnBlock(cpu, f, layer), stream);
-        using var ffn = new StreamedFfnBlock(new CpuFfnBlock(cpu, f, layer), stream);
+        using var gpuAttn = GpuPreNormAttention.Dense(gpu, f, layer);
+        using var gpuFfn = GpuPreNormBlock.DenseFfn(gpu, f, layer);
+        using var attn = new StreamedAttnBlock(CpuPreNormAttention.Dense(cpu, f, layer), stream);
+        using var ffn = new StreamedFfnBlock(CpuPreNormBlock.DenseFfn(cpu, f, layer), stream);
         using var refKv = new KvCache(Enumerable.Repeat<IAttentionBlock>(gpuAttn, layer + 1).ToArray(), capacity);
         using var kv = new KvCache(Enumerable.Repeat<IAttentionBlock>(attn, layer + 1).ToArray(), capacity);
         int pos0 = 0;
