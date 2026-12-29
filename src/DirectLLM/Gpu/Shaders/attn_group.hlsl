@@ -24,7 +24,7 @@
 // head and cell), against 0.8 for attn.hlsl SPARSE.
 // The cell splits (CS = 256 / HD) are added at the end; o and l rescale alike, so the order does not matter.
 // Keys past the chunk end repeat the last key and get p = 0.
-// Define HD (128 or 256), G (query heads per KV head: 4 or 8), SPARSE (0 or 1), WINDOW (0 or 1), WAVE (0 or 32),
+// Define HD (128 or 256), G (query heads per KV head: 4 or 8, or 16 at HD 128), SPARSE (0 or 1), WINDOW (0 or 1), WAVE (0 or 32),
 // PIN (0, or with WAVE = 0 a [WaveSize(PIN)] of 8, 16, 32 or 64 under cs_6_6, for speed only: the groupshared path runs).
 // Constants: n_head, kv_dim, q_dim, chunk_len (a multiple of 32), n_chunks, scale (float bits), sel_stride (SPARSE),
 // pos0 (dense), window (WINDOW). Grid: (n_kv, n_chunks, n_tokens). Bindings: t0 = Q fp32 [n][q_dim], t1 = K cache fp16
@@ -35,8 +35,8 @@
 #if HD != 128 && HD != 256
 #error HD must be 128 or 256
 #endif
-#if G != 4 && G != 8
-#error G must be 4 or 8
+#if G != 4 && G != 8 && !(G == 16 && HD == 128)
+#error G must be 4 or 8, or 16 at HD 128 (more does not fit groupshared memory)
 #endif
 #define TC 32
 #define THREADS (32 * G)
@@ -298,15 +298,15 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
         ss[sh][0] = m;
     }
 #if CS > 1
-    // kv is free here: o of split vs > 0 at [vs][head quad][dim pair] as 4 float2 = 2 uint4, l alongside.
+    // kv is free here: o of split vs > 0 at [vs - 1][head quad][dim pair] as 4 float2 = 2 uint4, l alongside.
     if (vs > 0)
     {
-        uint b = ((vs * (G / 4) + vq) * (HD / 2) + dp) * 2u;
+        uint b = (((vs - 1) * (G / 4) + vq) * (HD / 2) + dp) * 2u;
         kv4_store(b, uint4(asuint(o[0]), asuint(o[1])));
         kv4_store(b + 1, uint4(asuint(o[2]), asuint(o[3])));
         if (dp == 0)
         {
-            kv4_store((CS * (G / 4) * (HD / 2)) * 2u + vs * (G / 4) + vq, asuint(l));
+            kv4_store(((CS - 1) * (G / 4) * (HD / 2)) * 2u + (vs - 1) * (G / 4) + vq, asuint(l));
         }
     }
 #endif
@@ -317,13 +317,13 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
         [unroll]
         for (uint v1 = 1; v1 < CS; v1++)
         {
-            uint b = ((v1 * (G / 4) + vq) * (HD / 2) + dp) * 2u;
+            uint b = (((v1 - 1) * (G / 4) + vq) * (HD / 2) + dp) * 2u;
             uint4 a0 = kv4(b), a1 = kv4(b + 1);
             o[0] += asfloat(a0.xy);
             o[1] += asfloat(a0.zw);
             o[2] += asfloat(a1.xy);
             o[3] += asfloat(a1.zw);
-            l += asfloat(kv4((CS * (G / 4) * (HD / 2)) * 2u + v1 * (G / 4) + vq));
+            l += asfloat(kv4(((CS - 1) * (G / 4) * (HD / 2)) * 2u + (v1 - 1) * (G / 4) + vq));
         }
 #endif
         [unroll]

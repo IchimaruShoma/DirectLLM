@@ -51,6 +51,14 @@ internal static class PrefillAttention
     /// the shape (Qwen3-0.6B's GQA groups of 2, head dim 64): 3.5x it already at 16 rows and 512 keys.</summary>
     public const int TiledMinRowsPerHeadShapes = 16;
 
+    /// <summary>GQA group from which <see cref="TiledAttentionMode.Auto"/> runs tiled on either bound alone:
+    /// <see cref="TiledMinRowsPerHeadShapes"/> rows or <see cref="TiledMinKeys"/> keys, decode included. The grouped
+    /// kernel reads the keys once per token whatever the group, so its gain ends where the query rows are the work.
+    /// RX 6800, Muse Glimmer's 32 heads over 2 of 128 (GpuBench attntile): one token over 512, 1024, 2048 and 4096
+    /// keys takes the grouped kernel 8, 18, 30 and 64 us and the tiled one 22, 22, 23 and 28; from 16 rows the tiled
+    /// one is 1.1-1.9x ahead at every key count. The per-head kernel takes 23, 30, 58 and 109 us.</summary>
+    public const int TiledWideGroup = 16;
+
     /// <summary>The kernel for <paramref name="n"/> query rows whose last row sees <paramref name="keys"/> keys
     /// (pos0 + n) of an attention with <paramref name="nHead"/> query heads over <paramref name="nKv"/> KV heads of
     /// <paramref name="hd"/>: DirectML where <paramref name="paths"/> take it
@@ -64,8 +72,8 @@ internal static class PrefillAttention
 
     /// <summary>The own kernel for the batch: the tiled kernel where <paramref name="tiled"/> and
     /// <see cref="AttnTileConfig.Covers"/> take it (auto: at least <see cref="TiledMinRows"/> rows over
-    /// <see cref="TiledMinKeys"/> keys where the grouped kernel covers the shape, <see cref="TiledMinRowsPerHeadShapes"/>
-    /// rows elsewhere), else the grouped kernel where it covers the shape (<see cref="GpuKernels.GroupedShape"/>), else
+    /// <see cref="TiledMinKeys"/> keys where the grouped kernel covers the shape, either bound for groups of
+    /// <see cref="TiledWideGroup"/>, <see cref="TiledMinRowsPerHeadShapes"/> rows elsewhere), else the grouped kernel where it covers the shape (<see cref="GpuKernels.GroupedShape"/>), else
     /// the per-head one.</summary>
     public static PrefillAttentionKernel OwnKernelFor(int nHead, int nKv, int hd, int n, int keys,
         TiledAttentionMode tiled)
@@ -74,9 +82,9 @@ internal static class PrefillAttention
         bool tile = AttnTileConfig.Covers(nHead, nKv, hd) && tiled switch
         {
             TiledAttentionMode.On => true,
-            TiledAttentionMode.Auto => grouped
-                ? n >= TiledMinRows && keys >= TiledMinKeys
-                : n >= TiledMinRowsPerHeadShapes,
+            TiledAttentionMode.Auto => !grouped ? n >= TiledMinRowsPerHeadShapes
+                : nHead / nKv >= TiledWideGroup ? n >= TiledMinRowsPerHeadShapes || keys >= TiledMinKeys
+                : n >= TiledMinRows && keys >= TiledMinKeys,
             _ => false,
         };
         return tile ? PrefillAttentionKernel.Tiled

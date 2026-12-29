@@ -117,13 +117,14 @@ internal sealed partial class GpuKernels
     }
 
     /// <summary>Whether <see cref="Attention"/> runs the own kernel per GQA group (attn_group.hlsl: one thread group
-    /// per KV head reads each K/V row once for its 4 or 8 query heads) rather than per query head (attn.hlsl, which
-    /// reads every row once per head): head_dim 128 or 256 and 4 or 8 query heads per KV head.</summary>
+    /// per KV head reads each K/V row once for its query heads) rather than per query head (attn.hlsl, which
+    /// reads every row once per head), for the shapes of <see cref="GroupedShape"/>.</summary>
     public bool UsesGroupedAttention(int nHead, int nKv, int hd) => GroupedAttention && GroupedShape(nHead, nKv, hd);
 
-    /// <summary>Whether attn_group.hlsl covers the shape: head_dim 128 or 256, 4 or 8 query heads per KV head.</summary>
+    /// <summary>Whether attn_group.hlsl covers the shape: head_dim 128 or 256 and 4 or 8 query heads per KV head,
+    /// or 16 at head_dim 128 (Muse Glimmer; at 256 its groupshared memory does not fit).</summary>
     public static bool GroupedShape(int nHead, int nKv, int hd) =>
-        nKv > 0 && nHead % nKv == 0 && (nHead / nKv) is 4 or 8 && hd is 128 or 256;
+        nKv > 0 && nHead % nKv == 0 && (hd, nHead / nKv) is (128 or 256, 4 or 8) or (128, 16);
 
     /// <summary>Run <see cref="Attention"/> per GQA group where the shape allows (<see cref="UsesGroupedAttention"/>);
     /// off: per query head everywhere (for tests and A/B).</summary>

@@ -264,7 +264,7 @@ void AttentionQ8(int[] keyCounts, string[] models)
 {
     var shapes = new Dictionary<string, (int Heads, int Kv, int Hd, bool Sparse)>
     {
-        ["8B"] = (32, 8, 128, false), ["30B-A3B"] = (32, 4, 128, false), ["9B"] = (16, 4, 256, false),
+        ["8B"] = (32, 8, 128, false), ["30B-A3B"] = (32, 4, 128, false), ["Muse"] = (32, 2, 128, false), ["9B"] = (16, 4, 256, false),
         ["35B-A3B"] = (16, 2, 256, false), ["Qwen4-QSA"] = (16, 2, 256, true),
     };
     Console.WriteLine("model      keys  f16 ms   q8 ms  speedup  f16 Mkeys/s  q8 Mkeys/s  f16 GB/s  q8 GB/s  max |diff|");
@@ -417,7 +417,7 @@ void AttentionTile(int[] rowsList, int[] keysList, string[] models)
 {
     var shapes = new Dictionary<string, (int Heads, int Kv, int Hd)>
     {
-        ["0.6B"] = (16, 8, 128), ["8B"] = (32, 8, 128), ["30B-A3B"] = (32, 4, 128), ["9B"] = (16, 4, 256),
+        ["0.6B"] = (16, 8, 128), ["8B"] = (32, 8, 128), ["30B-A3B"] = (32, 4, 128), ["Muse"] = (32, 2, 128), ["9B"] = (16, 4, 256),
         ["35B-A3B"] = (16, 2, 256), ["1B"] = (32, 8, 64),
     };
     KernelPaths unbounded = kernels.Paths with { AttentionWorkBudget = long.MaxValue };
@@ -499,7 +499,7 @@ void AttentionDecode(int[] keyCounts, string[] models)
 {
     var shapes = new Dictionary<string, (int Heads, int Kv, int Hd)>
     {
-        ["0.6B"] = (16, 8, 128), ["8B"] = (32, 8, 128), ["30B-A3B"] = (32, 4, 128), ["35B-A3B"] = (16, 2, 256),
+        ["0.6B"] = (16, 8, 128), ["8B"] = (32, 8, 128), ["30B-A3B"] = (32, 4, 128), ["Muse"] = (32, 2, 128), ["35B-A3B"] = (16, 2, 256),
     };
     Console.WriteLine("model    keys   per-head ms  grouped ms  speedup  KV GB/s (grouped)  max |diff|");
     foreach (string model in models)

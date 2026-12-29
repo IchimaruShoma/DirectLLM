@@ -371,7 +371,7 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
     }
 
     /// <summary>attn_group.hlsl with every wave reduction the device runs (tree, pinned 32, pinned 64: its softmax's
-    /// WaveActiveMax needs a wave to be one head's 32 consecutive cells), decode and a causal batch, both group sizes.</summary>
+    /// WaveActiveMax needs a wave to be one head's 32 consecutive cells), decode and a causal batch, every group size.</summary>
     [SkippableTheory]
     [InlineData(0)]
     [InlineData(32)]
@@ -381,6 +381,7 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
         GroupedAttentionMatchesPerHead(16, 2, 256, 1, 2049, wave);
         GroupedAttentionMatchesPerHead(32, 8, 128, 70, 300, wave);
         GroupedAttentionMatchesPerHead(32, 4, 128, 3, 600, wave);
+        GroupedAttentionMatchesPerHead(32, 2, 128, 1, 1000, wave);
     }
 
     /// <summary>The per-GQA-group kernel (attn_group.hlsl) against the per-head one (attn.hlsl) on the same fp16
@@ -395,6 +396,9 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
     [InlineData(32, 8, 128, 1, 32767)]
     [InlineData(32, 4, 128, 1, 4100)]    // Qwen3-30B-A3B
     [InlineData(32, 4, 128, 1, 32767)]
+    [InlineData(32, 2, 128, 1, 4095)]    // Muse Glimmer
+    [InlineData(32, 2, 128, 1, 32767)]
+    [InlineData(32, 2, 128, 3, 600)]
     [InlineData(16, 2, 256, 1, 2049)]    // Qwen3.5-35B-A3B, Qwen4
     [InlineData(16, 2, 256, 1, 40000)]
     [InlineData(16, 4, 256, 1, 9000)]    // Qwen3.5-9B

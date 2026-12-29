@@ -8,7 +8,8 @@ internal enum TiledAttentionMode
 
     /// <summary>Shapes it covers (<see cref="AttnTileConfig.Covers"/>): batches of at least
     /// <see cref="PrefillAttention.TiledMinRows"/> tokens over <see cref="PrefillAttention.TiledMinKeys"/> keys where
-    /// the grouped kernel covers the shape, of <see cref="PrefillAttention.TiledMinRowsPerHeadShapes"/> elsewhere
+    /// the grouped kernel covers the shape, of <see cref="PrefillAttention.TiledMinRowsPerHeadShapes"/> elsewhere,
+    /// and decode over that many keys for groups of <see cref="PrefillAttention.TiledWideGroup"/>
     /// (<see cref="PrefillAttention.OwnKernelFor"/>).</summary>
     Auto,
 
@@ -63,7 +64,8 @@ internal readonly record struct AttnTileConfig(int TQ, int TK, int SK, int DS, b
     public static bool NeedsDot2(AttnTileShape shape) =>
         shape is AttnTileShape.Dot2 or AttnTileShape.Dot2HalfTq or AttnTileShape.Dot2DoubleTk;
 
-    /// <summary>The shape used until a measurement picks another: about 32 query rows per group (64 at head dim 64)
+    /// <summary>The shape used until a measurement picks another: about 32 query rows per group (64 at head dim 64, 16
+    /// for groups of 16 at head dim 128)
     /// and 8 threads per row (4 at head dim 64), 256 threads; 32 keys per tile (16 at head dim 256); the query dims
     /// in registers, 128 per thread at head dim 128, 64 otherwise (head dim 256 splits them in 4 slices); with
     /// <paramref name="dot2"/> (the device runs it) the dot2 scores at head dims 128 and 256.</summary>
@@ -71,12 +73,12 @@ internal readonly record struct AttnTileConfig(int TQ, int TK, int SK, int DS, b
     {
         // RX 6800, 512 rows at 8K keys (GpuBench attntile): head dim 128 6.4 TFLOP/s, 6.85 with dot2 (Qwen3-8B 2.0x
         // the grouped kernel); head dim 256 best with 4 slices of 64 query dims (5.1, 5.6 with dot2); head dim 64
-        // 8.5, no gain from dot2.
+        // 8.5, no gain from dot2. 32 heads over 2 of 128: one token per tile beats two by 6-12% at 64 to 256 rows.
         AttnTileConfig c = hd switch
         {
             64 => new AttnTileConfig(Math.Max(1, 64 / g), 32, 4, 1),
             256 => new AttnTileConfig(Math.Max(1, 32 / g), 16, 8, 4, dot2),
-            _ => new AttnTileConfig(Math.Max(1, 32 / g), 32, 8, 1, dot2),
+            _ => new AttnTileConfig(g == 16 ? 1 : Math.Max(1, 32 / g), 32, 8, 1, dot2),
         };
         // Groups whose row count is not a power of two (G 5, 6, 7) load the K/V tile in more steps: halve the tile
         // until the registers fit.

@@ -37,6 +37,7 @@ public abstract class WindowedAttentionChecks(DeviceFixture fixture, ITestOutput
     [SkippableTheory]
     [InlineData(8, 2, 128)]
     [InlineData(16, 2, 256)]
+    [InlineData(32, 2, 128)] // Muse Glimmer
     public void Grouped(int nHead, int nKv, int hd) => Check(Path.Grouped, nHead, nKv, hd);
 
     [SkippableTheory]
