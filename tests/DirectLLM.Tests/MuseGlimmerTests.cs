@@ -72,8 +72,11 @@ public class MuseGlimmerTests(ITestOutputHelper output)
         const string window = Arch + ".attention.sliding_window", pattern = window + "_pattern";
         Assert.Throws<InvalidDataException>(() => Config(b => b.Add(pattern, new[] { true, false }), pattern));
         Assert.Throws<InvalidDataException>(() => Config(b => b.Add(window, 0), window));
-        // The draft head of a multi-token-prediction layer does not transform its logits.
-        Assert.Throws<NotSupportedException>(() => Config(b => b.Add(Arch + ".nextn_predict_layers", 1)));
+        // Neither does a multi-token-prediction layer have a window, nor its draft head transform its logits.
+        const string nextn = Arch + ".nextn_predict_layers";
+        Assert.Contains("window", Assert.Throws<NotSupportedException>(() => Config(b => b.Add(nextn, 1))).Message);
+        ModelConfig capped = Config() with { SlidingLayers = null, NextnLayers = 1 };
+        Assert.Contains("soft cap", Assert.Throws<NotSupportedException>(capped.Validated).Message);
     }
 
     /// <summary>The manifest has the gate, in the stack a one-token step projects at once, and the post norms after their

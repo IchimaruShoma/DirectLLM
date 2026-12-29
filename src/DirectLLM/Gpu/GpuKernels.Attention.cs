@@ -289,11 +289,11 @@ internal sealed partial class GpuKernels
         {
             window = 0;
         }
+        // The window is the last constant; only its variant of a kernel declares it.
         AttentionKeys keys = window > 0 ? AttentionKeys.Window : AttentionKeys.Causal;
-        ReadOnlySpan<uint> extra = window > 0 ? [(uint)window] : [];
         if (tiled)
         {
-            TiledAttentionPass(q, kCache, vCache, output, partials, maxSlots, n, pos0, nHead, nKv, hd, keys, extra);
+            TiledAttentionPass(q, kCache, vCache, output, partials, maxSlots, n, pos0, nHead, nKv, hd, keys, window);
             return;
         }
         bool grouped = UsesGroupedAttention(nHead, nKv, hd);
@@ -310,17 +310,17 @@ internal sealed partial class GpuKernels
         using GpuDevice.TimingScope region = Region("attention");
         if (grouped)
         {
+            ReadOnlySpan<uint> constants = [(uint)nHead, (uint)kvDim, (uint)qDim, (uint)chunkLen, (uint)chunks,
+                BitConverter.SingleToUInt32Bits(scale), 0u, (uint)pos0, (uint)window];
             _gpu.Dispatch(GroupedKernel(hd, nHead / nKv, keys), (uint)nKv, (uint)chunks, (uint)n,
-                [(uint)nHead, (uint)kvDim, (uint)qDim, (uint)chunkLen, (uint)chunks,
-                    BitConverter.SingleToUInt32Bits(scale), 0u, (uint)pos0, .. extra],
-                [q, kCache, vCache], [part]);
+                constants[..(window > 0 ? 9 : 8)], [q, kCache, vCache], [part]);
         }
         else
         {
+            ReadOnlySpan<uint> constants = [(uint)nHead, (uint)(nHead / nKv), (uint)pos0, (uint)kvDim, (uint)qDim,
+                (uint)chunkLen, (uint)chunks, BitConverter.SingleToUInt32Bits(scale), 0u, (uint)window];
             _gpu.Dispatch(Kernel(KernelId.Attn, hd, (int)keys), (uint)nHead, (uint)chunks, (uint)n,
-                [(uint)nHead, (uint)(nHead / nKv), (uint)pos0, (uint)kvDim, (uint)qDim, (uint)chunkLen, (uint)chunks,
-                    BitConverter.SingleToUInt32Bits(scale), 0u, .. extra],
-                [q, kCache, vCache], [part]);
+                constants[..(window > 0 ? 10 : 9)], [q, kCache, vCache], [part]);
         }
         _gpu.Dispatch(Kernel(KernelId.AttnCombine, hd), (uint)nHead, (uint)n, 1,
             [(uint)nHead, (uint)chunks, (uint)qDim], [part], [output]);

@@ -177,6 +177,9 @@ internal sealed partial class GpuKernels
 
     private readonly Dictionary<KernelKey, ComputeKernel> _kernels = new();
 
+    /// <summary>Kernels built so far (for tests).</summary>
+    internal int BuiltKernels => _kernels.Count;
+
     private ComputeKernel Kernel(KernelId id, int a = 0, int b = 0, int c = 0, int d = 0, int e = 0)
     {
         var key = new KernelKey(id, a, b, c, d, e);

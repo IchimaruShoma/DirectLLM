@@ -77,11 +77,30 @@ internal sealed partial class GpuKernels
         return Kernel(KernelId.AttnTile, hd, g, TiledAttentionWave, config.Pack(), (int)keys);
     }
 
-    /// <summary>One pass of <see cref="Attention"/> through attn_tile.hlsl. <paramref name="extra"/>: the constant of the
-    /// variant <paramref name="keys"/>, if it has one.</summary>
+    /// <summary>Builds the kernels of batches that a sliding window cuts, for the shape. Only the batches past the
+    /// window run them, so without this the first of those would compile them (about a second) in the middle of a
+    /// prompt; every other kernel compiles with the first batch.</summary>
+    public void PrepareWindowedAttention(int nHead, int nKv, int hd)
+    {
+        if (TiledAttention != TiledAttentionMode.Off && AttnTileConfig.Covers(nHead, nKv, hd))
+        {
+            TileKernel(hd, nHead / nKv, TileConfig(nHead, nKv, hd), AttentionKeys.Window);
+        }
+        if (UsesGroupedAttention(nHead, nKv, hd))
+        {
+            GroupedKernel(hd, nHead / nKv, AttentionKeys.Window);
+        }
+        else
+        {
+            Kernel(KernelId.Attn, hd, (int)AttentionKeys.Window);
+        }
+    }
+
+    /// <summary>One pass of <see cref="Attention"/> through attn_tile.hlsl. <paramref name="window"/>: the
+    /// constant of the <see cref="AttentionKeys.Window"/> variant.</summary>
     private void TiledAttentionPass(GpuBufferRange q, GpuBufferRange kCache, GpuBufferRange vCache,
         GpuBufferRange output, GpuBufferRange partials, int maxSlots, int n, int pos0, int nHead, int nKv, int hd,
-        AttentionKeys keys, ReadOnlySpan<uint> extra)
+        AttentionKeys keys, int window)
     {
         ulong qDim = (ulong)nHead * (ulong)hd, kvDim = (ulong)nKv * (ulong)hd;
         int lenMax = pos0 + n, g = nHead / nKv;
@@ -97,9 +116,9 @@ internal sealed partial class GpuKernels
         float scale = 1.0f / MathF.Sqrt(hd);
         int tiles = (n + config.TQ - 1) / config.TQ;
         using GpuDevice.TimingScope region = Region("attention.tile");
-        _gpu.Dispatch(kernel, (uint)nKv, (uint)chunks, (uint)tiles,
-            [(uint)nHead, (uint)kvDim, (uint)qDim, (uint)chunkLen, (uint)chunks,
-                BitConverter.SingleToUInt32Bits(scale), (uint)n, (uint)pos0, .. extra],
+        ReadOnlySpan<uint> constants = [(uint)nHead, (uint)kvDim, (uint)qDim, (uint)chunkLen, (uint)chunks,
+            BitConverter.SingleToUInt32Bits(scale), (uint)n, (uint)pos0, (uint)window];
+        _gpu.Dispatch(kernel, (uint)nKv, (uint)chunks, (uint)tiles, constants[..(window > 0 ? 9 : 8)],
             [q, kCache, vCache], [part]);
         _gpu.Dispatch(Kernel(KernelId.AttnCombine, hd), (uint)nHead, (uint)n, 1,
             [(uint)nHead, (uint)chunks, (uint)qDim], [part], [output]);

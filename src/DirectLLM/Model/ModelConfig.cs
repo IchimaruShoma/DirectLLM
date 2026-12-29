@@ -174,6 +174,11 @@ internal sealed record ModelConfig
             {
                 throw new InvalidDataException($"sliding_window {SlidingWindow} must be positive");
             }
+            if (NextnLayers > 0)
+            {
+                // No family has both, and nothing runs a draft layer (its KV, its rows of the cost model) with a window.
+                throw new NotSupportedException("A sliding window with multi-token-prediction layers is not supported");
+            }
         }
         if (NextnLayers > 0 && (LogitScale != 1f || LogitSoftcap != 0f))
         {

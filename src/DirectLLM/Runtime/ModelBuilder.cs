@@ -336,6 +336,10 @@ internal static partial class ModelBuilder
                 _gpu.Kernels.DmlAttention = _createDml();
             }
             log($"GPU: prefill attention: {placement.DmlAttentionText}");
+            if (Enumerable.Range(0, placement.GpuLayers).Any(l => config.WindowOf(l) > 0))
+            {
+                _gpu.Kernels.PrepareWindowedAttention(config.HeadCount, config.HeadCountKv, config.HeadDim);
+            }
             // The pool of a GPU build runs beside the GPU's own threads: pinning it measured slower prefill and no faster
             // decode (CpuTuning.PinCores).
             _cpu = new CpuBackend(config, options.Threads, po.Cpu with { PinCores = false }, po.Attention)

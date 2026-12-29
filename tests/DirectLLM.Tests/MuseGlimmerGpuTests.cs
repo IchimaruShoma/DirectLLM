@@ -76,6 +76,30 @@ public abstract class WindowedAttentionChecks(DeviceFixture fixture, ITestOutput
         Assert.True(err < 2e-3, $"{err}");
     }
 
+    /// <summary>After <see cref="GpuKernels.PrepareWindowedAttention"/> and the first batches, the first batch the window
+    /// cuts builds nothing: it does not compile in the middle of a prompt.</summary>
+    [SkippableTheory]
+    [InlineData(32, 2, 128)]
+    [InlineData(8, 2, 128)]
+    [InlineData(4, 2, 64)]
+    public void TheWindowBuildsNoKernelInAPrompt(int nHead, int nKv, int hd)
+    {
+        GpuDevice gpu = fixture.Require();
+        var kernels = new GpuKernels(gpu, KernelPaths.Defaults(gpu.Caps) with { TiledAttention = TiledAttentionMode.Auto });
+        kernels.PrepareWindowedAttention(nHead, nKv, hd);
+        int[] batches = [64, 3];
+        foreach (int n in batches)
+        {
+            Run(kernels, 48, 0, Math.Min(n, 48), nHead, nKv, hd, out _, out _);
+        }
+        int built = kernels.BuiltKernels;
+        foreach (int n in batches)
+        {
+            Run(kernels, 48, 100, n, nHead, nKv, hd, out _, out _);
+        }
+        Assert.Equal(built, kernels.BuiltKernels);
+    }
+
     private void Check(Path path, int nHead, int nKv, int hd)
     {
         GpuDevice gpu = fixture.Require();
