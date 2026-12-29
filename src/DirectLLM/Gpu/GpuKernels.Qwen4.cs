@@ -422,14 +422,14 @@ internal sealed partial class GpuKernels
             {
                 if (grouped)
                 {
-                    _gpu.Dispatch(GroupedKernel(hd, nHead / nKv, sparse: true), (uint)nKv, (uint)chunks,
+                    _gpu.Dispatch(GroupedKernel(hd, nHead / nKv, AttentionKeys.Sparse), (uint)nKv, (uint)chunks,
                         (uint)count,
                         [(uint)nHead, (uint)kvDim, (uint)qDim, (uint)chunkLen, (uint)chunks, Bits(scale),
                             (uint)selStride, 0u], inputs, [part]);
                 }
                 else
                 {
-                    _gpu.Dispatch(Kernel(KernelId.Attn, hd, 1), (uint)nHead, (uint)chunks, (uint)count,
+                    _gpu.Dispatch(Kernel(KernelId.Attn, hd, (int)AttentionKeys.Sparse), (uint)nHead, (uint)chunks, (uint)count,
                         [(uint)nHead, (uint)(nHead / nKv), 0u, (uint)kvDim, (uint)qDim, (uint)chunkLen,
                             (uint)chunks, Bits(scale), (uint)selStride], inputs, [part]);
                 }

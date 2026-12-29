@@ -11,9 +11,9 @@ internal static class Reference
     /// <summary>softmax(q k / sqrt(hd)) v of <paramref name="n"/> queries at positions [pos0, pos0 + n) over
     /// <paramref name="heads"/> heads in groups on <paramref name="kvHeads"/> KV heads: q [n][heads][hd], k and v
     /// [keys][kvHeads][hd] with keys = pos0 + n; the result is [n][heads][hd]. Causal: query t attends keys
-    /// 0 .. pos0 + t; else every key.</summary>
+    /// 0 .. pos0 + t, with a <paramref name="window"/> only the last that many of them; else every key.</summary>
     public static double[] Attention(float[] q, float[] k, float[] v, int n, int pos0, int heads, int kvHeads, int hd,
-        bool causal = true)
+        bool causal = true, int window = 0)
     {
         int g = heads / kvHeads, qDim = heads * hd, kvDim = kvHeads * hd;
         double scale = 1 / Math.Sqrt(hd);
@@ -22,11 +22,12 @@ internal static class Reference
         Parallel.For(0, n, () => new double[pos0 + n], (t, _, w) =>
         {
             int keys = causal ? pos0 + t + 1 : pos0 + n;
+            int first = window > 0 ? Math.Max(0, keys - window) : 0;
             for (int h = 0; h < heads; h++)
             {
                 int kvh = h / g;
                 double max = double.NegativeInfinity;
-                for (int j = 0; j < keys; j++)
+                for (int j = first; j < keys; j++)
                 {
                     double s = 0;
                     for (int i = 0; i < hd; i++)
@@ -37,7 +38,7 @@ internal static class Reference
                     max = Math.Max(max, w[j]);
                 }
                 double sum = 0;
-                for (int j = 0; j < keys; j++)
+                for (int j = first; j < keys; j++)
                 {
                     w[j] = Math.Exp(w[j] - max);
                     sum += w[j];
@@ -45,7 +46,7 @@ internal static class Reference
                 for (int i = 0; i < hd; i++)
                 {
                     double acc = 0;
-                    for (int j = 0; j < keys; j++)
+                    for (int j = first; j < keys; j++)
                     {
                         acc += w[j] * v[j * kvDim + kvh * hd + i];
                     }

@@ -202,16 +202,19 @@ internal sealed partial class GpuKernels
             ("ACC", k.D), ("SPLITK", k.E & 1), ("NB", k.E >> 1)), profile: Int8Profile),
         KernelId.GemmExpertQ8 => _gpu.GetKernel("gemm_q8_expert.hlsl", Defines(("WTYPE", k.A), ("BM", k.B),
             ("BN", k.C), ("NB", k.D)), profile: Int8Profile),
-        KernelId.RmsNorm => k.A > 1 ? _gpu.GetKernel("rmsnorm.hlsl", Defines(("GROUPS", k.A))) : _gpu.GetKernel("rmsnorm.hlsl"),
+        // A = GROUPS, B = ADD
+        KernelId.RmsNorm => k.A > 1 ? _gpu.GetKernel("rmsnorm.hlsl", Defines(("GROUPS", k.A)))
+            : k.B != 0 ? _gpu.GetKernel("rmsnorm.hlsl", Defines(("ADD", 1))) : _gpu.GetKernel("rmsnorm.hlsl"),
         KernelId.QkNormRope => _gpu.GetKernel("qk_norm_rope.hlsl", QkNormRopeDefines(k.A, k.B)),
-        KernelId.Attn => _gpu.GetKernel("attn.hlsl", k.B != 0 ? Defines(("HD", k.A), ("SPARSE", 1)) : Defines(("HD", k.A))),
+        // Attn, AttnGroup: B, C = AttentionKeys
+        KernelId.Attn => _gpu.GetKernel("attn.hlsl", WithKeys(Defines(("HD", k.A)), (AttentionKeys)k.B)),
         KernelId.AttnCombine => _gpu.GetKernel("attn_combine.hlsl", Defines(("HD", k.A))),
         // D = WAVE (0 or 32), E = PIN (0 or a wave size, with WAVE 0)
         KernelId.AttnGroup => k.E != 0
-            ? PinnedKernel("attn_group.hlsl", Defines(("HD", k.A), ("G", k.B), ("SPARSE", k.C)), k.E, pin: "PIN")
-            : WaveKernel("attn_group.hlsl", Defines(("HD", k.A), ("G", k.B), ("SPARSE", k.C)), k.D),
-        // D = WAVE (0 or a pinned size), E = AttnTileConfig.Pack()
-        KernelId.AttnTile => TileKernelBuild(k.A, k.B, k.C, AttnTileConfig.Unpack(k.D)),
+            ? PinnedKernel("attn_group.hlsl", GroupDefines(k), k.E, pin: "PIN")
+            : WaveKernel("attn_group.hlsl", GroupDefines(k), k.D),
+        // C = WAVE (0 or a pinned size), D = AttnTileConfig.Pack(), E = AttentionKeys
+        KernelId.AttnTile => TileKernelBuild(k.A, k.B, k.C, AttnTileConfig.Unpack(k.D), (AttentionKeys)k.E),
         KernelId.SiluMul => _gpu.GetKernel("silu_mul.hlsl"),
         KernelId.MoeTopK => _gpu.GetKernel("moe_topk.hlsl"),
         KernelId.MatVecExpert => _gpu.GetKernel("matvec_expert.hlsl", Defines(("WTYPE", k.A), ("TPR", k.B),
@@ -242,7 +245,8 @@ internal sealed partial class GpuKernels
         KernelId.GdnNormGate => _gpu.GetKernel("gdn_norm_gate.hlsl",
             k.B != 0 ? Defines(("D", k.A), ("SIGMOID", 1)) : Defines(("D", k.A))),
         KernelId.GatedQkNormRope => _gpu.GetKernel("gated_qk_norm_rope.hlsl", Defines(("HD", k.A), ("ROPE", k.B))),
-        KernelId.SigmoidGate => _gpu.GetKernel("sigmoid_gate.hlsl"),
+        KernelId.SigmoidGate => k.A != 0 ? _gpu.GetKernel("sigmoid_gate.hlsl", Defines(("SEPARATE", 1)))
+            : _gpu.GetKernel("sigmoid_gate.hlsl"),
         _ => BuildQwen4(k),
     };
 
@@ -254,7 +258,8 @@ internal sealed partial class GpuKernels
     {
         Dictionary<string, string> d = Defines(("HD", hd));
         foreach ((int flag, string name) in (ReadOnlySpan<(int, string)>)
-                 [(QkQIn, "QIN"), (QkNoNorm, "NONORM"), (QkBias, "BIAS"), (QkInterleaved, "INTERLEAVED")])
+                 [(QkQIn, "QIN"), (QkNoNorm, "NONORM"), (QkBias, "BIAS"), (QkInterleaved, "INTERLEAVED"),
+                     (QkNoRope, "NOROPE")])
         {
             if ((flags & flag) != 0)
             {
@@ -264,28 +269,63 @@ internal sealed partial class GpuKernels
         return d;
     }
 
+    /// <summary>Which keys an attention kernel reads for a query (the defines SPARSE and WINDOW).</summary>
+    private enum AttentionKeys
+    {
+        /// <summary>Every position up to its own.</summary>
+        Causal,
+
+        /// <summary>A list of slots (Qwen4's QSA).</summary>
+        Sparse,
+
+        /// <summary>The last <c>window</c> positions up to its own.</summary>
+        Window,
+    }
+
+    private static Dictionary<string, string> WithKeys(Dictionary<string, string> defines, AttentionKeys keys)
+    {
+        if (keys != AttentionKeys.Causal)
+        {
+            defines[keys == AttentionKeys.Sparse ? "SPARSE" : "WINDOW"] = "1";
+        }
+        return defines;
+    }
+
+    /// <summary>attn_group's defines for head dim A, group B and the keys C.</summary>
+    private static Dictionary<string, string> GroupDefines(KernelKey k)
+    {
+        var keys = (AttentionKeys)k.C;
+        Dictionary<string, string> d = Defines(("HD", k.A), ("G", k.B), ("SPARSE", keys == AttentionKeys.Sparse ? 1 : 0));
+        return keys == AttentionKeys.Window ? WithKeys(d, keys) : d;
+    }
+
     /// <summary>Y[r] = rms_norm(X[row0 + r]) * w for r in [0, rows).</summary>
     public void RmsNorm(GpuBufferRange x, GpuBufferRange w, GpuBufferRange y, int rows, int dim, float eps,
         int row0 = 0) => RmsNormGrouped(x, w, y, rows, dim, eps, row0, groups: 1);
 
+    /// <summary>Y[r] += rms_norm(X[r]) * w for r in [0, rows): a post norm folding its block's output into the
+    /// residual.</summary>
+    public void AddRmsNorm(GpuBufferRange x, GpuBufferRange w, GpuBufferRange y, int rows, int dim, float eps) =>
+        RmsNormGrouped(x, w, y, rows, dim, eps, row0: 0, groups: 1, add: true);
+
     /// <summary>Y[r] = rms_norm(X[row0 + r]) * w[(row0 + r) % groups] for r in [0, rows): Qwen4's per-stream norm of
-    /// the hyper-connection residual (w is [groups][dim]).</summary>
+    /// the hyper-connection residual (w is [groups][dim]). <paramref name="add"/>: Y += (one group only).</summary>
     public void RmsNormGrouped(GpuBufferRange x, GpuBufferRange w, GpuBufferRange y, int rows, int dim, float eps,
-        int row0, int groups)
+        int row0, int groups, bool add = false)
     {
         if (dim % 4 != 0 || rows <= 0 || rows > 65535 || row0 < 0)
         {
             throw new ArgumentException($"rmsnorm: rows {rows}, dim {dim} (multiple of 4), row0 {row0}");
         }
         x.Require((ulong)(row0 + rows) * (ulong)dim * 4, "rmsnorm X");
-        if (groups < 1)
+        if (groups < 1 || add && groups > 1)
         {
             throw new ArgumentOutOfRangeException(nameof(groups));
         }
         w.Require((ulong)groups * (ulong)dim * 4, "rmsnorm w");
         y.Require((ulong)rows * (ulong)dim * 4, "rmsnorm Y");
         using GpuDevice.TimingScope region = Region(groups > 1 ? "hc_norm" : "rmsnorm");
-        _gpu.Dispatch(Kernel(KernelId.RmsNorm, groups), (uint)rows, 1, 1,
+        _gpu.Dispatch(Kernel(KernelId.RmsNorm, groups, add ? 1 : 0), (uint)rows, 1, 1,
             [(uint)dim, BitConverter.SingleToUInt32Bits(eps), (uint)row0], [x, w], [y]);
     }
 

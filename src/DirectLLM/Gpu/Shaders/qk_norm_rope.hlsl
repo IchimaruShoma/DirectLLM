@@ -19,6 +19,7 @@
 // BIAS: the projection biases are added first: q bias [q_dim] and k | v bias [2][kv_dim] in the next two SRVs.
 // INTERLEAVED: RoPE turns adjacent pairs (ggml's NORM mode): the thread's pairs are (2i, 2i+1) and
 //              (2i+HD/2, 2i+1+HD/2), turned by pairs i and i+HD/4 of the table.
+// NOROPE: a layer without position encoding: no rotation (t3 is bound but not read).
 // Q is multiplied by q_scale after RoPE (1 except for a family with its own attention scale).
 #include "common.hlsl"
 
@@ -142,7 +143,10 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
     float2 yb = xb * scale * wb;
 #endif
 
-#ifdef INTERLEAVED
+#if defined(NOROPE)
+    float2 oa = ya;
+    float2 ob = yb;
+#elif defined(INTERLEAVED)
     // (cos, sin) of the pairs (a, a+1) and (b, b+1): table pairs a/2 and b/2.
     float2 ca = asfloat(Rope.Load2((pos * HD + a) * 4u));
     float2 cb = asfloat(Rope.Load2((pos * HD + b) * 4u));

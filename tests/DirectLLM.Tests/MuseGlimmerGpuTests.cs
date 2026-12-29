@@ -1,0 +1,299 @@
+using System.Numerics.Tensors;
+using DirectLLM.Gpu;
+using DirectLLM.Quant;
+using DirectLLM.Runtime;
+using DirectLLM.Runtime.Selection;
+using Xunit.Abstractions;
+
+namespace DirectLLM.Tests;
+
+/// <summary>Attention over a sliding window (<see cref="GpuKernels.Attention"/>'s window) in each kernel against
+/// <see cref="Reference.Attention"/>: the cache rows before the ones the batch reads hold NaN, so a kernel that reads
+/// one shows it.</summary>
+public abstract class WindowedAttentionChecks(DeviceFixture fixture, ITestOutputHelper output)
+{
+    /// <summary>Window, first position and tokens: a batch the window does not reach, reaches inside, on its edge and
+    /// left behind; one token on both sides of the edge; a window over several key chunks, and a batch longer than
+    /// it.</summary>
+    private static readonly (int Window, int Pos0, int N)[] Batches =
+    [
+        (48, 0, 40), (48, 0, 130), (48, 47, 1), (48, 48, 1), (48, 200, 1), (48, 47, 70), (48, 200, 7), (48, 203, 64),
+        (1, 5, 20), (300, 1100, 150), (1100, 1500, 90), (2048, 2500, 70),
+    ];
+
+    private enum Path
+    {
+        PerHead,
+        Grouped,
+        Tiled,
+        DirectML,
+    }
+
+    [SkippableTheory]
+    [InlineData(32, 2, 128)] // Muse Glimmer
+    [InlineData(4, 2, 64)]
+    public void PerHead(int nHead, int nKv, int hd) => Check(Path.PerHead, nHead, nKv, hd);
+
+    [SkippableTheory]
+    [InlineData(8, 2, 128)]
+    [InlineData(16, 2, 256)]
+    public void Grouped(int nHead, int nKv, int hd) => Check(Path.Grouped, nHead, nKv, hd);
+
+    [SkippableTheory]
+    [InlineData(32, 2, 128)]
+    [InlineData(8, 2, 128)]
+    [InlineData(4, 2, 64)]
+    public void Tiled(int nHead, int nKv, int hd) => Check(Path.Tiled, nHead, nKv, hd);
+
+    [SkippableTheory]
+    [InlineData(32, 2, 128)]
+    [InlineData(4, 2, 64)]
+    public void DirectML(int nHead, int nKv, int hd)
+    {
+        string? unsupported = DmlAttention.Unsupported(fixture.Require(), nHead, nKv, hd);
+        Skip.If(unsupported is not null, unsupported);
+        Check(Path.DirectML, nHead, nKv, hd);
+    }
+
+    /// <summary>Muse Glimmer's largest scores: q_norm is 3.87, so a query that points where its key does scores
+    /// 3.87 sqrt(head_dim), 43.8 at 128. exp of that is past fp16, in which DirectML's softmax computes.</summary>
+    [SkippableFact]
+    public void DirectMLTakesTheLargestScores()
+    {
+        const int nHead = 32, nKv = 2, hd = 128;
+        string? unsupported = DmlAttention.Unsupported(fixture.Require(), nHead, nKv, hd);
+        Skip.If(unsupported is not null, unsupported);
+        GpuDevice gpu = fixture.Require();
+        using var dml = new DmlAttention(gpu, nHead, nKv, hd, new DmlAttentionOptions { MinKeys = 1 });
+        var kernels = new GpuKernels(gpu, KernelPaths.Defaults(gpu.Caps) with
+        {
+            PrefillAttention = PrefillAttentionPath.Dml,
+            DmlAttentionMinKeys = 1,
+        }) { DmlAttention = dml };
+        double err = Run(kernels, 48, 200, 128, nHead, nKv, hd, out bool usedDml, out _, aligned: true);
+        output.WriteLine($"rel err {err:E2}");
+        Assert.True(usedDml);
+        Assert.True(err < 2e-3, $"{err}");
+    }
+
+    private void Check(Path path, int nHead, int nKv, int hd)
+    {
+        GpuDevice gpu = fixture.Require();
+        var kernels = new GpuKernels(gpu, KernelPaths.Defaults(gpu.Caps) with
+        {
+            TiledAttention = path == Path.Tiled ? TiledAttentionMode.On : TiledAttentionMode.Off,
+            PrefillAttention = path == Path.DirectML ? PrefillAttentionPath.Dml : PrefillAttentionPath.Own,
+            DmlAttentionMinKeys = 1,
+        }) { GroupedAttention = path == Path.Grouped };
+        using DmlAttention? dml = path == Path.DirectML
+            ? new DmlAttention(gpu, nHead, nKv, hd, new DmlAttentionOptions { MinKeys = 1 })
+            : null;
+        kernels.DmlAttention = dml;
+        int checkedBatches = 0;
+        foreach ((int window, int pos0, int n) in Batches)
+        {
+            if (path == Path.DirectML && n < DmlAttention.MinQueries)
+            {
+                continue;
+            }
+            // Slices small enough to split the longest batches: each takes its own part of the cache.
+            foreach (long budget in new[] { GpuKernels.DefaultAttentionWorkBudget, 20L * window * nHead })
+            {
+                double err = Run(kernels.With(kernels.Paths with { AttentionWorkBudget = budget }), window, pos0, n, nHead, nKv, hd,
+                    out bool usedDml, out int passes);
+                output.WriteLine($"{path} {nHead}/{nKv}x{hd}, window {window}, {n} at {pos0}: {passes} passes, rel err {err:E2}");
+                Assert.Equal(path == Path.DirectML, usedDml);
+                // DirectML computes in fp16.
+                Assert.True(err < (usedDml ? 2e-3 : 1e-5), $"window {window}, {n} at {pos0}: rel err {err}");
+                checkedBatches++;
+            }
+        }
+        Assert.True(checkedBatches > 5);
+    }
+
+    private static double Run(GpuKernels kernels, int window, int pos0, int n, int nHead, int nKv, int hd, out bool usedDml,
+        out int passes, bool aligned = false)
+    {
+        // DirectML's passes take 128 or 256 rows: the buffers have them.
+        const int rows = 256;
+        GpuDevice gpu = kernels.Device;
+        int qDim = nHead * hd, kvDim = nKv * hd, len = pos0 + n, capacity = (len + 3) / 4 * 4;
+        var rng = new Random(window * 31 + pos0 + n);
+        float[] q = CheckData.Floats(rows * qDim, rng, 3f);
+        (float[] k, ushort[] kHalf) = CheckData.HalfFloats(capacity * kvDim, rng);
+        (float[] v, ushort[] vHalf) = CheckData.HalfFloats(capacity * kvDim, rng);
+        if (aligned)
+        {
+            // Unit-RMS keys, and each token's queries along its own key.
+            for (int i = 0; i < k.Length; i += hd)
+            {
+                float norm = MathF.Sqrt(hd) / MathF.Sqrt(TensorPrimitives.SumOfSquares(k.AsSpan(i, hd)));
+                for (int d = i; d < i + hd; d++)
+                {
+                    kHalf[d] = BitConverter.HalfToUInt16Bits((Half)(k[d] * norm));
+                    k[d] = (float)BitConverter.UInt16BitsToHalf(kHalf[d]);
+                }
+            }
+            for (int i = 0; i < n * qDim; i++)
+            {
+                int t = i / qDim, h = i % qDim / hd;
+                q[i] = 3.87f * k[(pos0 + t) * kvDim + h / (nHead / nKv) * hd + i % hd];
+            }
+        }
+        double[] want = Reference.Attention(q, k, v, n, pos0, nHead, nKv, hd, window: window);
+        // DirectML's cache range starts at a multiple of 4 rows.
+        int unread = Math.Max(0, pos0 - (window - 1)) / 4 * 4;
+        kHalf.AsSpan(0, unread * kvDim).Fill(0x7E00);
+        vHalf.AsSpan(0, unread * kvDim).Fill(0x7E00);
+        int slots = Math.Max(65536, rows * nHead);
+        using GpuBuffer qb = GpuTestData.Buffer<float>(gpu, q, "q", extra: 0);
+        using GpuBuffer kb = GpuTestData.Buffer<ushort>(gpu, kHalf, "k", extra: 0);
+        using GpuBuffer vb = GpuTestData.Buffer<ushort>(gpu, vHalf, "v", extra: 0);
+        using GpuBuffer o = gpu.CreateBuffer((ulong)(rows * qDim) * 4, GpuBufferKind.Device, "o");
+        using GpuBuffer partials = gpu.CreateBuffer(GpuKernels.AttentionPartialBytes(slots, hd), GpuBufferKind.Device, "partials");
+        kernels.Attention(qb, kb, vb, o, partials, slots, n, pos0, nHead, nKv, hd, window);
+        (usedDml, passes) = (kernels.LastAttentionUsedDml, kernels.LastAttentionPasses);
+        return CheckData.RelError(GpuTestData.Read(gpu, o, n * qDim), want);
+    }
+}
+
+/// <summary><see cref="WindowedAttentionChecks"/> on the hardware GPU.</summary>
+[Collection("gpu")]
+[Trait("Category", "Gpu")]
+public class WindowedAttentionGpuTests(GpuFixture fixture, ITestOutputHelper output) : WindowedAttentionChecks(fixture, output);
+
+/// <summary><see cref="WindowedAttentionChecks"/> on WARP: 4-lane waves, UMA (<see cref="WarpGate"/>).</summary>
+[Collection("warp")]
+[Trait("Category", "Warp")]
+[Trait("Category", "Slow")]
+public class WindowedAttentionWarpTests(WarpFixture fixture, ITestOutputHelper output) : WindowedAttentionChecks(fixture, output);
+
+/// <summary>The synthetic Muse Glimmer models with layers on the GPU, in each attention path, against llama.cpp.</summary>
+public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHelper output)
+{
+    private const string Auto = "auto", Tiled = "tiled", PerHead = "per-head", Dml = "dml";
+
+    private Engine Load(string model, int batch, int gpuLayers = -1, string path = Auto)
+    {
+        fixture.Require();
+        return Engine.Load(SyntheticModels.All[model](), new EngineOptions
+        {
+            Context = 256,
+            Device = ComputeDevice.Gpu,
+            AdapterIndex = fixture.AdapterIndex,
+            Log = output.WriteLine,
+            Debug = new DebugOptions
+            {
+                PrefillBatch = batch,
+                GpuLayers = gpuLayers < 0 ? null : gpuLayers,
+                TiledAttention = path switch
+                {
+                    Tiled => TiledAttentionMode.On,
+                    PerHead => TiledAttentionMode.Off,
+                    _ => TiledAttentionMode.Auto,
+                },
+                DmlAttentionMinKeys = path == Dml ? 1 : null,
+                Kernels = path == Auto
+                    ? []
+                    : [new KernelForce(AttnPrefillSelector.SelectorId, path == Dml ? AttnPrefillSelector.Dml : AttnPrefillSelector.Own)],
+            },
+        });
+    }
+
+    public static TheoryData<string, int, int, string> Cases
+    {
+        get
+        {
+            var data = new TheoryData<string, int, int, string>();
+            foreach ((string quantized, int layers) in new[] { ("muse-glimmer", 8), ("muse-glimmer-grouped", 4) })
+            {
+                string model = quantized + "-f32";
+                foreach (int batch in new[] { 1, 7, 64, 256 })
+                {
+                    data.Add(quantized, batch, -1, Auto);
+                    data.Add(model, batch, -1, Auto);
+                    data.Add(model, batch, layers / 2, Auto);
+                    data.Add(model, batch, -1, Tiled);
+                    data.Add(model, batch, -1, PerHead);
+                }
+                data.Add(model, 64, 0, Auto);
+                // Its passes take at least 128 rows (DmlAttention.RowFloor); the second batch starts past the window.
+                data.Add(model, 128, -1, Dml);
+                data.Add(model, 256, -1, Dml);
+            }
+            return data;
+        }
+    }
+
+    [SkippableTheory]
+    [MemberData(nameof(Cases))]
+    public void TeacherForcedLogits(string model, int batch, int gpuLayers, string path)
+    {
+        using Engine engine = Load(model, batch, gpuLayers, path);
+        Assert.Equal(gpuLayers < 0 ? engine.Config.LayerCount : gpuLayers, engine.Placement?.GpuLayers ?? 0);
+        DmlAttention? dml = path == Dml ? engine.Model.Owned.OfType<GpuBackend>().Single().Kernels.DmlAttention : null;
+        if (path == Dml)
+        {
+            Skip.If(dml is null, "no DirectML attention on this device");
+        }
+        // Batches this small run as matvecs, which do not round the activations: they give the F32 weights' logits.
+        string reference = batch <= GpuKernels.MatVecMaxRows && !model.EndsWith("-f32", StringComparison.Ordinal)
+            ? model + "-f32"
+            : model;
+        ParityReport r = LogitsParity.Compare(engine, MuseGlimmerTests.Reference(reference));
+        output.WriteLine($"{model}, batches of {batch}, {engine.DeviceSummary}, {path}: {r}");
+        // DirectML computes the attention in fp16.
+        (path == Dml ? new ParityBounds(MinTop1: 0.995, MaxMeanKl: 4e-5, MaxMedianKl: 5e-6) : MuseGlimmerTests.Bounds(reference))
+            .Check(r);
+        if (dml is not null)
+        {
+            Assert.True(dml.Enabled, dml.DisabledReason);
+            Assert.True(dml.Passes >= 8 * (256 / batch) * engine.Config.LayerCount, $"{dml.Passes} DirectML passes");
+        }
+    }
+
+    /// <summary>A conversation three windows long, rewound to half a window and continued, gives the bits of one that
+    /// never went further: the window is a view of the cache, which keeps every row.</summary>
+    [SkippableTheory]
+    [InlineData("muse-glimmer", SyntheticModels.MuseWindow)]
+    [InlineData("muse-glimmer-grouped", SyntheticModels.MuseGroupedWindow)]
+    public void RewindsBehindTheWindow(string model, int window)
+    {
+        using Engine engine = Load(model, 64);
+        var rng = new Random(5);
+        int[] tokens = Enumerable.Range(0, 3 * window).Select(_ => rng.Next(256)).ToArray();
+        int[] other = Enumerable.Range(0, 2 * window).Select(_ => rng.Next(256)).ToArray();
+        int kept = window / 2;
+        float[] Continue(Session s) => [.. s.EvalAll(other.AsSpan(0, window)), .. s.Eval(other.AsSpan(window, 1)), .. s.EvalAll(other.AsSpan(window + 1))];
+
+        float[] rewound, fresh;
+        using (Session s = engine.CreateSession())
+        {
+            s.Eval(tokens.AsSpan(0, kept));
+            foreach (int t in tokens.AsSpan(kept))
+            {
+                s.Eval([t]);
+            }
+            s.Kv.Truncate(kept);
+            Assert.Equal(kept, s.Kv.Length);
+            rewound = Continue(s);
+        }
+        using (Session s = engine.CreateSession())
+        {
+            s.Eval(tokens.AsSpan(0, kept));
+            fresh = Continue(s);
+        }
+        Assert.Equal(fresh, rewound);
+    }
+}
+
+/// <summary><see cref="MuseGlimmerGpuChecks"/> on the hardware GPU.</summary>
+[Collection("gpu")]
+[Trait("Category", "Gpu")]
+public class MuseGlimmerGpuTests(GpuFixture fixture, ITestOutputHelper output) : MuseGlimmerGpuChecks(fixture, output);
+
+/// <summary><see cref="MuseGlimmerGpuChecks"/> on WARP: 4-lane waves, UMA (<see cref="WarpGate"/>).</summary>
+[Collection("warp")]
+[Trait("Category", "Warp")]
+[Trait("Category", "Slow")]
+public class MuseGlimmerWarpTests(WarpFixture fixture, ITestOutputHelper output) : MuseGlimmerGpuChecks(fixture, output);

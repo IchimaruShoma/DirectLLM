@@ -2,6 +2,7 @@
 // One group of 256 threads per row; dim must be a multiple of 4.
 // Define GROUPS (> 1): grouped norm of Qwen4's hyper-connection streams, row i uses w[(i % GROUPS) * dim ..]
 // (w is [GROUPS][dim]).
+// Define ADD (1): Y += instead of Y = (a post norm folds its block's output into the residual); X and Y are distinct.
 // Constants: dim, eps (float bits), row0. Grid: (rows, 1, 1).
 // Bindings: t0 = X fp32 [*][dim], t1 = w fp32 [dim] (or [GROUPS][dim]), u0 = Y fp32 [rows][dim].
 #include "common.hlsl"
@@ -53,6 +54,10 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
     {
         float4 v = asfloat(X.Load4(in_base + j * 4u));
         float4 w = asfloat(Wn.Load4(w_base + j * 4u));
-        Y.Store4(out_base + j * 4u, asuint(v * scale * w));
+        float4 y = v * scale * w;
+#if defined(ADD) && ADD
+        y += asfloat(Y.Load4(out_base + j * 4u));
+#endif
+        Y.Store4(out_base + j * 4u, asuint(y));
     }
 }

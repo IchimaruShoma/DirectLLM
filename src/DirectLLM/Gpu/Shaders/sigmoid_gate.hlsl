@@ -1,7 +1,8 @@
 // Output gate of Qwen3.5's gated attention: A[t][h * HD + j] *= sigmoid(QG[t][h * 2 HD + HD + j]), where QG is
 // the [q | gate] projection (per head HD q floats, then HD gate floats). 256 threads x 4 elements per group.
+// Define SEPARATE (1): the gate is a projection of its own, laid out as A: A[t][i] *= sigmoid(QG[t][i]).
 // Constants: count (n * q_dim, a multiple of 4), q_dim, hd (a multiple of 4), groups_x.
-// Bindings: t0 = QG fp32 [n][2 * q_dim], u0 = A fp32 [n][q_dim].
+// Bindings: t0 = QG fp32 [n][2 * q_dim] (SEPARATE: [n][q_dim]), u0 = A fp32 [n][q_dim].
 #include "common.hlsl"
 
 cbuffer Constants : register(b0)
@@ -23,11 +24,16 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
     {
         return;
     }
+#if defined(SEPARATE) && SEPARATE
+    uint at = i;
+#else
     uint t = i / q_dim;
     uint w = i % q_dim;
     uint h = w / hd;
     uint j = w % hd;
-    float4 g = asfloat(QG.Load4((t * 2u * q_dim + h * 2u * hd + hd + j) * 4u));
+    uint at = t * 2u * q_dim + h * 2u * hd + hd + j;
+#endif
+    float4 g = asfloat(QG.Load4(at * 4u));
     float4 a = asfloat(A.Load4(i * 4u));
     A.Store4(i * 4u, asuint(a / (1.0 + exp(-g))));
 }

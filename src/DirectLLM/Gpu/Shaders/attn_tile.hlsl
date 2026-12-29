@@ -18,11 +18,14 @@
 //     broadcast V reads per key), and the running sum l of its row.
 // Causal skipping: a group whose chunk starts past the tile's last position runs no tile and writes an empty partial
 // (m = -1e30, l = 0, o = 0), which attn_combine.hlsl weighs by 0.
+// With WINDOW a token attends to the last `window` slots up to its own: the group starts at the first of them its
+// tile's first token reads, and each row masks the keys before its own.
 // Keys past the chunk end repeat the last key and get p = 0. Every row of a tile gets its own causal limit or mask.
 // Define HD (head dim), G (query heads per KV head), TQ (tokens per tile), TK (keys per staged tile), SK (threads per
-// row), DS (dim slices in the scores), WAVE (0: unpinned; 4..128: [WaveSize(WAVE)]
+// row), DS (dim slices in the scores), WINDOW (0 or 1), WAVE (0: unpinned; 4..128: [WaveSize(WAVE)]
 // under cs_6_6, a pin for speed only, nothing depends on it). THREADS = TQ * G * SK.
-// Constants: n_head, kv_dim, q_dim, chunk_len (a multiple of TK), n_chunks, scale (float bits), n_tokens, pos0.
+// Constants: n_head, kv_dim, q_dim, chunk_len (a multiple of TK), n_chunks, scale (float bits), n_tokens, pos0,
+// window (WINDOW).
 // Grid: (n_kv, n_chunks, ceil(n_tokens / TQ)).
 // Bindings: t0 = Q fp32 [n][q_dim], t1 = K cache fp16 [slots][kv_dim], t2 = V cache fp16;
 // u0 = partials fp32 [n][n_head][n_chunks][HD + 2] (o[HD], m, l).
@@ -33,6 +36,9 @@
 #endif
 #ifndef WAVE
 #define WAVE 0
+#endif
+#ifndef WINDOW
+#define WINDOW 0
 #endif
 #ifndef DOT2
 #define DOT2 0
@@ -85,7 +91,18 @@ cbuffer Constants : register(b0)
     uint scale_bits;
     uint n_tokens;
     uint pos0;
+#if WINDOW
+    uint window;
+#endif
 };
+
+#if WINDOW
+// The first key the query at position `last` reads.
+uint first_key(uint last)
+{
+    return last + 1u > window ? last + 1u - window : 0u;
+}
+#endif
 
 ByteAddressBuffer Q : register(t0);
 ByteAddressBuffer KC : register(t1);
@@ -162,6 +179,10 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
     uint t_last = min(t0 + TQ, n_tokens) - 1u;
     uint end = min(start + chunk_len, pos0 + t_last + 1u);
     uint row_end = min(end, pos0 + t + 1u);
+#if WINDOW
+    start = max(start, first_key(pos0 + t0));
+    uint row_start = first_key(pos0 + t);
+#endif
 
     float m = NEG_BIG;
     float l = 0;
@@ -264,6 +285,9 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
             {
                 uint key = j + SK * k4;
                 bool ok = j0 + key < row_end;
+#if WINDOW
+                ok = ok && j0 + key >= row_start;
+#endif
                 sv[k4] = ok ? sv[k4] : NEG_BIG;
                 lmax = max(lmax, sv[k4]);
             }

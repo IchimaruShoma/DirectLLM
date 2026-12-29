@@ -21,14 +21,23 @@ internal sealed partial class GpuKernels
     /// Device loss, running out of video memory and failures outside DirectML (submits, own dispatches) are not
     /// caught.</summary>
     private bool TryDmlAttention(GpuBufferRange q, GpuBufferRange kCache, GpuBufferRange vCache,
-        GpuBufferRange output, int n, int pos0, int nHead, int nKv, int hd)
+        GpuBufferRange output, int n, int pos0, int nHead, int nKv, int hd, int window)
     {
-        if (DmlAttention is not { } dml || !dml.Applies(n, pos0) || nKv <= 0 || nHead % nKv != 0 ||
-            hd is not (64 or 128 or 256))
+        if (nKv <= 0 || nHead % nKv != 0 || hd is not (64 or 128 or 256))
         {
             return false;
         }
         ulong qBytes = (ulong)nHead * (ulong)hd * 4, kvRow = (ulong)nKv * (ulong)hd * 2;
+        // With a window, the same problem on the rows from the first one the batch reads, rounded down to 4 so a context
+        // of a multiple of 4 leaves one (the mask kernel writes 4 keys per thread).
+        int first = WindowBase(pos0, window) / 4 * 4;
+        kCache = kCache.Slice((ulong)first * kvRow);
+        vCache = vCache.Slice((ulong)first * kvRow);
+        pos0 -= first;
+        if (DmlAttention is not { } dml || !dml.Applies(n, pos0))
+        {
+            return false;
+        }
         int rowsAvailable = (int)Math.Min(Math.Min(q.Length, output.Length) / qBytes, int.MaxValue);
         int capacity = (int)Math.Min(Math.Min(kCache.Length, vCache.Length) / kvRow, int.MaxValue);
         int end = pos0 + n;
@@ -85,7 +94,7 @@ internal sealed partial class GpuKernels
                 uint total = (uint)(((long)rows * keys / 4 + 255) / 256);
                 uint mx = Math.Min(total, 65535u);
                 _gpu.Dispatch(Kernel(KernelId.AttnMask), mx, (total + mx - 1) / mx, 1,
-                    [(uint)rows, (uint)keys, (uint)(pos0 + t0), mx], [], [mask]);
+                    [(uint)rows, (uint)keys, (uint)(pos0 + t0), mx, (uint)window], [], [mask]);
                 dml.Record(q.Slice((ulong)t0 * qBytes, (ulong)rows * qBytes), kCache.Slice(0, (ulong)keys * kvRow),
                     vCache.Slice(0, (ulong)keys * kvRow), output.Slice((ulong)t0 * qBytes, (ulong)rows * qBytes), mask,
                     rows, keys);

@@ -9,9 +9,11 @@
 //
 // Define HD (head dim: 64, 128 or 256). Define SPARSE (Qwen4 QSA): token t
 // attends to the slots SEL[t][0, CNT[t]) instead of [0, pos0 + t] (ds4
-// ds4_qwen4_cuda.cuh:132 attention), and chunks split that list.
+// ds4_qwen4_cuda.cuh:132 attention), and chunks split that list. Define WINDOW (a sliding window): token t attends
+// to the last `window` slots up to its own; a chunk wholly before them writes the empty partial (m = -1e30, l = 0),
+// which attn_combine.hlsl weighs by 0.
 // Constants: n_head, group (= n_head / n_kv), pos0, kv_dim, q_dim, chunk_len,
-// n_chunks, scale (float bits), sel_stride (SPARSE). Grid: (n_head, n_chunks, n_tokens).
+// n_chunks, scale (float bits), sel_stride (SPARSE), window (WINDOW). Grid: (n_head, n_chunks, n_tokens).
 // Bindings: t0 = Q fp32 [n][q_dim], t1 = K cache fp16 [slots][kv_dim],
 // t2 = V cache fp16, t3 = SEL uint [n][sel_stride], t4 = CNT uint [n] (SPARSE),
 // u0 = partials fp32 [n][n_head][n_chunks][HD + 2] (o[HD], m, l).
@@ -43,6 +45,9 @@ cbuffer Constants : register(b0)
     uint n_chunks;
     uint scale_bits;
     uint sel_stride;
+#if defined(WINDOW) && WINDOW
+    uint window;
+#endif
 };
 
 ByteAddressBuffer Q : register(t0);
@@ -110,6 +115,9 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
 #endif
     uint start = c * chunk_len;
     uint end = min(start + chunk_len, len);
+#if defined(WINDOW) && WINDOW
+    start = max(start, len > window ? len - window : 0u);
+#endif
     uint out_base = (((t * n_head + h) * n_chunks) + c) * (HD + 2u) * 4u;
     float scale = asfloat(scale_bits);
 

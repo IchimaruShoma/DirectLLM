@@ -118,7 +118,6 @@ internal sealed partial class ShaderCompiler
         };
         AddDefines(arguments, defines);
 
-        (int constants, int srvs, int uavs) = ParseBindings(Preprocess(source, defines) ?? source);
         string key = HashKey(source, arguments);
         string? cachePath = string.IsNullOrEmpty(CacheDirectory) ? null : Path.Combine(CacheDirectory, key + ".dxil");
         lock (EntryLocks.GetOrAdd(cachePath ?? key, _ => new object()))
@@ -136,7 +135,7 @@ internal sealed partial class ShaderCompiler
                 if (cached is not null && LooksLikeDxil(cached))
                 {
                     Interlocked.Increment(ref _cacheHits);
-                    return new CompiledShader(file, cached, true, cachePath, constants, srvs, uavs);
+                    return Described(cached, fromCache: true);
                 }
                 // Corrupt, truncated or unreadable: drop it and compile again.
                 Invalidate(cachePath);
@@ -179,7 +178,14 @@ internal sealed partial class ShaderCompiler
                     }
                 }
             }
-            return new CompiledShader(file, bytecode, false, cachePath, constants, srvs, uavs);
+            return Described(bytecode, fromCache: false);
+        }
+
+        // Only for a kernel that compiles: a source the preprocessor rejects has no layout, and dxc says why.
+        CompiledShader Described(byte[] code, bool fromCache)
+        {
+            (int constants, int srvs, int uavs) = ParseBindings(Preprocess(source, defines) ?? source);
+            return new CompiledShader(file, code, fromCache, cachePath, constants, srvs, uavs);
         }
     }
 

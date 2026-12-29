@@ -212,7 +212,7 @@ public class GpuBlockTests(GpuFixture fixture, ITestOutputHelper output)
         using var cpu = new CpuBackend(c, 4);
         using var gpu = new GpuBackend(device, c, 40, ModelArchitectures.Of(c).GpuScratch(c), ownsDevice: false);
         using var cpuHead = new CpuOutputHead(cpu, f);
-        using var gpuHead = new GpuOutputHead(gpu, f);
+        using var gpuHead = new GpuOutputHead(gpu, cpu.Pool, f);
         HiddenState h = RandomHidden(40, c.EmbeddingLength, 5);
         int[] rows = [39, 0, 1, 2, 7, 8, 30, 31, 32, 33, 34, 35, 36, 37, 38, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
         var expected = new float[rows.Length * c.VocabSize];

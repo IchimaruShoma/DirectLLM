@@ -148,7 +148,9 @@ internal static partial class PlacementSolver
                 return 0;
             }
             bool sparse = c.Qwen4 is { } q && q.IsQsa(layer) && mid > q.SparseFrom;
-            PrefillAttentionKernel kernel = AttentionKernelOf(c, paths, n, p0 + n, sparse);
+            // The kernels see the rows a sliding window leaves the batch (GpuKernels.Attention).
+            int seen = c.WindowOf(layer) is > 0 and int window ? Math.Min(p0, window - 1) + n : p0 + n;
+            PrefillAttentionKernel kernel = AttentionKernelOf(c, paths, n, seen, sparse);
             double flops = n * qFlopsPerKey * keys, indexer = 0;
             if (sparse)
             {
@@ -161,7 +163,7 @@ internal static partial class PlacementSolver
             // kernel= key forces it), so it is priced at the share of the own kernel it replaces.
             if (kernel == PrefillAttentionKernel.DirectML)
             {
-                kernel = PrefillAttention.OwnKernelFor(c.HeadCount, c.HeadCountKv, c.HeadDim, n, p0 + n, paths.TiledAttention);
+                kernel = PrefillAttention.OwnKernelFor(c.HeadCount, c.HeadCountKv, c.HeadDim, n, seen, paths.TiledAttention);
             }
             return flops / (calibrated * k.AttentionShare(kernel, c.HeadDim, c.HeadCount / Math.Max(1, c.HeadCountKv))) +
                    indexer;

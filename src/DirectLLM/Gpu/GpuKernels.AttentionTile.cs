@@ -58,13 +58,13 @@ internal sealed partial class GpuKernels
 
     /// <summary>attn_tile.hlsl for the shape, pinned to <paramref name="wave"/> lanes (cs_6_6) when not 0; a pin the
     /// driver rejects falls back to the unpinned kernel (it has no wave intrinsics, so the result is the same).</summary>
-    private ComputeKernel TileKernelBuild(int hd, int g, int wave, AttnTileConfig config)
+    private ComputeKernel TileKernelBuild(int hd, int g, int wave, AttnTileConfig config, AttentionKeys keys)
     {
-        Dictionary<string, string> defines = Defines([("HD", hd), ("G", g), .. config.Defines()]);
+        Dictionary<string, string> defines = WithKeys(Defines([("HD", hd), ("G", g), .. config.Defines()]), keys);
         return PinnedKernel("attn_tile.hlsl", defines, wave, config.Profile);
     }
 
-    private ComputeKernel TileKernel(int hd, int g, AttnTileConfig config)
+    private ComputeKernel TileKernel(int hd, int g, AttnTileConfig config, AttentionKeys keys)
     {
         if (config.Dot2 && !AttnTileConfig.SupportsDot2(_gpu.Caps))
         {
@@ -74,17 +74,19 @@ internal sealed partial class GpuKernels
         {
             throw new ArgumentException($"attn_tile: {config} for head dim {hd}, group {g}: {reason}");
         }
-        return Kernel(KernelId.AttnTile, hd, g, TiledAttentionWave, config.Pack());
+        return Kernel(KernelId.AttnTile, hd, g, TiledAttentionWave, config.Pack(), (int)keys);
     }
 
-    /// <summary>One causal pass of <see cref="Attention"/> through attn_tile.hlsl.</summary>
+    /// <summary>One pass of <see cref="Attention"/> through attn_tile.hlsl. <paramref name="extra"/>: the constant of the
+    /// variant <paramref name="keys"/>, if it has one.</summary>
     private void TiledAttentionPass(GpuBufferRange q, GpuBufferRange kCache, GpuBufferRange vCache,
-        GpuBufferRange output, GpuBufferRange partials, int maxSlots, int n, int pos0, int nHead, int nKv, int hd)
+        GpuBufferRange output, GpuBufferRange partials, int maxSlots, int n, int pos0, int nHead, int nKv, int hd,
+        AttentionKeys keys, ReadOnlySpan<uint> extra)
     {
         ulong qDim = (ulong)nHead * (ulong)hd, kvDim = (ulong)nKv * (ulong)hd;
         int lenMax = pos0 + n, g = nHead / nKv;
         AttnTileConfig config = TileConfig(nHead, nKv, hd);
-        ComputeKernel kernel = TileKernel(hd, g, config);
+        ComputeKernel kernel = TileKernel(hd, g, config, keys);
         (int chunkLen, int chunks) = TiledAttentionChunks(lenMax, n, nHead, nKv, config.TQ, maxSlots);
         q.Require((ulong)n * qDim * 4, "attention Q");
         kCache.Require((ulong)lenMax * kvDim * 2, "K cache");
@@ -97,7 +99,7 @@ internal sealed partial class GpuKernels
         using GpuDevice.TimingScope region = Region("attention.tile");
         _gpu.Dispatch(kernel, (uint)nKv, (uint)chunks, (uint)tiles,
             [(uint)nHead, (uint)kvDim, (uint)qDim, (uint)chunkLen, (uint)chunks,
-                BitConverter.SingleToUInt32Bits(scale), (uint)n, (uint)pos0],
+                BitConverter.SingleToUInt32Bits(scale), (uint)n, (uint)pos0, .. extra],
             [q, kCache, vCache], [part]);
         _gpu.Dispatch(Kernel(KernelId.AttnCombine, hd), (uint)nHead, (uint)n, 1,
             [(uint)nHead, (uint)chunks, (uint)qDim], [part], [output]);

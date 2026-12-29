@@ -135,7 +135,6 @@ public abstract class SyntheticModelChecks(DeviceFixture fixture, ITestOutputHel
     [MemberData(nameof(SyntheticModelTests.Models), MemberType = typeof(SyntheticModelTests))]
     public void GpuMatchesCpu(string model)
     {
-        Skip.If(model.StartsWith("muse-glimmer", StringComparison.Ordinal), "Muse Glimmer has no GPU blocks yet");
         fixture.Require();
         string path = SyntheticModels.All[model]();
         float[] Logits(ComputeDevice device)

@@ -76,21 +76,31 @@ public class MuseGlimmerTests(ITestOutputHelper output)
         Assert.Throws<NotSupportedException>(() => Config(b => b.Add(Arch + ".nextn_predict_layers", 1)));
     }
 
-    /// <summary>Until the GPU blocks exist, a GPU placement fails before anything is uploaded.</summary>
+    /// <summary>The manifest has the gate, in the stack a one-token step projects at once, and the post norms after their
+    /// blocks: the order the GPU blocks upload in.</summary>
     [Fact]
-    public void RejectsTheGpu()
+    public void DescribesTheGateAndThePostNorms()
     {
         using GgufFile f = GgufFile.Open(SyntheticModels.MuseGlimmer);
         (IModelArchitecture arch, ModelConfig c) = ModelArchitectures.Resolve(f);
         ModelManifest m = ModelManifest.Read(f, arch, c);
-        m.CheckGpu(f, 0, headOnGpu: false);
-        Assert.False(m.HeadGpuSupported(f));
-        var e = Assert.Throws<UnsupportedModelException>(() => m.CheckGpu(f, 1, headOnGpu: false));
-        Assert.Equal(ComputeDevice.Gpu, e.Device);
-        foreach (string tensor in new[] { "blk.0.attn_gate.weight", "blk.0.post_attention_norm.weight", "blk.0.post_ffw_norm.weight" })
-        {
-            Assert.Contains(m.Layers[0].Weights, w => w.Tensors.Contains(tensor));
-        }
+        m.CheckGpu(f, c.LayerCount, headOnGpu: true);
+        Assert.Equal(
+        [
+            "attn_norm", "attn_q_norm", "attn_k_norm", "attn_q", "attn_k", "attn_v", "attn_gate", "attn_output", "post_attention_norm",
+            "ffn_norm", "ffn_gate", "ffn_up", "ffn_down", "post_ffw_norm",
+        ], m.Layers[0].Weights.SelectMany(w => w.Tensors).Select(t => t["blk.0.".Length..^".weight".Length]));
+        Assert.Contains(m.Layers[0].Weights, w => w.Tensors.Count() == 4);
+        // The prefill stream records Qwen3's blocks.
+        Assert.Equal(0ul, m.Layers[0].StreamBytes);
+    }
+
+    [Fact]
+    public void DecodeReadsTheWindowOfASlidingLayer()
+    {
+        ModelConfig c = Config();
+        double Rows(int layer, int keys) => PlacementSolver.DecodeAttentionBytes(c, layer, keys, onGpu: false) / (c.KvDim * 4);
+        Assert.Equal((10, SyntheticModels.MuseWindow, 100), (Rows(0, 10), Rows(0, 100), Rows(3, 100)));
     }
 
     // ------------------------------------------------------------------ parts
@@ -116,24 +126,8 @@ public class MuseGlimmerTests(ITestOutputHelper output)
         float[] k = QuantRandom.Floats(len * kvDim, rng), v = QuantRandom.Floats(len * kvDim, rng);
         float[] q = QuantRandom.Floats(n * qDim, rng, 3f);
         // The cache keeps fp16.
-        double[] kd = k.Select(x => (double)(Half)x).ToArray(), vd = v.Select(x => (double)(Half)x).ToArray();
-        var want = new float[n * qDim];
-        for (int t = 0; t < n; t++)
-        {
-            int last = pos0 + t, first = Math.Max(0, last - (window - 1));
-            for (int h = 0; h < nHead; h++)
-            {
-                int kvh = h / (nHead / nKv) * hd;
-                double[] score = Enumerable.Range(first, last - first + 1).Select(j => Enumerable.Range(0, hd)
-                    .Sum(d => q[t * qDim + h * hd + d] * kd[j * kvDim + kvh + d]) / Math.Sqrt(hd)).ToArray();
-                double max = score.Max(), sum = score.Sum(s => Math.Exp(s - max));
-                for (int d = 0; d < hd; d++)
-                {
-                    want[t * qDim + h * hd + d] = (float)score
-                        .Select((s, i) => Math.Exp(s - max) / sum * vd[(first + i) * kvDim + kvh + d]).Sum();
-                }
-            }
-        }
+        float[] Halves(float[] x) => x.Select(e => (float)(Half)e).ToArray();
+        double[] want = Runtime.Selection.Reference.Attention(q, Halves(k), Halves(v), n, pos0, nHead, nKv, hd, window: window);
 
         using var pool = new CpuThreadPool(threads);
         using var kv = new CpuKvLayer(capacity, kvDim);
@@ -148,7 +142,7 @@ public class MuseGlimmerTests(ITestOutputHelper output)
             }
             for (int i = 0; i < got.Length; i++)
             {
-                Assert.True(MathF.Abs(got[i] - want[i]) < 2e-6f, $"grouped {grouped}, value {i}: {got[i]} vs {want[i]}");
+                Assert.True(Math.Abs(got[i] - want[i]) < 2e-6, $"grouped {grouped}, value {i}: {got[i]} vs {want[i]}");
             }
         }
     }

@@ -33,7 +33,7 @@ internal abstract class QwenArchitecture : IModelArchitecture
         new CpuEmbedding(b.File, b.Cpu.Lora?.Lookup("token_embd.weight"));
 
     public virtual IOutputHead CreateHead(BlockBuild b, bool onGpu) =>
-        onGpu ? new GpuOutputHead(b.RequireGpu(), b.File) : new CpuOutputHead(b.Cpu, b.File);
+        onGpu ? new GpuOutputHead(b.RequireGpu(), b.Cpu.Pool, b.File) : new CpuOutputHead(b.Cpu, b.File);
 
     /// <summary>The FFN norm of the residual (<see cref="FfnNormRouterInput"/>): the pre-norm FFN's own router
     /// input.</summary>
@@ -271,7 +271,7 @@ internal sealed class Qwen4Architecture : QwenArchitecture
     public override double CpuExpertLayerSeconds => 40e-6;
 
     public override IOutputHead CreateHead(BlockBuild b, bool onGpu) =>
-        onGpu ? GpuOutputHead.HyperConnection(b.RequireGpu(), b.File) : CpuOutputHead.HyperConnection(b.Cpu, b.File);
+        onGpu ? GpuOutputHead.HyperConnection(b.RequireGpu(), b.Cpu.Pool, b.File) : CpuOutputHead.HyperConnection(b.Cpu, b.File);
 
     /// <summary>The nextn.hc_head_ mixer over the hc streams; the chained feature is the layer's residual.</summary>
     public override ICpuHeadNorm CreateMtpHeadNorm(CpuBackend b, GgufFile f) =>

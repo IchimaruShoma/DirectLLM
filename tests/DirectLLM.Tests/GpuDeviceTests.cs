@@ -387,7 +387,8 @@ public unsafe class GpuDeviceTests(GpuFixture fixture, ITestOutputHelper output)
         }
 
         using var gpuSmall = new GpuBackend(gpu, small, 4, ModelArchitectures.Of(small).GpuScratch(small), ownsDevice: false);
-        using var head = new GpuOutputHead(gpuSmall, file);
+        using var pool = new CpuThreadPool(4);
+        using var head = new GpuOutputHead(gpuSmall, pool, file);
         float[] gpuCut = new float[m * small.VocabSize];
         head.Logits(hidden, [0, 1], gpuCut);
         double err = ErrorMetrics.MaxRel(gpuCut, cut);

@@ -145,19 +145,20 @@ internal sealed partial class GpuKernels
         SimulateKv(kCache, vCache, n, pos0, nKv, hd);
     }
 
-    /// <summary>A[t, h * hd + j] *= sigmoid(QG[t, h * 2 hd + hd + j]) for <paramref name="n"/> tokens.</summary>
-    public void SigmoidGate(GpuBufferRange qg, GpuBufferRange a, int n, int qDim, int hd)
+    /// <summary>A[t, h * hd + j] *= sigmoid(QG[t, h * 2 hd + hd + j]) for <paramref name="n"/> tokens;
+    /// <paramref name="separate"/>: the gate is a projection of its own, A[t, i] *= sigmoid(QG[t, i]).</summary>
+    public void SigmoidGate(GpuBufferRange qg, GpuBufferRange a, int n, int qDim, int hd, bool separate = false)
     {
         if (n <= 0 || hd <= 0 || hd % 4 != 0 || qDim % hd != 0)
         {
             throw new ArgumentException($"sigmoid_gate: n {n}, q_dim {qDim}, head_dim {hd}");
         }
         ulong count = (ulong)n * (ulong)qDim;
-        qg.Require(count * 8, "sigmoid_gate QG");
+        qg.Require(count * (separate ? 4u : 8u), "sigmoid_gate QG");
         a.Require(count * 4, "sigmoid_gate A");
         (uint gx, uint gy) = Grid2((uint)((count / 4 + 255) / 256));
         using GpuDevice.TimingScope region = Region("sigmoid_gate");
-        _gpu.Dispatch(Kernel(KernelId.SigmoidGate), gx, gy, 1, [(uint)count, (uint)qDim, (uint)hd, gx], [qg], [a]);
+        _gpu.Dispatch(Kernel(KernelId.SigmoidGate, separate ? 1 : 0), gx, gy, 1, [(uint)count, (uint)qDim, (uint)hd, gx], [qg], [a]);
     }
 
     /// <summary>Shared-expert gate of Qwen3.5 MoE: g[t] *= sigmoid(x[t] . w) for the <paramref name="n"/> rows of

@@ -3,6 +3,8 @@
 // (attn.hlsl, ds4 ds4_qwen4_cuda.cuh:132). Two key sets:
 //  - dense (default): token t (position pos0 + t) attends to slots [0, pos0 + t], causal decode and prefill;
 //  - SPARSE (Qwen4 QSA): token t attends to its selected cells SEL[t][0, CNT[t]) (qsa_select.hlsl).
+// With WINDOW (dense only) token t attends to the last `window` slots up to its own; a chunk wholly before them writes
+// the empty partial (m = -1e30, l = 0), which attn_combine.hlsl weighs by 0.
 // Chunks split the key list as in attn.hlsl, whose partial results this writes in the same layout for
 // attn_combine.hlsl.
 // Per tile of TC = 32 keys (K and V rows staged in groupshared memory as fp16, rows padded by 16 bytes):
@@ -22,10 +24,10 @@
 // head and cell), against 0.8 for attn.hlsl SPARSE.
 // The cell splits (CS = 256 / HD) are added at the end; o and l rescale alike, so the order does not matter.
 // Keys past the chunk end repeat the last key and get p = 0.
-// Define HD (128 or 256), G (query heads per KV head: 4 or 8), SPARSE (0 or 1), WAVE (0 or 32), PIN (0, or with
-// WAVE = 0 a [WaveSize(PIN)] of 8, 16, 32 or 64 under cs_6_6, for speed only: the groupshared path runs).
+// Define HD (128 or 256), G (query heads per KV head: 4 or 8), SPARSE (0 or 1), WINDOW (0 or 1), WAVE (0 or 32),
+// PIN (0, or with WAVE = 0 a [WaveSize(PIN)] of 8, 16, 32 or 64 under cs_6_6, for speed only: the groupshared path runs).
 // Constants: n_head, kv_dim, q_dim, chunk_len (a multiple of 32), n_chunks, scale (float bits), sel_stride (SPARSE),
-// pos0 (dense). Grid: (n_kv, n_chunks, n_tokens). Bindings: t0 = Q fp32 [n][q_dim], t1 = K cache fp16
+// pos0 (dense), window (WINDOW). Grid: (n_kv, n_chunks, n_tokens). Bindings: t0 = Q fp32 [n][q_dim], t1 = K cache fp16
 // [slots][kv_dim], t2 = V cache fp16, t3 = SEL uint [n][sel_stride], t4 = CNT uint [n] (SPARSE),
 // u0 = partials fp32 [n][n_head][n_chunks][HD + 2] (o[HD], m, l).
 #include "common.hlsl"
@@ -46,6 +48,12 @@
 #define NEG_BIG (-1e30)
 #ifndef SPARSE
 #define SPARSE 0
+#endif
+#ifndef WINDOW
+#define WINDOW 0
+#endif
+#if WINDOW && SPARSE
+#error WINDOW is for the dense key set
 #endif
 #ifndef WAVE
 #define WAVE 0
@@ -70,6 +78,9 @@ cbuffer Constants : register(b0)
     uint scale_bits;
     uint sel_stride;
     uint pos0;
+#if WINDOW
+    uint window;
+#endif
 };
 
 ByteAddressBuffer Q : register(t0);
@@ -154,6 +165,9 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
 #endif
     uint start = c * chunk_len;
     uint end = min(start + chunk_len, len);
+#if WINDOW
+    start = max(start, len > window ? len - window : 0u);
+#endif
     float scale = asfloat(scale_bits);
 
     // Score role: head pair hp, cell lane cl (cells cl + 8k), part (8-dim blocks part + 8j).

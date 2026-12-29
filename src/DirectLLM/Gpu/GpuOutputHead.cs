@@ -1,3 +1,4 @@
+using DirectLLM.Cpu;
 using DirectLLM.Gguf;
 using DirectLLM.Model;
 
@@ -56,13 +57,15 @@ internal sealed class GpuHcHeadNorm(GpuBackend backend, GgufFile f, string prefi
 
 /// <summary>The output head on the GPU: the head norm (<see cref="IGpuHeadNorm"/>) and the output projection, only for
 /// the requested rows (the last token during prefill), in passes of <see cref="RowsPerPass"/>. Uses token_embd when
-/// output.weight is absent (tied). Waits for the logits.</summary>
+/// output.weight is absent (tied). Waits for the logits, then applies the family's <see cref="LogitTransform"/> on the
+/// CPU.</summary>
 internal sealed unsafe class GpuOutputHead : IOutputHead
 {
     /// <summary>Rows normalized and projected per pass (the planner sizes the head's buffers with it).</summary>
     public const int RowsPerPass = 32;
 
     private readonly GpuBackend _b;
+    private readonly CpuThreadPool _pool;
     private readonly IGpuHeadNorm _headNorm;
     private readonly GpuWeight _w;
     private readonly GpuBuffer _normed;
@@ -70,15 +73,16 @@ internal sealed unsafe class GpuOutputHead : IOutputHead
     private readonly GpuBuffer _readback;
 
     /// <summary>Qwen3/3.5's head: output_norm, then the projection.</summary>
-    public GpuOutputHead(GpuBackend backend, GgufFile f) : this(backend, f, new GpuRmsHeadNorm(backend, f))
+    public GpuOutputHead(GpuBackend backend, CpuThreadPool pool, GgufFile f) : this(backend, pool, f, new GpuRmsHeadNorm(backend, f))
     {
     }
 
     /// <summary>A head over <paramref name="headNorm"/>, which is created (and uploads) before the projection matrix,
-    /// in arena request order.</summary>
-    public GpuOutputHead(GpuBackend backend, GgufFile f, IGpuHeadNorm headNorm)
+    /// in arena request order. <paramref name="pool"/> runs the <see cref="LogitTransform"/>.</summary>
+    public GpuOutputHead(GpuBackend backend, CpuThreadPool pool, GgufFile f, IGpuHeadNorm headNorm)
     {
         _b = backend;
+        _pool = pool;
         _headNorm = headNorm;
         ModelConfig c = backend.Config;
         GgufTensor t = Matrix(f);
@@ -94,8 +98,8 @@ internal sealed unsafe class GpuOutputHead : IOutputHead
     }
 
     /// <summary>Qwen4's head: the final hyper-connection mixer, then the projection.</summary>
-    public static GpuOutputHead HyperConnection(GpuBackend backend, GgufFile f) =>
-        new(backend, f, new GpuHcHeadNorm(backend, f));
+    public static GpuOutputHead HyperConnection(GpuBackend backend, CpuThreadPool pool, GgufFile f) =>
+        new(backend, pool, f, new GpuHcHeadNorm(backend, f));
 
     public IGpuHeadNorm HeadNorm => _headNorm;
 
@@ -190,6 +194,7 @@ internal sealed unsafe class GpuOutputHead : IOutputHead
             }
             done += count;
         }
+        LogitTransform.Apply(_pool, c, logits[..(m * vocab)]);
     }
 
     public void Dispose()

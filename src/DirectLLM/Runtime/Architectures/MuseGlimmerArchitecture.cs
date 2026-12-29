@@ -14,8 +14,7 @@ namespace DirectLLM.Runtime;
 /// encoding;</item>
 /// <item>an RMSNorm without weight on the token embedding;</item>
 /// <item>scaled and soft-capped logits (<see cref="LogitTransform"/>).</item>
-/// </list>
-/// CPU only so far.</summary>
+/// </list></summary>
 internal sealed class MuseGlimmerArchitecture : DenseArchitecture
 {
     /// <summary>llama.cpp's constant; the GGUF has no key for it.</summary>
@@ -63,39 +62,12 @@ internal sealed class MuseGlimmerArchitecture : DenseArchitecture
     public override IEmbedding CreateEmbedding(BlockBuild b) =>
         new CpuNormedEmbedding(base.CreateEmbedding(b), b.Config.RmsEps);
 
-    public override IAttentionBlock CreateAttention(BlockBuild b, int layer, bool onGpu) =>
-        onGpu ? throw NoGpu() : base.CreateAttention(b, layer, onGpu);
+    public override IEnumerable<ScratchBuffer> GpuScratch(ModelConfig c) =>
+        base.GpuScratch(c).Concat(GpuPreNormBlock.Scratch(c));
 
-    public override IBlockExecutor CreateFfn(BlockBuild b, int layer, bool onGpu) =>
-        onGpu ? throw NoGpu() : base.CreateFfn(b, layer, onGpu);
-
-    public override IOutputHead CreateHead(BlockBuild b, bool onGpu) =>
-        onGpu ? throw NoGpu() : base.CreateHead(b, onGpu);
-
-    /// <summary>The dense layer with the gate and the post norms, so the byte counts are right; the check rejects every
-    /// GPU placement.</summary>
-    public override LayerManifest DescribeLayer(GgufFile f, ModelConfig c, int layer)
-    {
-        LayerManifest dense = base.DescribeLayer(f, c, layer);
-        string p = $"blk.{layer}.";
-        return dense with
-        {
-            Attention = dense.Attention.Then(BlockManifest.Of(0,
-            [
-                WeightSpec.Matrix(f, p + "attn_gate.weight"),
-                WeightSpec.Vectors(c.EmbeddingLength, p + ModelConfig.AttentionPostNorm),
-            ], () => throw NoGpu())).As(WeightRole.Attention),
-            Ffn = dense.Ffn.Then(BlockManifest.Of(0,
-            [
-                WeightSpec.Vectors(c.EmbeddingLength, p + ModelConfig.FfnPostNorm),
-            ], () => throw NoGpu())).As(WeightRole.DenseFfn),
-        };
-    }
-
-    public override BlockManifest DescribeHead(GgufFile f, ModelConfig c) =>
-        base.DescribeHead(f, c).Then(BlockManifest.Of(0, [], () => throw NoGpu()));
-
-    private NotSupportedException NoGpu() => new($"{Name} runs on the CPU only");
+    /// <summary>A sliding layer reads the rows of its window.</summary>
+    public override double DecodeAttentionBytes(ModelConfig c, int layer, int keys, double rowBytes) =>
+        base.DecodeAttentionBytes(c, layer, c.WindowOf(layer) is > 0 and int window ? Math.Min(keys, window) : keys, rowBytes);
 
     public override IChatTemplate ChatTemplate(string? ggufTemplate) => MuseGlimmerChatTemplate.ForGguf(ggufTemplate);
 

@@ -246,6 +246,9 @@ internal readonly struct GpuBufferRange : IEquatable<GpuBufferRange>
 
     public bool IsEmpty => Buffer is null;
 
+    /// <summary>This range from <paramref name="offset"/> on.</summary>
+    public GpuBufferRange Slice(ulong offset) => Slice(offset, Length - Math.Min(offset, Length));
+
     /// <summary>A sub-range relative to this one.</summary>
     public GpuBufferRange Slice(ulong offset, ulong length)
     {
