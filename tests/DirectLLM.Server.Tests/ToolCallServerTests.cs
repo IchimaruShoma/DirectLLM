@@ -391,7 +391,7 @@ public sealed class Qwen4ToolCallServerTests : IAsyncLifetime
             ["chat_template_kwargs"] = new { preserve_thinking = false },
         };
         await ToolCallServerTests.PostOk(Client, body);
-        body["reasoning_effort"] = "medium";
+        body["reasoning_effort"] = "extreme";
         using HttpResponseMessage res = await Client.PostAsync("/v1/chat/completions", ToolCallServerTests.Json(body));
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }

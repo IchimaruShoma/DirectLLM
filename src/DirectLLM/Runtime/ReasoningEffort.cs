@@ -1,7 +1,7 @@
 namespace DirectLLM.Runtime;
 
-/// <summary>How much the model thinks before it answers. Qwen4 and Muse Glimmer have effort levels (medium is Muse
-/// Glimmer's only); Qwen3 and Qwen3.5 only think or not, so every level but <see cref="Off"/> means thinking on for
+/// <summary>How much the model thinks before it answers. Qwen4 and Muse Glimmer have effort levels (Qwen4 no
+/// medium: it is high there); Qwen3 and Qwen3.5 only think or not, so every level but <see cref="Off"/> means thinking on for
 /// them. The chat template maps it to its options (<see cref="Tokenizer.IChatTemplate.Reasoning"/>).</summary>
 public enum ReasoningEffort
 {

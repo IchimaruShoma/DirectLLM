@@ -32,11 +32,15 @@ internal abstract class ChatTemplateBase : IChatTemplate
     public const string ToolCallOpen = "<tool_call>", ToolCallClose = "</tool_call>";
 
     public virtual (bool EnableThinking, string? TemplateEffort) Reasoning(ReasoningEffort effort) =>
-        (effort.Thinks(), SupportsReasoningEffort ? effort.Name() : null);
+        (effort.Thinks(), SupportsReasoningEffort ? Level(effort.Name()) : null);
 
     /// <summary>Qwen4's rules for every family, whether or not its template takes the effort
-    /// (<see cref="Qwen4ChatTemplate.Effort"/>).</summary>
-    public virtual string SettleEffort(bool enableThinking, string? reasoningEffort) => Qwen4ChatTemplate.Effort(enableThinking, reasoningEffort);
+    /// (<see cref="Qwen4ChatTemplate.Effort"/>), with medium as high.</summary>
+    public virtual string SettleEffort(bool enableThinking, string? reasoningEffort) => Qwen4ChatTemplate.Effort(enableThinking, Level(reasoningEffort));
+
+    /// <summary>The template's own level for an effort of <see cref="ReasoningEfforts.Names"/>: Qwen4 has no medium, and
+    /// its high is the default.</summary>
+    protected virtual string? Level(string? effort) => effort == "medium" ? "high" : effort;
 
     public abstract string GenerationPrompt(ChatTemplateOptions o);
 

@@ -55,6 +55,8 @@ internal abstract class MuseGlimmerChatTemplate : ChatTemplateBase
     /// <summary>The template's effort when a request sets none.</summary>
     protected abstract string DefaultEffort { get; }
 
+    protected override string? Level(string? effort) => effort;
+
     public override string SettleEffort(bool enableThinking, string? reasoningEffort)
     {
         if (reasoningEffort is not null && !Efforts.Contains(reasoningEffort))

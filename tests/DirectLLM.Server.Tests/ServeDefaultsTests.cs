@@ -57,6 +57,11 @@ public class ServeDefaultsTests
         Assert.True(high.Thinking);
         Assert.Equal(SamplingOptions.Qwen3Thinking, high.Sampling);
 
+        // medium, a level most templates do not know, is one all the same, as the default and in a request.
+        options = new DirectLlmServerOptions { ReasoningEffort = ReasoningEffort.Medium, Log = null };
+        Assert.True(Chat(options).Thinking);
+        Assert.True(Chat(options, """ "reasoning_effort": "medium" """).Thinking);
+
         // Without a server default, a request with neither field thinks.
         Assert.True(Chat(new DirectLlmServerOptions { Log = null }).Thinking);
     }
@@ -68,7 +73,7 @@ public class ServeDefaultsTests
         ApiException conflict = Assert.Throws<ApiException>(() => Chat(options, """ "enable_thinking": false, "reasoning_effort": "high" """));
         Assert.Equal(400, conflict.Status);
         Assert.Equal("reasoning_effort", conflict.Param);
-        Assert.Equal(400, Assert.Throws<ApiException>(() => Chat(options, """ "reasoning_effort": "medium" """)).Status);
+        Assert.Equal(400, Assert.Throws<ApiException>(() => Chat(options, """ "reasoning_effort": "extreme" """)).Status);
     }
 
     [Fact]

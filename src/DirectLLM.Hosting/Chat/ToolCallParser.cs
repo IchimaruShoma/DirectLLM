@@ -15,57 +15,12 @@ public sealed record ToolCallDelta(int Index, string? Id, string? Name, string A
 /// <summary>A finished tool call: <see cref="Arguments"/> is a JSON object's text.</summary>
 public sealed record ParsedToolCall(string Id, string Name, string Arguments);
 
-/// <summary>The tools of a request as the parser needs them: the parameters of each function that are declared as
-/// strings only (their XML values are never read as JSON).</summary>
-public sealed class ToolSchemas
-{
-    private readonly Dictionary<string, HashSet<string>> _stringParams = new(StringComparer.Ordinal);
-
-    public static ToolSchemas Empty { get; } = new([]);
-
-    /// <param name="tools">OpenAI tool definitions (<c>{"type": "function", "function": {name, parameters}}</c>).</param>
-    public ToolSchemas(IEnumerable<JsonNode> tools)
-    {
-        foreach (JsonNode tool in tools)
-        {
-            JsonNode? f = tool["function"] ?? tool;
-            if (f?["name"] is not JsonValue nameValue || nameValue.GetValueKind() != JsonValueKind.String)
-            {
-                continue;
-            }
-            var strings = new HashSet<string>(StringComparer.Ordinal);
-            if (f["parameters"]?["properties"] is JsonObject props)
-            {
-                foreach ((string key, JsonNode? schema) in props)
-                {
-                    if (IsStringOnly(schema?["type"]))
-                    {
-                        strings.Add(key);
-                    }
-                }
-            }
-            _stringParams[nameValue.GetValue<string>()] = strings;
-        }
-    }
-
-    private static bool IsStringOnly(JsonNode? type) => type switch
-    {
-        JsonValue v when v.GetValueKind() == JsonValueKind.String => v.GetValue<string>() == "string",
-        JsonArray a => a.Count > 0 && a.All(t => t is JsonValue v && v.GetValueKind() == JsonValueKind.String && v.GetValue<string>() == "string"),
-        _ => false,
-    };
-
-    /// <summary>True if the parameter is declared as a string only.</summary>
-    public bool IsString(string function, string parameter) =>
-        _stringParams.TryGetValue(function, out HashSet<string>? s) && s.Contains(parameter);
-}
-
 /// <summary>Splits the content of a reply into answer text and tool calls, incrementally (<see cref="Push"/> any
 /// pieces). Text that might start a &lt;tool_call&gt; is held back until resolved, and so is whitespace before it
 /// (the templates put newlines between the answer and the calls). A Qwen3-Coder XML call is announced as soon as its
 /// <c>&lt;function=name&gt;</c> line is complete and its arguments grow one parameter at a time; a JSON call is
 /// emitted whole at its &lt;/tool_call&gt;. Values of XML parameters are typed like llama.cpp's parser: JSON if they
-/// parse as JSON and the parameter is not declared as a string, else a string. Malformed calls are not lost: a call
+/// parse as JSON and the parameter's schema does not ask for a string (<see cref="ToolSchemas"/>), else a string. Malformed calls are not lost: a call
 /// whose start cannot be parsed comes out as answer text, and a call cut off after its start is closed with the
 /// arguments seen so far (<see cref="Truncated"/>). In the bare-JSON syntax (Llama 3) a reply that starts with a JSON
 /// object (after whitespace and <c>&lt;|python_tag|&gt;</c>) is held until the object closes and is a call if it has a
@@ -552,7 +507,7 @@ public sealed class ToolCallParser
 
     private void AddParameter(List<TextDelta> output, string key, string value)
     {
-        string json = _schemas.IsString(_name!, key) ? JsonString(value) : JsonOrString(value);
+        string json = JsonValueOf(key, value);
         string piece = (_paramCount == 0 ? "{" : ", ") + JsonString(key) + ": " + json;
         _paramCount++;
         _args.Append(piece);
@@ -740,20 +695,20 @@ public sealed class ToolCallParser
 
     private static string JsonString(string s) => JsonSerializer.Serialize(s, Compact);
 
-    private static string JsonOrString(string value)
+    /// <summary>The text of an argument as JSON, typed by the parameter's schema.</summary>
+    private string JsonValueOf(string key, string value)
     {
-        string t = value.Trim();
-        if (t.Length > 0)
+        JsonNode? node = null;
+        bool isJson = !string.IsNullOrWhiteSpace(value);
+        try
         {
-            try
-            {
-                return JsonNode.Parse(t)?.ToJsonString(Compact) ?? "null";
-            }
-            catch (JsonException)
-            {
-            }
+            node = isJson ? JsonNode.Parse(value.Trim()) : null;
         }
-        return JsonString(value);
+        catch (JsonException)
+        {
+            isJson = false;
+        }
+        return !isJson || _schemas.IsString(_name!, key, node) ? JsonString(value) : node?.ToJsonString(Compact) ?? "null";
     }
 
     private static int IndexOfAny(string s, string[] needles)

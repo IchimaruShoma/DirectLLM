@@ -55,7 +55,7 @@ internal static class OpenAiRequest
         {
             thinkingSet = t2;
         }
-        // The reasoning effort (off, low, high or xhigh), top level or in chat_template_kwargs, for every family:
+        // The reasoning effort (off, low, medium, high or xhigh), top level or in chat_template_kwargs, for every family:
         // Qwen4's template takes the level, Qwen3 and Qwen3.5 only think or not. enable_thinking is the older switch.
         string? effort = GetString(body, "reasoning_effort");
         if (kwargs is { } k2 && GetString(k2, "reasoning_effort") is string e2)

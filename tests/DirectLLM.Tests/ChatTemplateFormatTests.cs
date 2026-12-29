@@ -91,8 +91,12 @@ public class ChatTemplateFormatTests
         Assert.Equal("off", muse.SettleEffort(false, null));
         Assert.Throws<ArgumentException>(() => muse.SettleEffort(false, "low"));
         Assert.StartsWith("Unexpected reasoning effort max.", Assert.Throws<ArgumentException>(() => muse.SettleEffort(true, "max")).Message);
-        // The other families keep Qwen4's efforts.
-        Assert.Throws<ArgumentException>(() => ChatTemplate.For(ChatTemplateKind.Qwen35).SettleEffort(true, "medium"));
+        // The other families take medium as high.
+        foreach (IChatTemplate other in ChatTemplate.All.Where(t => t is not MuseGlimmerChatTemplate))
+        {
+            Assert.Equal("high", other.SettleEffort(true, "medium"));
+            Assert.Equal((true, other.SupportsReasoningEffort ? "high" : null), other.Reasoning(ReasoningEffort.Medium));
+        }
     }
 
     [Fact]

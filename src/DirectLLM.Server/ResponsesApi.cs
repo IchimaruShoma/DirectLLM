@@ -98,8 +98,7 @@ internal sealed record ResponsesRequest
         null => null,
         "none" => "off",
         "minimal" or "low" => "low",
-        "medium" or "high" => "high",
-        "xhigh" => "xhigh",
+        "medium" or "high" or "xhigh" => effort,
         _ => throw ApiException.BadRequest("'reasoning.effort' must be none, minimal, low, medium, high or xhigh", "reasoning.effort"),
     };
 

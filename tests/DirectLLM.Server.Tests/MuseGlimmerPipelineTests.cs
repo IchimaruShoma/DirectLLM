@@ -260,6 +260,13 @@ public class MuseGlimmerPipelineTests
     }
 
     [Fact]
+    public void TheResponsesApiPassesMediumOn()
+    {
+        ChatTurn turn = ResponsesRequest.Parse(JsonDocument.Parse("""{"input": "q", "reasoning": {"effort": "medium"}}""").RootElement, new ResponseStore(1)).Chat.Turn;
+        Assert.Contains("Reasoning strength: 32.", Engine.Tokenizer.Decode(Build(turn).Prompt));
+    }
+
+    [Fact]
     public void TheResponseSchemaIsInThePrompt()
     {
         GenerationRequest req = Build(new ChatTurn { Messages = [Question], ResponseSchema = JsonNode.Parse("""{"type": "object"}""") });

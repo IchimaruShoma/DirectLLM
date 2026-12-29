@@ -15,6 +15,44 @@ public class ToolCallParserTests
             """)!,
     ]);
 
+    /// <summary>A parameter that may be a string keeps text that only looks like another type, as llama.cpp's
+    /// may_be_string: whichever keyword of the schema says so.</summary>
+    [Theory]
+    [InlineData("""{"enum": ["1", "2"]}""", "1", "\"1\"")]
+    [InlineData("""{"enum": ["a", 1]}""", "1", "1")]
+    [InlineData("""{"enum": ["a", 1]}""", "2", "\"2\"")]
+    [InlineData("""{"enum": [1, 2]}""", "1", "1")]
+    [InlineData("""{"const": "true"}""", "true", "\"true\"")]
+    [InlineData("""{"const": true}""", "true", "true")]
+    [InlineData("""{"anyOf": [{"type": "string"}, {"type": "null"}]}""", "90210", "\"90210\"")]
+    [InlineData("""{"anyOf": [{"type": "string"}, {"type": "null"}]}""", "null", "null")]
+    [InlineData("""{"oneOf": [{"type": "integer"}, {"type": "string"}]}""", "42", "42")]
+    [InlineData("""{"oneOf": [{"type": "integer"}, {"type": "string"}]}""", "4.5", "\"4.5\"")]
+    [InlineData("""{"type": ["string", "null"]}""", "90210", "\"90210\"")]
+    [InlineData("""{"type": ["string", "null"]}""", "\"x\"", "\"\\\"x\\\"\"")]
+    [InlineData("""{"type": ["string", "object"]}""", "{\"a\": 1}", "{\"a\":1}")]
+    [InlineData("""{"$ref": "#/$defs/zip"}""", "90210", "\"90210\"")]
+    [InlineData("""{"$ref": "#/$defs/loop"}""", "90210", "90210")]
+    [InlineData("""{"$ref": "#/$defs/missing"}""", "90210", "90210")]
+    [InlineData("""{"allOf": [{"type": "string"}, {"description": "x"}]}""", "90210", "\"90210\"")]
+    [InlineData("""{"allOf": [{"type": ["string", "integer"]}, {"type": "integer"}]}""", "90210", "90210")]
+    [InlineData("""{"pattern": "^[0-9]+$"}""", "90210", "\"90210\"")]
+    [InlineData("""{"description": "anything"}""", "90210", "90210")]
+    [InlineData("true", "90210", "90210")]
+    public void ArgumentsThatMayBeStrings(string schema, string value, string expected)
+    {
+        var schemas = new ToolSchemas([JsonNode.Parse($$$"""
+            {"type": "function", "function": {"name": "f", "parameters": {"type": "object", "properties": {"x": {{{schema}}} },
+             "$defs": {"zip": {"type": "string"}, "loop": {"anyOf": [{"$ref": "#/$defs/loop"}, {"$ref": "#/$defs/loop"}]} } } } }
+            """)!]);
+        var xml = new ToolCallParser(ToolCallSyntax.Xml, schemas);
+        xml.Push($"<tool_call>\n<function=f>\n<parameter=x>\n{value}\n</parameter>\n</function>\n</tool_call>");
+        var atem = new ToolCallParser(ToolCallSyntax.Atem, schemas);
+        atem.Push($"<atem:function_calls>\n<atem:invoke name=\"f\">\n<atem:parameter name=\"x\">{value}</atem:parameter>\n</atem:invoke>\n</atem:function_calls>");
+        Assert.Equal($"{{\"x\": {expected}}}", Assert.Single(xml.Calls).Arguments);
+        Assert.Equal($"{{\"x\": {expected}}}", Assert.Single(atem.Calls).Arguments);
+    }
+
     /// <summary>The content text and the calls (id, name, arguments assembled from the deltas) of a run.</summary>
     private static (string Content, List<(string Id, string Name, string Args)> Calls, List<TextDelta> Deltas) Run(
         ToolCallParser p, IEnumerable<string> pieces)

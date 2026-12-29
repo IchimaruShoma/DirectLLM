@@ -71,7 +71,7 @@ internal static class CliOptions
     public static readonly Option<float?> TopP = new("--top-p") { Description = "Top-p (1 = off; default: the model's)" };
     public static readonly Option<float?> PresencePenalty = new("--presence-penalty") { Description = "Presence penalty (0 = off; default: the model's)" };
     public static readonly Option<int?> Seed = new("--seed") { Description = "RNG seed (default: random)" };
-    public static readonly Option<string?> ReasoningEffort = new("--reasoning-effort") { Description = "Thinking: off, low, medium, high or xhigh (default: the model's; Qwen4 takes low, high and xhigh, Muse Glimmer all, other models only think or not)" };
+    public static readonly Option<string?> ReasoningEffort = new("--reasoning-effort") { Description = "Thinking: off, low, medium, high or xhigh (default: the model's; Muse Glimmer takes every level, Qwen4 medium as high, other models only think or not)" };
     public static readonly Option<string> Device = new("--device") { Description = "Where to run: auto, cpu, gpu, gpu:N for DXGI adapter N, or warp (the software adapter, for correctness checks)", DefaultValueFactory = _ => "auto" };
     public static readonly Option<string?> VramLimit = new("--vram-limit") { Description = "VRAM to use at most, e.g. 6G (default: what is free)" };
     public static readonly Option<string?> RamLimit = new("--ram-limit") { Description = "RAM to count on for weights read on the host, e.g. 16G (default: what is free)" };
