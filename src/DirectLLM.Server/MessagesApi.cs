@@ -40,10 +40,10 @@ internal static class MessagesRequest
         List<JsonNode> tools = Tools(body);
         (ToolChoice choice, bool parallel) = Choice(body);
         (bool? thinking, string? effort) = Thinking(body);
-        Grammar? grammar = null;
+        OutputFormat answer = default;
         if (body.TryGetProperty("output_format", out JsonElement of) && of.ValueKind == JsonValueKind.Object)
         {
-            grammar = FormatGrammar(GetString(of, "type") ?? "json_schema", of.TryGetProperty("schema", out JsonElement s) ? s : null, "output_format");
+            answer = ReadFormat(GetString(of, "type") ?? "json_schema", of.TryGetProperty("schema", out JsonElement s) ? s : null, "output_format");
         }
         int? maxTokens = GetInt(body, "max_tokens");
         if (maxTokens is null && !countOnly)
@@ -60,6 +60,7 @@ internal static class MessagesRequest
                 ParallelToolCalls = parallel,
                 EnableThinking = thinking,
                 ReasoningEffort = effort,
+                ResponseSchema = answer.Schema,
                 Knobs = new GenerationKnobs
                 {
                     Temperature = GetFloat(body, "temperature"),
@@ -67,7 +68,7 @@ internal static class MessagesRequest
                     TopK = GetInt(body, "top_k"),
                     MaxTokens = maxTokens,
                     Stop = ParseStop(body, "stop_sequences"),
-                    Grammar = grammar,
+                    Grammar = answer.Grammar,
                 },
             },
             Stream = ReadStream(body),

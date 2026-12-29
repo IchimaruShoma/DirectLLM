@@ -144,13 +144,13 @@ internal sealed record ResponsesRequest
             effort = Effort(GetString(reasoning, "effort"));
             summary = GetString(reasoning, "summary") is "auto" or "concise" or "detailed";
         }
-        Grammar? grammar = null;
+        OutputFormat answer = default;
         JsonNode format = new JsonObject { ["type"] = "text" };
         if (body.TryGetProperty("text", out JsonElement text) && text.ValueKind == JsonValueKind.Object &&
             text.TryGetProperty("format", out JsonElement f) && f.ValueKind == JsonValueKind.Object)
         {
             string type = GetString(f, "type") ?? "text";
-            grammar = FormatGrammar(type, f.TryGetProperty("schema", out JsonElement schema) ? schema : null, "text.format");
+            answer = ReadFormat(type, f.TryGetProperty("schema", out JsonElement schema) ? schema : null, "text.format");
             format = JsonNode.Parse(f.GetRawText())!;
         }
         var knobs = new GenerationKnobs
@@ -161,7 +161,7 @@ internal sealed record ResponsesRequest
             MinP = GetFloat(body, "min_p"),
             Seed = GetInt(body, "seed"),
             MaxTokens = GetInt(body, "max_output_tokens"),
-            Grammar = grammar,
+            Grammar = answer.Grammar,
         };
         bool parallel = GetBool(body, "parallel_tool_calls") ?? true;
         var echo = new JsonObject
@@ -194,6 +194,7 @@ internal sealed record ResponsesRequest
                     Choice = choice,
                     ParallelToolCalls = parallel,
                     ReasoningEffort = effort,
+                    ResponseSchema = answer.Schema,
                     Knobs = knobs,
                 },
                 Stream = ReadStream(body),

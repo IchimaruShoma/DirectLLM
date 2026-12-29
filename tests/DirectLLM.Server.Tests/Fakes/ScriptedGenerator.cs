@@ -89,7 +89,7 @@ internal sealed class ScriptedGenerator(BpeTokenizer tokenizer) : ITokenGenerato
         var detok = new StreamingDetokenizer(tokenizer, options.RenderSpecial, options.RenderTokens);
         var stats = new GenerationStats { PromptTokens = prompt.Count, ReusedTokens = reused, PrefillSeconds = 0.001 };
         int max = options.MaxTokens ?? int.MaxValue;
-        int n = 0;
+        int n = 0, generated = 0;
         try
         {
             foreach (int token in tokens)
@@ -118,17 +118,23 @@ internal sealed class ScriptedGenerator(BpeTokenizer tokenizer) : ITokenGenerato
                 ct.ThrowIfCancellationRequested();
                 await Task.Yield();
                 n++;
+                generated++;
                 lock (_lock)
                 {
                     _cache.Add(token);
                 }
                 yield return new TokenPiece(token, detok.Push(token), false);
+                if (token == options.Choice?.EndToken)
+                {
+                    n = tokens.Count; // the session ends a choice by itself
+                    break;
+                }
             }
         }
         finally
         {
-            stats.GeneratedTokens = n;
-            stats.DecodeEvals = n;
+            stats.GeneratedTokens = generated;
+            stats.DecodeEvals = generated;
             stats.DecodeSeconds = 0.001 * Math.Max(1, n);
             stats.FinishReason = n == tokens.Count ? FinishReason.Stop : FinishReason.Length;
             LastStats = stats;

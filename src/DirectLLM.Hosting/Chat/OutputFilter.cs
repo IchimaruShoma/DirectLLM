@@ -1,49 +1,59 @@
 namespace DirectLLM.Hosting.Chat;
 
-/// <summary>Turns raw generated text into reasoning, content and tool call deltas: first the think-block split (when
-/// enabled), then the tool calls (when the request has tools), then stop strings on the content only, so reasoning,
-/// the think tags and tool calls never trigger a stop.</summary>
+/// <summary>Turns raw generated text into reasoning, content and tool call deltas: first the reply's parser
+/// (<see cref="ReplyReader"/>: a think-block split and marked calls, or messages by recipient), then stop strings on the
+/// content only, so reasoning, the framing's tags and tool calls never trigger a stop.</summary>
 public sealed class OutputFilter
 {
-    private readonly ThinkParser? _think;
-    private readonly ToolCallParser? _tools;
+    private readonly ReplyReader _reader;
     private readonly StopStringFilter _stop;
 
+    /// <summary>A filter for replies with a leading think block (when enabled).</summary>
     public OutputFilter(IEnumerable<string> stops, bool parseThinking, bool startInReasoning = false, ToolCallParser? tools = null)
+        : this(stops, new ThinkTagReader(parseThinking, startInReasoning, tools))
     {
-        _tools = tools;
-        _think = parseThinking ? new ThinkParser(startInReasoning, tools is null ? null : ToolCallParser.OpenTag) : null;
+    }
+
+    internal OutputFilter(IEnumerable<string> stops, ReplyReader reader)
+    {
+        _reader = reader;
         _stop = new StopStringFilter(stops);
     }
 
-    /// <summary>True once a stop string ended the content or a single tool call finished; further input is ignored.</summary>
-    public bool Stopped => _stop.Stopped || _tools?.Done == true;
+    /// <summary>True once a stop string ended the content, a single tool call finished or the reply's own marks ended it;
+    /// further input is ignored.</summary>
+    public bool Stopped => Cut || _reader.Ended;
 
-    /// <summary>True while the output is inside the think block.</summary>
-    public bool InReasoning => _think?.InReasoning == true;
+    /// <summary>The reply was ended from here, whatever the model would have said next: held-back text is dropped.</summary>
+    private bool Cut => _stop.Stopped || Tools?.Done == true;
+
+    /// <summary>True while the output is reasoning.</summary>
+    public bool InReasoning => _reader.InReasoning;
 
     /// <summary>The stop string that ended the content, if one did.</summary>
     public string? MatchedStop => _stop.MatchedStop;
 
     /// <summary>The tool call parser, if the request has tools.</summary>
-    public ToolCallParser? Tools => _tools;
+    public ToolCallParser? Tools => _reader.Tools;
 
     /// <summary>Adds generated text and returns what can be emitted now.</summary>
     public List<TextDelta> Push(string text)
     {
         var output = new List<TextDelta>();
-        if (Stopped || text.Length == 0)
+        if (!Stopped && text.Length > 0)
         {
-            return output;
+            Route(output, _reader.Push(text));
         }
-        if (_think == null)
+        return output;
+    }
+
+    /// <summary>Adds a special token the model wrote (rendered as <paramref name="mark"/>).</summary>
+    internal List<TextDelta> Mark(string mark)
+    {
+        var output = new List<TextDelta>();
+        if (!Stopped)
         {
-            Content(output, text, flush: false);
-            return output;
-        }
-        foreach (TextDelta d in _think.Push(text))
-        {
-            Route(output, d, flush: false);
+            Route(output, _reader.Mark(mark));
         }
         return output;
     }
@@ -52,65 +62,24 @@ public sealed class OutputFilter
     public List<TextDelta> Flush()
     {
         var output = new List<TextDelta>();
-        if (Stopped)
+        if (!Cut)
         {
-            return output;
+            Route(output, _reader.Flush());
+            Add(output, new TextDelta(false, _stop.Flush()));
         }
-        if (_think != null)
-        {
-            foreach (TextDelta d in _think.Flush())
-            {
-                Route(output, d, flush: false);
-            }
-        }
-        Content(output, "", flush: true);
         return output;
     }
 
-    private void Route(List<TextDelta> output, TextDelta d, bool flush)
+    /// <summary>Content text goes through the stop strings; nothing follows one.</summary>
+    private void Route(List<TextDelta> output, List<TextDelta> deltas)
     {
-        if (Stopped)
-        {
-            return;
-        }
-        if (d.IsReasoning)
-        {
-            Add(output, d);
-        }
-        else
-        {
-            Content(output, d.Text, flush);
-        }
-    }
-
-    /// <summary>Content text through the tool call parser (if any), then the stop strings.</summary>
-    private void Content(List<TextDelta> output, string text, bool flush)
-    {
-        if (_tools == null)
-        {
-            Add(output, new TextDelta(false, _stop.Push(text)));
-            if (flush)
-            {
-                Add(output, new TextDelta(false, _stop.Flush()));
-            }
-            return;
-        }
-        var parsed = _tools.Push(text);
-        if (flush)
-        {
-            parsed.AddRange(_tools.Flush());
-        }
-        foreach (TextDelta d in parsed)
+        foreach (TextDelta d in deltas)
         {
             if (_stop.Stopped)
             {
                 return;
             }
-            Add(output, d.ToolCall is null ? new TextDelta(false, _stop.Push(d.Text)) : d);
-        }
-        if (flush)
-        {
-            Add(output, new TextDelta(false, _stop.Flush()));
+            Add(output, d.ToolCall is null && !d.IsReasoning ? new TextDelta(false, _stop.Push(d.Text)) : d);
         }
     }
 

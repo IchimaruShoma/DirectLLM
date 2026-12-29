@@ -72,6 +72,11 @@ public sealed record ChatTurn
 
     /// <summary>Keep earlier replies' reasoning in the prompt (templates that take preserve_thinking; null: true).</summary>
     public bool? PreserveThinking { get; init; }
+
+    /// <summary>The JSON schema of the answer, for templates that state it in the prompt
+    /// (<see cref="ChatTemplateOptions.ResponseSchema"/>); <see cref="GenerationKnobs.Grammar"/> is what enforces
+    /// it.</summary>
+    public JsonNode? ResponseSchema { get; init; }
     public GenerationKnobs Knobs { get; init; } = new();
 }
 
@@ -148,18 +153,16 @@ public sealed record GenerationRequest
     /// <summary>Reuse the KV cache prefix of earlier requests (llama.cpp's cache_prompt); false starts from an empty cache.</summary>
     public bool CachePrompt { get; init; } = true;
 
-    /// <summary>Split &lt;think&gt; blocks into reasoning (chat only).</summary>
-    public bool ParseThinking { get; init; }
+    /// <summary>How the reply separates reasoning, answer and calls (<see cref="IChatTemplate.ReplyFraming"/>); null
+    /// for a text completion, whose output is all text.</summary>
+    internal ReplyFraming? Framing { get; init; }
 
-    /// <summary>The prompt leaves a think block open, so output starts as reasoning.</summary>
-    public bool StartInReasoning { get; init; }
+    /// <summary>The template text at the end of <see cref="Prompt"/> that opens the reply: it may already open the
+    /// reasoning, or a message.</summary>
+    internal string GenerationPrompt { get; init; } = "";
 
-    /// <summary>Thinking is on (the reply may open or continue a think block before its answer).</summary>
+    /// <summary>Thinking is on (the reply may reason before its answer).</summary>
     public bool Thinking { get; init; }
-
-    /// <summary>The template's think tags (<see cref="ThinkTagFraming"/>).</summary>
-    public string ThinkOpen { get; init; } = "<think>";
-    public string ThinkClose { get; init; } = "</think>";
 
     /// <summary>Tool call parsing and forcing (a chat with tools and a tool choice other than none), or null.</summary>
     internal ToolOutput? Tools { get; init; }
@@ -169,8 +172,8 @@ public sealed record GenerationRequest
 }
 
 /// <summary>What a turn's tools need from the output side: the call syntax, the schemas for typing XML values,
-/// whether several calls may come, and a forced call (tool choice required or named): the text that opens it, as text
-/// and as tokens, written when the answer starts (right away without thinking, after the think block with it).</summary>
+/// whether several calls may come, and a forced call (tool choice required or named), written when the answer starts
+/// (right away without thinking, after the reasoning with it).</summary>
 internal sealed record ToolOutput
 {
     public required ToolCallSyntax Syntax { get; init; }
@@ -181,18 +184,24 @@ internal sealed record ToolOutput
     public ToolSchemas Schemas { get; init; } = ToolSchemas.Empty;
     public bool Parallel { get; init; } = true;
 
-    /// <summary>The forced opening of the answer (e.g. "&lt;tool_call&gt;\n&lt;function=f&gt;\n"), or null.</summary>
-    public string? Forced { get; init; }
-    public IReadOnlyList<int> ForcedTokens { get; init; } = [];
+    /// <summary>The opening of the call the reply must make (e.g. "&lt;tool_call&gt;\n&lt;function=f&gt;\n"), or null.</summary>
+    public ForcedCall? Forced { get; init; }
 
-    /// <summary>What goes between &lt;/think&gt; and <see cref="Forced"/> when the reply thought first ("\n\n" for
-    /// Qwen3 and Qwen3.5, nothing for Qwen4's compact layout), as text and tokens.</summary>
-    public string AfterThink { get; init; } = "";
-    public IReadOnlyList<int> AfterThinkTokens { get; init; } = [];
+    /// <summary>What goes between the end of the reasoning and <see cref="Forced"/> when the reply thought first ("\n\n"
+    /// for Qwen3 and Qwen3.5, nothing for Qwen4's compact layout, the start of the next message for Muse
+    /// Glimmer).</summary>
+    public IReadOnlyList<int> AfterThink { get; init; } = [];
 }
 
+/// <summary>The opening of a forced call: its tokens, or the pick of one of several.</summary>
+internal sealed record ForcedCall(IReadOnlyList<int> Opening, CallPick? Pick = null);
+
+/// <summary>A choice the model makes before a forced call: it generates one of the keys of <paramref name="Openings"/>
+/// under the grammar of <paramref name="Choice"/>, and the opening with that key is written.</summary>
+internal sealed record CallPick(TokenChoice Choice, IReadOnlyDictionary<string, IReadOnlyList<int>> Openings);
+
 /// <summary>A finished (or stopped) reply: the answer, the reasoning, the tool calls, why it ended and its statistics
-/// (both steps of a forced call merged).</summary>
+/// (the steps of a forced call merged).</summary>
 public sealed record ChatReply(string Content, string Reasoning, string FinishReason, GenerationStats Stats)
 {
     public IReadOnlyList<ParsedToolCall> ToolCalls { get; init; } = [];
@@ -212,12 +221,16 @@ public sealed record ChatReply(string Content, string Reasoning, string FinishRe
     /// is what came before.</summary>
     public bool Cancelled { get; init; }
 
+    /// <summary>The history keeps the texts as generated (<see cref="ReplyFormat.KeepsText"/>) instead of trimmed.</summary>
+    internal bool KeepsText { get; init; }
+
     /// <summary>True if the reply has an answer or a call (a stopped turn may have only reasoning, or nothing).</summary>
     public bool HasAnswer => Content.Trim().Length > 0 || ToolCalls.Count > 0;
 
     /// <summary>The assistant message for the history: the answer, its reasoning (the template keeps or drops it) and
     /// its calls.</summary>
-    public ChatMessage ToMessage() => new("assistant", Content.Trim(), Reasoning.Trim() is { Length: > 0 } r ? r : null)
+    public ChatMessage ToMessage() => new("assistant", KeepsText ? Content : Content.Trim(),
+        (KeepsText ? Reasoning : Reasoning.Trim()) is { Length: > 0 } r ? r : null)
     {
         ToolCalls = ToolCalls.Select(c => new ToolCall(c.Name, c.Arguments, c.Id)).ToList(),
     };

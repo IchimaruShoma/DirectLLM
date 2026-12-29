@@ -16,8 +16,9 @@ internal static class ChatTurnBuilder
     /// <param name="names">The field names errors report (null: OpenAI chat completions').</param>
     /// <param name="maxPromptBytes">Longer conversations are refused before tokenizing (<see cref="LoadedModel.MaxPromptBytes"/>).</param>
     /// <param name="promptOnly">Only render and tokenize the prompt (for counting): no context or knob checks.</param>
+    /// <param name="template">The chat format (null: the engine's).</param>
     public static GenerationRequest Build(ChatTurn turn, Engine engine, ChatDefaults? defaults = null, ChatFieldNames? names = null,
-        long maxPromptBytes = long.MaxValue, bool promptOnly = false)
+        long maxPromptBytes = long.MaxValue, bool promptOnly = false, IChatTemplate? template = null)
     {
         defaults ??= new ChatDefaults();
         names ??= ChatFieldNames.OpenAi;
@@ -51,19 +52,16 @@ internal static class ChatTurnBuilder
             // Refused before tokenizing: the count is an estimate (4 bytes a token), and above the context.
             throw TooLong(engine.ContextSize, (int)Math.Clamp(bytes / 4, engine.ContextSize + 1L, int.MaxValue), names.Messages);
         }
-        IChatTemplate template = engine.Template;
+        template ??= engine.Template;
         (bool thinking, string settled) = Reasoning(turn, template, defaults, names);
         var templateOptions = new ChatTemplateOptions
         {
             EnableThinking = thinking, ReasoningEffort = template.SupportsReasoningEffort ? settled : null, Tools = tools,
             // Only templates that take preserve_thinking read it (default true).
             PreserveThinking = !template.PreservesThinking || (turn.PreserveThinking ?? true),
+            ResponseSchema = turn.ResponseSchema,
         };
         List<int> prompt = Encode(template, messages, templateOptions, engine.Tokenizer, engine, out string generationPrompt, out PromptMedia? media);
-        // Only the generation prompt (template text after the last message) can open a think block for the output.
-        var tags = template.ReplyFraming as ThinkTagFraming;
-        bool startInReasoning = tags?.OpenAfter(generationPrompt) == true;
-
         if (promptOnly)
         {
             return new GenerationRequest { Prompt = prompt, Media = media, Sampling = new SamplingOptions(), MaxTokens = 0 };
@@ -78,14 +76,13 @@ internal static class ChatTurnBuilder
         }
         return req with
         {
-            ParseThinking = tags is not null, StartInReasoning = startInReasoning, Thinking = thinking, Tools = toolOutput, Media = media,
-            ThinkOpen = tags?.Open ?? "", ThinkClose = tags?.Close ?? "",
+            Framing = template.ReplyFraming, GenerationPrompt = generationPrompt, Thinking = thinking, Tools = toolOutput, Media = media,
         };
     }
 
     /// <summary>The turn's thinking and the effort the template settles on: the turn's enable_thinking and effort,
-    /// else the host's default effort; the Qwen4 template's rules settle the pair for every family (an unknown effort,
-    /// or enable_thinking false with an effort other than off, is an error).</summary>
+    /// else the host's default effort, by the template's rules (<see cref="IChatTemplate.SettleEffort"/>: an effort the
+    /// family does not take, or enable_thinking false with an effort other than off, is an error).</summary>
     private static (bool Thinking, string Settled) Reasoning(ChatTurn turn, IChatTemplate template, ChatDefaults defaults, ChatFieldNames names)
     {
         string? effort = turn.ReasoningEffort;
@@ -112,24 +109,31 @@ internal static class ChatTurnBuilder
     /// choice, the forced opening of a call.</summary>
     private static ToolOutput MakeToolOutput(bool parallel, IChatTemplate template, List<JsonNode> tools, ToolChoice choice, BpeTokenizer tok)
     {
-        List<ChatSegment>? forced = choice.Mode switch
+        // Any call: for a framing whose opening must name the tool, one of the turn's.
+        IReadOnlyList<string?>? names = choice.Mode switch
         {
-            ToolChoiceMode.Required => template.ForcedToolCall(null),
-            ToolChoiceMode.Named => template.ForcedToolCall(choice.Name),
+            ToolChoiceMode.Required => template.ReplyFraming.AddressesCalls ? [.. tools.Select(ToolName).Distinct()] : [null],
+            ToolChoiceMode.Named => [choice.Name],
             _ => null,
         };
-        // What the template puts between a closed think block and the calls.
-        string afterThink = template.AfterThink;
+        ForcedCall? forced = null;
+        if (names is not null)
+        {
+            List<List<ChatSegment>> openings = [.. names.Select(template.ForcedToolCall)];
+            forced = openings.Count == 1 ? new ForcedCall(ChatTemplate.Tokenize(tok, openings[0]))
+                : new ForcedCall([], ReplyFormat.For(template.ReplyFraming).Pick(openings, tok));
+        }
+        // What the template puts between the end of the reasoning and the calls.
+        var afterThink = new ChatTemplateWriter();
+        afterThink.Template(template.AfterThink);
         return new ToolOutput
         {
             Syntax = template.ToolCallSyntax,
             Tags = template.ToolCallTags,
             Schemas = new ToolSchemas(tools),
             Parallel = parallel,
-            Forced = forced is null ? null : string.Concat(forced.Select(s => s.Text)),
-            ForcedTokens = forced is null ? [] : ChatTemplate.Tokenize(tok, forced),
-            AfterThink = afterThink,
-            AfterThinkTokens = tok.EncodeText(afterThink),
+            Forced = forced,
+            AfterThink = ChatTemplate.Tokenize(tok, afterThink.Finish()),
         };
     }
 

@@ -16,6 +16,10 @@ internal static class TinyModel
         ("<think>", 4), ("</think>", 4), ("<tool_call>", 4), ("</tool_call>", 4), ("<tool_response>", 4), ("</tool_response>", 4),
     ];
 
+    /// <summary>Muse Glimmer's message marks, for <see cref="MuseTokens"/>.</summary>
+    private static readonly (string Text, int Type)[] MuseSpecials =
+        [("<|begin_of_text|>", 3), ("<|start|>", 3), ("<|message|>", 3), ("<|eom|>", 3), ("<|eot|>", 3)];
+
     private const int Embd = 64, Heads = 2, HeadDim = 32, Ff = 64;
 
     /// <summary>The context the engines are loaded with.</summary>
@@ -28,15 +32,26 @@ internal static class TinyModel
     /// XML tool calls).</summary>
     public static Engine Qwen35Flavour => s_qwen35.Value;
 
+    /// <summary>The Qwen3 model with Muse Glimmer's message marks in its vocabulary: turns are built with that
+    /// template given (<see cref="ChatTurnBuilder.Build"/>).</summary>
+    public static Engine MuseTokens => s_muse.Value;
+
+    private static readonly Lazy<Engine> s_muse = new(() =>
+    {
+        Engine engine = Load("tiny-qwen3-muse-tokens", "{# <|im_start|> <|im_end|> #}", context: 8192, specials: [.. Specials, .. MuseSpecials]);
+        engine.Tokenizer.AddEog("<|eot|>");
+        return engine;
+    });
+
     private static readonly Lazy<Engine> s_qwen3 = new(() => Load("tiny-qwen3", "{# <|im_start|> <|im_end|> #}"));
 
     private static readonly Lazy<Engine> s_qwen35 = new(() =>
         Load("tiny-qwen3-qwen35-template", "{# <|im_start|> <|im_end|> enable_thinking is defined and enable_thinking is true #}"));
 
     /// <summary>Writes the model (once per content) and loads it on the CPU. The engine lives for the test process.</summary>
-    private static Engine Load(string name, string template, int context = Context)
+    private static Engine Load(string name, string template, int context = Context, (string Text, int Type)[]? specials = null)
     {
-        byte[] bytes = Build(name, template, Math.Max(4096, context));
+        byte[] bytes = Build(name, template, Math.Max(4096, context), specials ?? Specials);
         string dir = Path.Combine(Path.GetTempPath(), "dllm-server-tests");
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, $"{name}-{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..12]}.gguf");
@@ -73,7 +88,7 @@ internal static class TinyModel
     public static Engine LoadQwen35Flavour() =>
         Engine.Load(Qwen35Flavour.File.Path, new EngineOptions { Context = Context, Device = ComputeDevice.Cpu, Log = _ => { } });
 
-    private static byte[] Build(string name, string template, int contextLength)
+    private static byte[] Build(string name, string template, int contextLength, (string Text, int Type)[] specials)
     {
         var tokens = new List<string>();
         var types = new List<int>();
@@ -82,7 +97,7 @@ internal static class TinyModel
             tokens.Add(ByteLevel.Encode((byte)b).ToString());
             types.Add(1);
         }
-        foreach ((string text, int type) in Specials)
+        foreach ((string text, int type) in specials)
         {
             tokens.Add(text);
             types.Add(type);

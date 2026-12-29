@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DirectLLM.Tokenizer;
+using static DirectLLM.Tokenizer.MuseGlimmerChatTemplate;
 
 namespace DirectLLM.Hosting.Chat;
 
@@ -68,7 +69,8 @@ public sealed class ToolSchemas
 /// whose start cannot be parsed comes out as answer text, and a call cut off after its start is closed with the
 /// arguments seen so far (<see cref="Truncated"/>). In the bare-JSON syntax (Llama 3) a reply that starts with a JSON
 /// object (after whitespace and <c>&lt;|python_tag|&gt;</c>) is held until the object closes and is a call if it has a
-/// name; a reply that starts with anything else is answer text and streams right away.</summary>
+/// name; a reply that starts with anything else is answer text and streams right away. In the Atem syntax (Muse Glimmer)
+/// the text pushed is the body of a message to a tool, so all of it is calls until <see cref="EndBody"/>.</summary>
 public sealed class ToolCallParser
 {
     public const string OpenTag = ChatTemplateBase.ToolCallOpen;
@@ -96,10 +98,13 @@ public sealed class ToolCallParser
     private State _state;
     private bool _afterCall;
 
-    // Bare JSON: the reply turned out to be an answer.
+    // Bare JSON: the reply turned out to be an answer. Atem: the rest of the message is text.
     private bool _plain;
 
-    // The XML call in progress.
+    // Atem: the tags read since the last call, which are text if no call follows.
+    private readonly StringBuilder _lead = new();
+
+    // The XML or Atem call in progress.
     private string? _id;
     private string? _name;
     private readonly StringBuilder _args = new();
@@ -160,6 +165,11 @@ public sealed class ToolCallParser
         if (_syntax == ToolCallSyntax.BareJson)
         {
             ProcessBareJson(output, final);
+            return;
+        }
+        if (_syntax == ToolCallSyntax.Atem)
+        {
+            ProcessAtem(output, final, cut: final);
             return;
         }
         while (!Done)
@@ -504,7 +514,10 @@ public sealed class ToolCallParser
                 end = next;
                 skip = 0;
             }
-            AddParameter(output, key, valueAndRest[..end]);
+            // The template writes "\n" around each value.
+            string value = valueAndRest[..end];
+            value = value.StartsWith('\n') ? value[1..] : value;
+            AddParameter(output, key, value.EndsWith('\n') ? value[..^1] : value);
             _buf.Clear().Append(valueAndRest, end + skip, valueAndRest.Length - end - skip);
             return true;
         }
@@ -537,11 +550,8 @@ public sealed class ToolCallParser
         return CloseXml(output, s, truncated: false);
     }
 
-    private void AddParameter(List<TextDelta> output, string key, string raw)
+    private void AddParameter(List<TextDelta> output, string key, string value)
     {
-        // The template writes "\n" around each value.
-        string value = raw.StartsWith('\n') ? raw[1..] : raw;
-        value = value.EndsWith('\n') ? value[..^1] : value;
         string json = _schemas.IsString(_name!, key) ? JsonString(value) : JsonOrString(value);
         string piece = (_paramCount == 0 ? "{" : ", ") + JsonString(key) + ": " + json;
         _paramCount++;
@@ -560,6 +570,172 @@ public sealed class ToolCallParser
         _id = null;
         Finish(output, rest);
         return true;
+    }
+
+    // ------------------------------------------------------------------ Atem (Muse Glimmer)
+
+    /// <summary>Ends a message to a tool (Atem) and returns what it held back. <paramref name="cut"/>: the reply broke
+    /// off here, so an open call is truncated. The next <see cref="Push"/> starts another message.</summary>
+    internal List<TextDelta> EndBody(bool cut)
+    {
+        var output = new List<TextDelta>();
+        if (!Done)
+        {
+            ProcessAtem(output, final: true, cut);
+        }
+        _buf.Clear();
+        _lead.Clear();
+        _plain = false;
+        return output;
+    }
+
+    private void ProcessAtem(List<TextDelta> output, bool final, bool cut)
+    {
+        while (!Done)
+        {
+            string all = _buf.ToString();
+            if (_plain)
+            {
+                EmitText(output, all);
+                _buf.Clear();
+                return;
+            }
+            string s = all.TrimStart();
+            if (_name is null)
+            {
+                if (s.Length == 0 && (!final || _lead.Length == 0))
+                {
+                    return;
+                }
+                string? wrapper = s.StartsWith(CallsOpen, StringComparison.Ordinal) ? CallsOpen
+                    : _afterCall && s.StartsWith(CallsClose, StringComparison.Ordinal) ? CallsClose : null;
+                if (wrapper is not null)
+                {
+                    int next = all.Length - s.Length + wrapper.Length;
+                    // The tag that closes the calls belongs to them.
+                    _lead.Append(wrapper == CallsOpen ? all[..next] : "");
+                    _buf.Remove(0, next);
+                    continue;
+                }
+                AtemTag tag = ReadTag(s, InvokeOpen, out string name, out int rest);
+                if (tag == AtemTag.Complete)
+                {
+                    _name = name;
+                    _id = _newId();
+                    _args.Clear();
+                    _paramCount = 0;
+                    _lead.Clear();
+                    output.Add(new TextDelta(false, "", new ToolCallDelta(_calls.Count, _id, _name, "")));
+                    _buf.Clear().Append(s, rest, s.Length - rest);
+                    continue;
+                }
+                if (!final && (tag == AtemTag.Partial || MayBecome(s, CallsOpen, CallsClose)))
+                {
+                    return;
+                }
+                // Not a call: the message, its tags included, is text.
+                _buf.Insert(0, _lead.ToString());
+                _lead.Clear();
+                _plain = true;
+                continue;
+            }
+
+            AtemTag parameter = ReadTag(s, ParameterOpen, out string key, out int value);
+            if (parameter == AtemTag.Complete || (parameter == AtemTag.Partial && s.StartsWith(ParameterOpen, StringComparison.Ordinal)))
+            {
+                int end = parameter == AtemTag.Partial ? -1 : s.IndexOf(ParameterClose, value, StringComparison.Ordinal);
+                int skip = ParameterClose.Length;
+                if (parameter == AtemTag.Complete && end < 0 && final)
+                {
+                    // The closing tag may be all that is missing.
+                    end = s.IndexOf("\n" + InvokeClose, value, StringComparison.Ordinal);
+                    skip = 0;
+                }
+                if (end < 0)
+                {
+                    if (final)
+                    {
+                        CloseXml(output, "", truncated: true);
+                    }
+                    return;
+                }
+                // Spaces and line breaks belong to the value.
+                AddParameter(output, key, s[value..end]);
+                _buf.Clear().Append(s, end + skip, s.Length - end - skip);
+                continue;
+            }
+            if (s.StartsWith(InvokeClose, StringComparison.Ordinal))
+            {
+                CloseXml(output, s[InvokeClose.Length..], truncated: false);
+                continue;
+            }
+            if (MayBecome(s, ParameterOpen, InvokeClose, CallsClose) && !final)
+            {
+                return;
+            }
+            // The closing tag is missing, or text the format does not allow: the call ends here.
+            CloseXml(output, s, truncated: final && cut);
+        }
+    }
+
+    private enum AtemTag
+    {
+        /// <summary>Something else.</summary>
+        None,
+
+        /// <summary>More text may complete it.</summary>
+        Partial,
+        Complete,
+    }
+
+    /// <summary>Reads the tag <paramref name="open"/> (up to the quote before its name) at the start of
+    /// <paramref name="s"/>: the name ends at the closing quote, on the same line, and only whitespace may stand between
+    /// that and the bracket. <paramref name="next"/> is what follows the tag.</summary>
+    private static AtemTag ReadTag(string s, string open, out string name, out int next)
+    {
+        (name, next) = ("", 0);
+        if (!s.StartsWith(open, StringComparison.Ordinal))
+        {
+            return MayBecome(s, open) ? AtemTag.Partial : AtemTag.None;
+        }
+        int end = s.AsSpan(open.Length).IndexOfAny('"', '\r', '\n');
+        if (end < 0)
+        {
+            return AtemTag.Partial;
+        }
+        end += open.Length;
+        if (end == open.Length || s[end] != '"')
+        {
+            return AtemTag.None;
+        }
+        int close = end + 1;
+        while (close < s.Length && char.IsWhiteSpace(s[close]))
+        {
+            close++;
+        }
+        if (close == s.Length)
+        {
+            return AtemTag.Partial;
+        }
+        if (s[close] != '>')
+        {
+            return AtemTag.None;
+        }
+        (name, next) = (UnescapeAttribute(s[open.Length..end]), close + 1);
+        return AtemTag.Complete;
+    }
+
+    /// <summary>True if more text may complete one of <paramref name="tags"/>.</summary>
+    private static bool MayBecome(string text, params ReadOnlySpan<string> tags)
+    {
+        foreach (string tag in tags)
+        {
+            if (text.Length < tag.Length && tag.StartsWith(text, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static string JsonString(string s) => JsonSerializer.Serialize(s, Compact);

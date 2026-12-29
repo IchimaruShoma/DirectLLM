@@ -34,7 +34,7 @@ internal static class OpenAiRequest
     }
 
     /// <summary>The chat fields of an OpenAI chat completion request.</summary>
-    private static ChatInput ReadChat(JsonElement body, ImageInput images)
+    internal static ChatInput ReadChat(JsonElement body, ImageInput images)
     {
         if (!body.TryGetProperty("messages", out JsonElement msgs) || msgs.ValueKind != JsonValueKind.Array)
         {
@@ -78,6 +78,7 @@ internal static class OpenAiRequest
                 EnableThinking = thinkingSet,
                 ReasoningEffort = effort,
                 PreserveThinking = preserveThinking,
+                ResponseSchema = ParseResponseFormat(body).Schema,
                 Knobs = ReadKnobs(body),
             },
             Stream = ReadStream(body),
@@ -311,7 +312,7 @@ internal static class OpenAiRequest
         RefuseOutputBeyondContext = true,
         Stop = ParseStop(body, "stop"),
         CachePrompt = GetBool(body, "cache_prompt") ?? true,
-        Grammar = ParseResponseFormat(body),
+        Grammar = ParseResponseFormat(body).Grammar,
     };
 
     internal static bool ReadStream(JsonElement body) => GetBool(body, "stream") ?? false;
@@ -320,19 +321,23 @@ internal static class OpenAiRequest
     private static bool ReadIncludeUsage(JsonElement body) =>
         body.TryGetProperty("stream_options", out JsonElement so) && so.ValueKind == JsonValueKind.Object && (GetBool(so, "include_usage") ?? false);
 
-    /// <summary>The grammar of <c>response_format</c>: <c>{"type": "text"}</c> (none), <c>{"type": "json_object"}</c>
+    /// <summary>What the answer must look like: the grammar that enforces it, and the caller's schema, if it gave one, for
+    /// the prompt (<see cref="ChatTurn.ResponseSchema"/>).</summary>
+    internal readonly record struct OutputFormat(Grammar? Grammar, JsonNode? Schema = null);
+
+    /// <summary>The <c>response_format</c>: <c>{"type": "text"}</c> (none), <c>{"type": "json_object"}</c>
     /// (any object, or llama.cpp's <c>"schema"</c> beside it), <c>{"type": "json_schema", "json_schema": {"name",
     /// "schema", "strict"}}</c>; or llama.cpp's top-level <c>json_schema</c>.</summary>
-    private static Grammar? ParseResponseFormat(JsonElement body)
+    private static OutputFormat ParseResponseFormat(JsonElement body)
     {
         const string param = "response_format";
         if (body.TryGetProperty("json_schema", out JsonElement top) && top.ValueKind != JsonValueKind.Null)
         {
-            return SchemaGrammar(top, "json_schema");
+            return SchemaFormat(top, "json_schema");
         }
         if (!body.TryGetProperty(param, out JsonElement rf) || rf.ValueKind == JsonValueKind.Null)
         {
-            return null;
+            return default;
         }
         if (rf.ValueKind != JsonValueKind.Object || GetString(rf, "type") is not string type)
         {
@@ -341,36 +346,36 @@ internal static class OpenAiRequest
         switch (type)
         {
             case "text":
-                return null;
+                return default;
             case "json_object":
-                return rf.TryGetProperty("schema", out JsonElement s) && s.ValueKind != JsonValueKind.Null ? SchemaGrammar(s, param) : Grammar.JsonObject;
+                return rf.TryGetProperty("schema", out JsonElement s) && s.ValueKind != JsonValueKind.Null ? SchemaFormat(s, param) : new OutputFormat(Grammar.JsonObject);
             case "json_schema":
                 if (!rf.TryGetProperty("json_schema", out JsonElement js) || js.ValueKind != JsonValueKind.Object)
                 {
                     throw ApiException.BadRequest("'response_format.json_schema' must be an object with a 'schema'", param);
                 }
-                return FormatGrammar("json_schema", js.TryGetProperty("schema", out JsonElement schema) ? schema : null, param);
+                return ReadFormat("json_schema", js.TryGetProperty("schema", out JsonElement schema) ? schema : null, param);
             default:
                 throw ApiException.BadRequest("'response_format.type' must be \"text\", \"json_object\" or \"json_schema\"", param);
         }
     }
 
-    /// <summary>The grammar of an output format: "text" (none), "json_object" or "json_schema" with its schema (none:
+    /// <summary>An output format: "text" (none), "json_object" or "json_schema" with its schema (none:
     /// any JSON value).</summary>
-    internal static Grammar? FormatGrammar(string type, JsonElement? schema, string param) => type switch
+    internal static OutputFormat ReadFormat(string type, JsonElement? schema, string param) => type switch
     {
-        "text" => null,
-        "json_object" => Grammar.JsonObject,
-        "json_schema" => schema is { ValueKind: not JsonValueKind.Null } s ? SchemaGrammar(s, param) : SchemaGrammar(JsonDocument.Parse("{}").RootElement, param),
+        "text" => default,
+        "json_object" => new OutputFormat(Grammar.JsonObject),
+        "json_schema" => schema is { ValueKind: not JsonValueKind.Null } s ? SchemaFormat(s, param) : SchemaFormat(JsonDocument.Parse("{}").RootElement, param),
         _ => throw ApiException.BadRequest($"'{param}.type' must be \"text\", \"json_object\" or \"json_schema\"", param),
     };
 
     /// <summary>Compiles a JSON schema; an invalid or unsupported one is a 400.</summary>
-    internal static Grammar SchemaGrammar(JsonElement schema, string param)
+    private static OutputFormat SchemaFormat(JsonElement schema, string param)
     {
         try
         {
-            return Grammar.FromJsonSchema(schema);
+            return new OutputFormat(Grammar.FromJsonSchema(schema), JsonNode.Parse(schema.GetRawText()));
         }
         catch (JsonSchemaException e)
         {
