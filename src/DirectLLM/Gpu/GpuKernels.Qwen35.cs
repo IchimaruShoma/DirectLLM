@@ -115,11 +115,11 @@ internal sealed partial class GpuKernels
 
     /// <summary>Qwen3.5 gated attention prologue: Q from the [q | gate] projection, per-head QK RMSNorm, NEOX RoPE
     /// over the first <paramref name="ropeDims"/> dims of each head (<paramref name="rope"/> is the
-    /// [slot][ropeDims] table), Q written to <paramref name="q"/> (optionally rounded to fp16), K and V stored
+    /// [slot][ropeDims] table), Q written to <paramref name="q"/>, K and V stored
     /// as fp16 at slots [pos0, pos0 + n).</summary>
     public void GatedQkNormRope(GpuBufferRange qg, GpuBufferRange q, GpuBufferRange k, GpuBufferRange v,
         GpuBufferRange norms, GpuBufferRange rope, GpuBufferRange kCache, GpuBufferRange vCache, int n, int pos0,
-        int nHead, int nKv, int hd, int ropeDims, float eps, bool roundQ)
+        int nHead, int nKv, int hd, int ropeDims, float eps)
     {
         if (hd < 16 || hd > 1024 || !System.Numerics.BitOperations.IsPow2(hd) || ropeDims < 2 || ropeDims > hd ||
             ropeDims % 2 != 0 || n <= 0 || n > 65535 || pos0 < 0)
@@ -139,7 +139,7 @@ internal sealed partial class GpuKernels
         vCache.Require(slots * kvDim * 2, "V cache");
         using GpuDevice.TimingScope region = Region("gated_qk_norm_rope");
         _gpu.Dispatch(Kernel(KernelId.GatedQkNormRope, hd, ropeDims), (uint)(nHead + 2 * nKv), (uint)n, 1,
-            [(uint)nHead, (uint)nKv, (uint)pos0, BitConverter.SingleToUInt32Bits(eps), roundQ ? 1u : 0u,
+            [(uint)nHead, (uint)nKv, (uint)pos0, BitConverter.SingleToUInt32Bits(eps),
                 (uint)qDim, (uint)kvDim],
             [qg, k, v, norms, rope], [q, kCache, vCache]);
         SimulateKv(kCache, vCache, n, pos0, nKv, hd);

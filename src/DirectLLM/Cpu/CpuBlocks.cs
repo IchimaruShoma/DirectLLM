@@ -200,8 +200,7 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
         CpuAttention.Store(kv, k, v, n, pos0);
         CpuProfiler.Stop("attn.rope", t0);
         t0 = CpuProfiler.Start();
-        CpuAttention.Run(pool, kv, q, att, n, pos0, c.WindowOf(Layer), nHead, nKv, hd, scores,
-            _b.Attention.RoundQueryToF16, groupedDecode: true);
+        CpuAttention.Run(pool, kv, q, att, n, pos0, c.WindowOf(Layer), nHead, nKv, hd, scores, groupedDecode: true);
         CpuProfiler.Stop("attn.core", t0);
         t0 = CpuProfiler.Start();
         if (n == 1)

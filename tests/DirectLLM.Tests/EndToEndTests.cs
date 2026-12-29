@@ -49,17 +49,19 @@ public class GpuEndToEndTests(GpuEngineFixture fixture, Xunit.Abstractions.ITest
 
 public abstract class EndToEndTestsBase(EngineFixtureBase fixture, Xunit.Abstractions.ITestOutputHelper output)
 {
-    /// <summary>llama-simple -m Qwen3-0.6B-Q8_0.gguf -n 32 "The capital of France is" (greedy).</summary>
+    /// <summary>llama-simple -m Qwen3-0.6B-Q8_0.gguf -n 32 "One, two, three, four, five," (greedy). Every token leads the
+    /// next best by at least 0.6 logits; after "The capital of France is" two are within 0.05, where llama.cpp itself
+    /// changes its choice with flash attention off.</summary>
     private const string LlamaSimpleReference =
-        " Paris. The capital of France is also the capital of the Republic of France. The capital of France is also the capital of the European Union. The capital of";
+        " six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen, twenty, twenty-one";
 
     [SkippableFact]
     public void GreedyMatchesLlamaSimple()
     {
         Engine engine = fixture.Require();
         using Session s = engine.CreateSession();
-        List<int> prompt = engine.Tokenizer.Encode("The capital of France is");
-        Assert.Equal([785, 6722, 315, 9625, 374], prompt);
+        List<int> prompt = engine.Tokenizer.Encode("One, two, three, four, five,");
+        Assert.Equal([3966, 11, 1378, 11, 2326, 11, 3040, 11, 4236, 11], prompt);
         string text = string.Concat(s.Generate(prompt, SamplingOptions.Greedy, new GenerationOptions { MaxTokens = 32 }).Select(p => p.Text));
         output.WriteLine(text);
         Assert.Equal(LlamaSimpleReference, text);

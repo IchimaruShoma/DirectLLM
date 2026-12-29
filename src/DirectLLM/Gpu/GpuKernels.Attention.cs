@@ -6,8 +6,7 @@ namespace DirectLLM.Gpu;
 // per GQA group, chunked over the keys, sliced by tokens).
 internal sealed partial class GpuKernels
 {
-    /// <summary>Per-head QK RMSNorm + NEOX RoPE for Q (in place, optionally
-    /// rounded to fp16) and K, and the fp16 KV-cache store of K and V at slots
+    /// <summary>Per-head QK RMSNorm + NEOX RoPE for Q (in place) and K, and the fp16 KV-cache store of K and V at slots
     /// [pos0, pos0 + n). <c>norms</c> holds q_norm then k_norm
     /// (head_dim floats each); <c>rope</c> is the [slot][head_dim]
     /// cos/sin table. <c>style</c> (default Qwen3's) picks the
@@ -40,7 +39,7 @@ internal sealed partial class GpuKernels
 
     public void QkNormRope(GpuBufferRange q, GpuBufferRange k, GpuBufferRange v, GpuBufferRange norms,
         GpuBufferRange rope, GpuBufferRange kCache, GpuBufferRange vCache, int n, int pos0, int nHead, int nKv,
-        int hd, float eps, bool roundQ, GpuBufferRange? qIn = null, AttentionStyle? style = null,
+        int hd, float eps, GpuBufferRange? qIn = null, AttentionStyle? style = null,
         (GpuBufferRange Q, GpuBufferRange Kv)? bias = null)
     {
         style ??= AttentionStyle.Qwen3;
@@ -75,7 +74,7 @@ internal sealed partial class GpuKernels
         using GpuDevice.TimingScope region = Region("qk_norm_rope");
         ReadOnlySpan<uint> constants =
         [
-            (uint)nHead, (uint)nKv, (uint)pos0, BitConverter.SingleToUInt32Bits(eps), roundQ ? 1u : 0u,
+            (uint)nHead, (uint)nKv, (uint)pos0, BitConverter.SingleToUInt32Bits(eps),
             (uint)qDim, (uint)kvDim, BitConverter.SingleToUInt32Bits(style.QueryScale),
         ];
         (uint gx, uint gy) = ((uint)(nHead + 2 * nKv), (uint)n);

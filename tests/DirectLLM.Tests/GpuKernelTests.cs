@@ -263,7 +263,7 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
     }
 
     /// <summary>QK-norm + RoPE + KV store, then attention, against a straightforward CPU computation that mirrors
-    /// CpuDenseAttention (CpuOps.RmsNorm, CpuOps.RopeNeox, fp16 cache, optional fp16 rounding of Q).</summary>
+    /// CpuDenseAttention (CpuOps.RmsNorm, CpuOps.RopeNeox, fp16 cache).</summary>
     [SkippableTheory]
     [InlineData(1, 0, 64)]
     [InlineData(1, 700, 128)]
@@ -276,7 +276,6 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
         var rng = new Random(n * 1000 + pos0 + hd);
         int nHead = 8, nKv = 2, qDim = nHead * hd, kvDim = nKv * hd, slots = pos0 + n;
         float eps = 1e-6f, freqBase = 1e6f;
-        bool roundQ = n < 64;
         float[] q = QuantRandom.Floats(n * qDim, rng, 2f);
         float[] k = QuantRandom.Floats(n * kvDim, rng, 2f);
         float[] v = QuantRandom.Floats(n * kvDim, rng);
@@ -313,8 +312,8 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
         using GpuBuffer qOut = gpu.CreateBuffer((ulong)(n * qDim * 4), GpuBufferKind.Device, "q out");
         using GpuBuffer kc2 = Buffer<ushort>(gpu, kCache, "kc2");
         using GpuBuffer vc2 = Buffer<ushort>(gpu, vCache, "vc2");
-        kernels.QkNormRope(qOut, kb, vb, nb, rb, kc2, vc2, n, pos0, nHead, nKv, hd, eps, roundQ, qIn: qIn);
-        kernels.QkNormRope(qb, kb, vb, nb, rb, kcb, vcb, n, pos0, nHead, nKv, hd, eps, roundQ);
+        kernels.QkNormRope(qOut, kb, vb, nb, rb, kc2, vc2, n, pos0, nHead, nKv, hd, eps, qIn: qIn);
+        kernels.QkNormRope(qb, kb, vb, nb, rb, kcb, vcb, n, pos0, nHead, nKv, hd, eps);
         kernels.Attention(qb, kcb, vcb, ob, pb, maxSlots, n, pos0, nHead, nKv, hd);
         float[] got = Read(gpu, ob, n * qDim);
         ushort[] gotK = gpu.Readback<ushort>(kcb, slots * kvDim);
@@ -334,13 +333,6 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
                     float* head = h < nHead ? pq + t * qDim + h * hd : pk + t * kvDim + (h - nHead) * hd;
                     CpuOps.RmsNorm(head, h < nHead ? pn : pn + hd, head, hd, eps);
                     CpuOps.RopeNeox(head, pr + (pos0 + t) * hd, hd);
-                    if (h < nHead && roundQ)
-                    {
-                        for (int d = 0; d < hd; d++)
-                        {
-                            head[d] = (float)(Half)head[d];
-                        }
-                    }
                 }
             }
         }
@@ -362,10 +354,10 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
         }
         Assert.Equal(0, kMismatch);
         Assert.Equal(vCache, gotV);
-        // Q: fp32 differences only, plus occasional one-ulp fp16 rounding flips when rounded.
+        // Q: fp32 differences only.
         double qErr = ErrorMetrics.MaxRel(gotQ, q);
         output.WriteLine($"Q rel err {qErr:E2}");
-        Assert.True(qErr < (roundQ ? 1e-3 : 1e-5), $"Q rel err {qErr}");
+        Assert.True(qErr < 1e-5, $"Q rel err {qErr}");
 
         // Attention itself, on exactly the inputs the GPU used.
         q = gotQ;

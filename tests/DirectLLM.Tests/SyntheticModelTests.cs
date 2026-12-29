@@ -29,6 +29,8 @@ public class SyntheticModelTests(ITestOutputHelper output)
     [InlineData("qwen35moe", "Qwen3.5", ChatTemplateKind.Qwen35)]
     [InlineData("muse-glimmer", "Muse Glimmer", ChatTemplateKind.MuseGlimmer10)]
     [InlineData("muse-glimmer-grouped", "Muse Glimmer", ChatTemplateKind.MuseGlimmer10)]
+    [InlineData("muse-glimmer-f32", "Muse Glimmer", ChatTemplateKind.MuseGlimmer10)]
+    [InlineData("muse-glimmer-grouped-f32", "Muse Glimmer", ChatTemplateKind.MuseGlimmer10)]
     public void ResolvesTheFamily(string model, string family, Enum kindArg)
     {
         ChatTemplateKind kind = (ChatTemplateKind)kindArg;

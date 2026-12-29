@@ -350,7 +350,7 @@ public unsafe class GpuDeviceTests(GpuFixture fixture, ITestOutputHelper output)
         using GpuBuffer x = gpu.CreateBuffer(1 << 20, GpuBufferKind.Device, "x");
         using GpuBuffer y = gpu.CreateBuffer(1 << 20, GpuBufferKind.Device, "y");
         // 96 is a multiple of 8 but 96 / 4 = 24 threads would break the tree reduction.
-        Assert.Throws<ArgumentException>(() => kernels.QkNormRope(x, x, x, x, x, y, y, 1, 0, 1, 1, 96, 1e-6f, false));
+        Assert.Throws<ArgumentException>(() => kernels.QkNormRope(x, x, x, x, x, y, y, 1, 0, 1, 1, 96, 1e-6f));
         gpu.DiscardPendingWork();
     }
 

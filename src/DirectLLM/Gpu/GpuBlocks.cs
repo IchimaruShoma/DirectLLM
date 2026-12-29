@@ -657,7 +657,7 @@ internal sealed class GpuDenseAttention : IGpuAttentionBody
             v = b.V;
         }
         k.QkNormRope(b.Q, qkv.Slice((ulong)c.QDim * 4), v, _qkNorm, b.RopeTable(kv.Capacity), kv.K, kv.V, 1, pos0,
-            c.HeadCount, c.HeadCountKv, c.HeadDim, c.RmsEps, b.Attention.RoundsQuery(1), qIn: qkv, style: c.Attention,
+            c.HeadCount, c.HeadCountKv, c.HeadDim, c.RmsEps, qIn: qkv, style: c.Attention,
             bias: _bias);
         k.Attention(b.Q, kv.K, kv.V, b.Att, b.Partials, b.AttentionSlots, 1, pos0, c.HeadCount, c.HeadCountKv,
             c.HeadDim);
@@ -678,7 +678,7 @@ internal sealed class GpuDenseAttention : IGpuAttentionBody
         wk.MatMul(k, input, n, b.K);
         wv.MatMul(k, input, n, b.V);
         k.QkNormRope(b.Q, b.K, b.V, qkNorm, b.RopeTable(kvCapacity), kCache, vCache, n, pos0, c.HeadCount,
-            c.HeadCountKv, c.HeadDim, c.RmsEps, b.Attention.RoundsQuery(n), style: c.Attention, bias: bias);
+            c.HeadCountKv, c.HeadDim, c.RmsEps, style: c.Attention, bias: bias);
         k.Attention(b.Q, kCache, vCache, b.Att, b.Partials, b.AttentionSlots, n, pos0, c.HeadCount, c.HeadCountKv,
             c.HeadDim);
         wo.MatMul(k, b.Att, n, output, accumulate);

@@ -818,7 +818,7 @@ if (sections.Contains("record"))
         kernels.MatVec(GgmlType.Q4_K, wq, nEmbd, qDim, norm, q);
         kernels.MatVec(GgmlType.Q4_K, wk, nEmbd, kvDim, norm, k);
         kernels.MatVec(vdType, wv, nEmbd, kvDim, norm, v);
-        if (!skip.Contains("qk")) kernels.QkNormRope(q, k, v, qkn, rope, kc, vc, 1, pos, 32, 8, hd, 1e-6f, true);
+        if (!skip.Contains("qk")) kernels.QkNormRope(q, k, v, qkn, rope, kc, vc, 1, pos, 32, 8, hd, 1e-6f);
         if (!skip.Contains("attn")) kernels.Attention(q, kc, vc, att, part, 65536, 1, pos, 32, 8, hd);
         kernels.MatVec(GgmlType.Q4_K, wo, qDim, nEmbd, att, hidden, accumulate: true);
         if (!skip.Contains("rms")) kernels.RmsNorm(hidden, nw, norm, 1, nEmbd, 1e-6f);

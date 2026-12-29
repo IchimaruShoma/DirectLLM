@@ -214,7 +214,7 @@ internal sealed record DebugOptions
     /// <summary>The CPU kernels' fast-path switches.</summary>
     public CpuTuning Cpu { get; init; } = CpuTuning.Default;
 
-    /// <summary>The attention switches the CPU and GPU layers share (fp16 query rounding, dense QSA).</summary>
+    /// <summary>The attention switches the CPU and GPU layers share (dense QSA).</summary>
     public AttentionTuning Attention { get; init; } = AttentionTuning.Default;
 }
 

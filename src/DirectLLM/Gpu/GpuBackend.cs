@@ -212,9 +212,7 @@ internal sealed unsafe class GpuBackend : IHiddenStateDevice, ISuperBatchDevice,
     /// <summary>Fewest (token, head, chunk) slots of the attention partial buffer.</summary>
     public const int MinAttentionSlots = 65536;
 
-    /// <summary>The attention switches this engine's CPU backend shares (<see cref="CpuBackend.Attention"/>): rotated
-    /// queries are rounded to fp16 for batches under <see cref="AttentionNumerics.RoundQueryBelow"/> tokens like the
-    /// CPU path and llama.cpp's CPU flash attention, so GPU and CPU layers produce the same numbers.</summary>
+    /// <summary>The attention switches this engine's CPU backend shares (<see cref="CpuBackend.Attention"/>).</summary>
     public AttentionTuning Attention { get; init; } = AttentionTuning.Default;
 
     /// <param name="scratch">The scratch the model's parts declare (the architecture's <c>GpuScratch</c>); the

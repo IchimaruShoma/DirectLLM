@@ -124,8 +124,7 @@ internal sealed unsafe class CpuGatedAttention : ICpuKvFillBody
         else
         {
             float* scores = _b.Scratch("scores", CpuAttention.ScratchFloats(pool.Threads, kv.Capacity, nHead, nKv));
-            CpuAttention.Run(pool, kv, q, att, n, pos0, window: 0, nHead, nKv, hd, scores, _b.Attention.RoundQueryToF16,
-                groupedDecode: true);
+            CpuAttention.Run(pool, kv, q, att, n, pos0, window: 0, nHead, nKv, hd, scores, groupedDecode: true);
         }
         CpuProfiler.Stop("attn.core", t0);
         t0 = CpuProfiler.Start();

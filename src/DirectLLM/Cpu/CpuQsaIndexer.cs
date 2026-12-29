@@ -155,7 +155,6 @@ internal sealed unsafe class CpuQsaIndexer
         float eps = c.RmsEps;
         float scale = 1.0f / MathF.Sqrt(dim);
         float attScale = 1.0f / MathF.Sqrt(hd);
-        bool roundQ = _b.Attention.RoundsQuery(n);
         int group = nHead / nKv;
         CpuThreadPool pool = _b.Pool;
         CpuKvLayer kv = layer.Kv;
@@ -234,13 +233,6 @@ internal sealed unsafe class CpuQsaIndexer
             }
 
             float* qt = q + (long)t * qDim;
-            if (roundQ)
-            {
-                for (int d = 0; d < qDim; d++)
-                {
-                    qt[d] = (float)(Half)qt[d];
-                }
-            }
             // A kv head at a time: each selected K and V row is read (and widened) once for the group's query heads,
             // not once per head. Every head's dot products and accumulation run in the same order as one head at a
             // time would, so the result is the same bit for bit.

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using DirectLLM.Gguf;
 using DirectLLM.Quant;
@@ -79,6 +80,14 @@ internal static class SyntheticModels
     public static string MuseGlimmerGrouped => Get("synthetic-muse-glimmer-grouped.gguf",
         () => MuseFile(4, 32, 128, MuseGroupedWindow, 11));
 
+    /// <summary><see cref="MuseGlimmer"/> and <see cref="MuseGlimmerGrouped"/> with the same weights in F32: no engine
+    /// rounds the activations to int8 there, so what is left between two of them is far smaller.</summary>
+    public static string MuseGlimmerF32 => Get("synthetic-muse-glimmer-f32.gguf",
+        () => MuseFile(8, Heads, HeadDim, MuseWindow, 12, floats: true));
+
+    public static string MuseGlimmerGroupedF32 => Get("synthetic-muse-glimmer-grouped-f32.gguf",
+        () => MuseFile(4, 32, 128, MuseGroupedWindow, 11, floats: true));
+
     public const int MuseWindow = 16;
     public const int MuseGroupedWindow = 48;
 
@@ -111,6 +120,8 @@ internal static class SyntheticModels
         ["qwen35moe"] = () => Qwen35Moe,
         ["muse-glimmer"] = () => MuseGlimmer,
         ["muse-glimmer-grouped"] = () => MuseGlimmerGrouped,
+        ["muse-glimmer-f32"] = () => MuseGlimmerF32,
+        ["muse-glimmer-grouped-f32"] = () => MuseGlimmerGroupedF32,
     };
 
     private static readonly Lazy<string> s_directory = new(CreateDirectory);
@@ -258,6 +269,7 @@ internal static class SyntheticModels
     /// <summary>A Muse Glimmer model whose scales put the family's numbers where they matter:
     /// <list type="bullet">
     /// <item>the embedding rows' mean square is near the 1e-5 epsilon of their norm;</item>
+    /// <item>layer 0's small attn_q and attn_k do the same to the 1e-5 epsilon of the QK norms;</item>
     /// <item>attn_norm scales only the gate (Q and K are normed again, and the post norm takes V's scale out):
     /// <see cref="AttnNormScale"/> gives gates of a few units;</item>
     /// <item>layer 1's gate has equal rows and a large scale, so it is open or closed for a whole token, and closed ones
@@ -268,7 +280,7 @@ internal static class SyntheticModels
     /// <item>attn_q_norm is the converter's constant, attn_k_norm 1;</item>
     /// <item>logit_scale takes the largest logits to 15 to 19 of the soft cap's 20.</item>
     /// </list></summary>
-    private static GgufBuilder MuseFile(int layers, int heads, int headDim, int window, int seed)
+    private static GgufBuilder MuseFile(int layers, int heads, int headDim, int window, int seed, bool floats = false)
     {
         const string arch = "muse-glimmer";
         const int ff = 512;
@@ -284,8 +296,10 @@ internal static class SyntheticModels
         b.Add($"{arch}.logit_scale", 0.33f);
         Vocabulary(b, "qwen2", addBos: false);
         int vocab = b.VocabSize, qd = heads * headDim, kvd = KvHeads * headDim;
+        void Q4K(string name, int cols, int rows, byte[] data) => b.Raw(name, [cols, rows], floats ? GgmlType.F32 : GgmlType.Q4_K,
+            floats ? MemoryMarshal.AsBytes<float>(Dequant.Row(GgmlType.Q4_K, data, cols * rows)).ToArray() : data);
         void Matrix(string name, int cols, int rows, float scale = 1f) =>
-            b.Raw(name, [cols, rows], GgmlType.Q4_K, QuantRandom.CenteredQ4K(cols, rows, rng, scale));
+            Q4K(name, cols, rows, QuantRandom.CenteredQ4K(cols, rows, rng, scale));
         Matrix("token_embd.weight", Embd, vocab, 4e-3f);
         b.Norm("output_norm.weight", Embd, rng);
         Matrix("output.weight", Embd, vocab);
@@ -293,14 +307,14 @@ internal static class SyntheticModels
         {
             string p = $"blk.{l}.";
             b.Norm(p + "attn_norm.weight", Embd, rng, l == 1 ? 3f : AttnNormScale);
-            Matrix(p + "attn_q.weight", Embd, qd);
-            Matrix(p + "attn_k.weight", Embd, kvd);
+            float qk = l == 0 ? 0.02f : 1f;
+            Matrix(p + "attn_q.weight", Embd, qd, qk);
+            Matrix(p + "attn_k.weight", Embd, kvd, qk);
             Matrix(p + "attn_v.weight", Embd, kvd);
             if (l == 1)
             {
                 byte[] row = QuantRandom.CenteredQ4K(Embd, 1, rng);
-                b.Raw(p + "attn_gate.weight", [Embd, qd], GgmlType.Q4_K,
-                    Enumerable.Repeat(row, qd).SelectMany(r => r).ToArray());
+                Q4K(p + "attn_gate.weight", Embd, qd, Enumerable.Repeat(row, qd).SelectMany(r => r).ToArray());
             }
             else
             {

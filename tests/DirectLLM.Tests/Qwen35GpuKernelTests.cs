@@ -268,9 +268,9 @@ public abstract unsafe class Qwen35KernelChecks(DeviceFixture fixture, ITestOutp
     /// <summary>Gated attention prologue (Q from [q | gate], QK norm, partial RoPE, fp16 KV store) and the output
     /// gate against the CPU block's operations.</summary>
     [SkippableTheory]
-    [InlineData(1, 0, false)]
-    [InlineData(9, 37, true)]
-    public void GatedAttentionPrologueMatchesCpu(int n, int pos0, bool roundQ)
+    [InlineData(1, 0)]
+    [InlineData(9, 37)]
+    public void GatedAttentionPrologueMatchesCpu(int n, int pos0)
     {
         GpuDevice gpu = fixture.Require();
         var kernels = new GpuKernels(gpu);
@@ -299,7 +299,7 @@ public abstract unsafe class Qwen35KernelChecks(DeviceFixture fixture, ITestOutp
         using GpuBuffer kcb = gpu.CreateBuffer((ulong)(slots * kvDim * 2), GpuBufferKind.Device, "kc");
         using GpuBuffer vcb = gpu.CreateBuffer((ulong)(slots * kvDim * 2), GpuBufferKind.Device, "vc");
         using GpuBuffer ab = Buffer<float>(gpu, att, "att");
-        kernels.GatedQkNormRope(qgb, qb, kb, vb, nb, rb, kcb, vcb, n, pos0, nHead, nKv, hd, ropeDims, eps, roundQ);
+        kernels.GatedQkNormRope(qgb, qb, kb, vb, nb, rb, kcb, vcb, n, pos0, nHead, nKv, hd, ropeDims, eps);
         kernels.SigmoidGate(qgb, ab, n, qDim, hd);
         float[] gotQ = Read(gpu, qb, n * qDim);
         float[] gotA = Read(gpu, ab, n * qDim);
@@ -321,8 +321,7 @@ public abstract unsafe class Qwen35KernelChecks(DeviceFixture fixture, ITestOutp
                     CpuOps.RopeNeox(head, r, ropeDims);
                     for (int j = 0; j < hd; j++)
                     {
-                        float want = roundQ ? (float)(Half)head[j] : head[j];
-                        qErr = Math.Max(qErr, Math.Abs(gotQ[t * qDim + h * hd + j] - want));
+                        qErr = Math.Max(qErr, Math.Abs(gotQ[t * qDim + h * hd + j] - head[j]));
                         float a = att[t * qDim + h * hd + j] * DeltaNet.Sigmoid(qg[t * 2 * qDim + h * 2 * hd + hd + j]);
                         aErr = Math.Max(aErr, Math.Abs(gotA[t * qDim + h * hd + j] - a));
                     }

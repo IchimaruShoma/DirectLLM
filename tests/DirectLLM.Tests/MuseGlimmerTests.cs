@@ -144,7 +144,7 @@ public class MuseGlimmerTests(ITestOutputHelper output)
             fixed (float* kp = k, vp = v, qp = q, gp = got, sp = scores)
             {
                 CpuAttention.Store(kv, kp, vp, len, 0);
-                CpuAttention.Run(pool, kv, qp, gp, n, pos0, window, nHead, nKv, hd, sp, roundQueryToF16: false, grouped);
+                CpuAttention.Run(pool, kv, qp, gp, n, pos0, window, nHead, nKv, hd, sp, grouped);
             }
             for (int i = 0; i < got.Length; i++)
             {
@@ -177,7 +177,7 @@ public class MuseGlimmerTests(ITestOutputHelper output)
         get
         {
             var data = new TheoryData<string, int>();
-            foreach (string model in new[] { "muse-glimmer", "muse-glimmer-grouped" })
+            foreach (string model in new[] { "muse-glimmer", "muse-glimmer-grouped", "muse-glimmer-f32", "muse-glimmer-grouped-f32" })
             {
                 foreach (int batch in new[] { 1, 7, 64, 256 })
                 {
@@ -188,17 +188,25 @@ public class MuseGlimmerTests(ITestOutputHelper output)
         }
     }
 
-    private static Engine Load(string model, int batch, bool roundQuery = true) => Engine.Load(SyntheticModels.All[model](),
+    /// <summary>llama.cpp's log-probs for 8 chunks of 256 tokens.</summary>
+    internal static LlamaLogitsFile Reference(string model) => new(ParityTests.ReferenceFile(SyntheticModels.All[model](), 256, 8,
+        directory: SyntheticModels.Directory));
+
+    /// <summary>The bounds follow llama.cpp against itself (flash attention off, batches of 1 and 7). With Q4_K weights
+    /// both engines round the activations to int8, and it is at a mean KL of 6e-4 to 9e-4, a
+    /// median of up to 2.9e-4 and a top-1 from 97.8%. In F32 nothing is rounded: it is at 1e-6, and 4e-3 to 5e-3 from its
+    /// own Q4_K logits of the same weights.</summary>
+    internal static ParityBounds Bounds(string model) => model.EndsWith("-f32", StringComparison.Ordinal)
+        ? new(MinTop1: 0.999, MaxMeanKl: 2e-6, MaxMedianKl: 2e-6)
+        : new(MinTop1: 0.97, MaxMeanKl: 1.5e-3, MaxMedianKl: 4e-4);
+
+    private static Engine Load(string model, int batch) => Engine.Load(SyntheticModels.All[model](),
         new EngineOptions
         {
             Context = 256,
             Device = ComputeDevice.Cpu,
             Log = _ => { },
-            Debug = new DebugOptions
-            {
-                PrefillBatch = batch,
-                Attention = new AttentionTuning { RoundQueryToF16 = roundQuery },
-            },
+            Debug = new DebugOptions { PrefillBatch = batch },
         });
 
     /// <summary>Teacher-forced logits: 256 tokens are 16 windows (5 of the
@@ -208,20 +216,16 @@ public class MuseGlimmerTests(ITestOutputHelper output)
     [MemberData(nameof(ModelsAndBatches))]
     public void TeacherForcedLogits(string model, int batch)
     {
-        var reference = new LlamaLogitsFile(ParityTests.ReferenceFile(SyntheticModels.All[model](), 256, 8,
-            directory: SyntheticModels.Directory));
         using Engine engine = Load(model, batch);
-        ParityReport r = LogitsParity.Compare(engine, reference);
+        ParityReport r = LogitsParity.Compare(engine, Reference(model));
         output.WriteLine($"{model}, batches of {batch}: {r}");
-        new ParityBounds(MinTop1: 0.97, MaxMeanKl: 5e-3, MaxMedianKl: 1e-3).Check(r);
+        Bounds(model).Check(r);
     }
 
     private static int[] CorpusTokens(Engine engine, int n) =>
         engine.Tokenizer.Encode(File.ReadAllText(TestModels.DataFile("parity_corpus.txt"))).Take(n).ToArray();
 
-    /// <summary>The window is the same however the tokens are batched. With fp32 queries, as batches under
-    /// <see cref="AttentionNumerics.RoundQueryBelow"/> tokens round theirs to fp16 by default, which changes the
-    /// numbers.</summary>
+    /// <summary>The window is the same however the tokens are batched.</summary>
     [Theory]
     [InlineData("muse-glimmer")]
     [InlineData("muse-glimmer-grouped")]
@@ -231,7 +235,7 @@ public class MuseGlimmerTests(ITestOutputHelper output)
         float peak = 0;
         foreach (int batch in new[] { 256, 64, 7, 1 })
         {
-            using Engine engine = Load(model, batch, roundQuery: false);
+            using Engine engine = Load(model, batch);
             int vocab = engine.Config.VocabSize;
             using Session s = engine.CreateSession();
             float[] logits = s.EvalAll(CorpusTokens(engine, 256));

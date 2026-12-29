@@ -142,7 +142,7 @@ internal sealed class GpuGatedAttention : IGpuAttentionBody
             _wv.MatMul(k, input, n, b.V);
         }
         k.GatedQkNormRope(qg, b.Q, kIn, vIn, _qkNorm, rope, kv.K, kv.V, n, pos0, c.HeadCount, c.HeadCountKv,
-            c.HeadDim, c.RopeDims, c.RmsEps, b.Attention.RoundsQuery(n));
+            c.HeadDim, c.RopeDims, c.RmsEps);
         if (_qsa is not null && _qsa.Select(input, n, pos0, (GpuQsaKvLayer)ctx.Kv[Layer], rope))
         {
             k.SparseAttention(b.Q, kv.K, kv.V, _qsa.Selection, _qsa.SelectionCount, _qsa.SelectionStride, b.Att,

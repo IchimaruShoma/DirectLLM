@@ -1,5 +1,5 @@
 // Dense attention prologue for a batch of tokens, one group per (head, token):
-//   Q heads: per-head RMSNorm (q_norm), NEOX RoPE, optionally rounded to fp16,
+//   Q heads: per-head RMSNorm (q_norm), NEOX RoPE,
 //            written back in place (fp32);
 //   K heads: per-head RMSNorm (k_norm), NEOX RoPE, stored as fp16 into the
 //            K cache at slot pos0 + t;
@@ -9,7 +9,7 @@
 //
 // Thread i of HD/4 owns dims 2i, 2i+1 and their NEOX partners 2i+HD/2, 2i+1+HD/2.
 // Define HD (head dim, a power of two from 8 to 512).
-// Constants: n_head, n_kv, pos0, eps (float bits), round_q, q_dim, kv_dim, q_scale (float bits).
+// Constants: n_head, n_kv, pos0, eps (float bits), q_dim, kv_dim, q_scale (float bits).
 // Grid: (n_head + 2 * n_kv, n_tokens).
 // Bindings: t0 = K fp32 [n][kv_dim], t1 = V fp32 [n][kv_dim],
 //           t2 = norm weights fp32 [2][HD] (q_norm, k_norm), t3 = rope table,
@@ -37,7 +37,6 @@ cbuffer Constants : register(b0)
     uint n_kv;
     uint pos0;
     uint eps_bits;
-    uint round_q;
     uint q_dim;
     uint kv_dim;
     uint q_scale_bits;
@@ -161,11 +160,6 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
         float qs = asfloat(q_scale_bits);
         oa *= qs;
         ob *= qs;
-        if (round_q != 0)
-        {
-            oa = float2(round_f16(oa.x), round_f16(oa.y));
-            ob = float2(round_f16(ob.x), round_f16(ob.y));
-        }
         uint dst = (t * q_dim + h * HD) * 4u;
         Q.Store2(dst + a * 4u, asuint(oa));
         Q.Store2(dst + b * 4u, asuint(ob));

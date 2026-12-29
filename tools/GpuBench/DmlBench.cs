@@ -698,7 +698,7 @@ internal sealed class DmlBench(GpuDevice gpu, GpuKernels kernels, Func<Action, i
             using GpuBuffer out16 = gpu.CreateBuffer((ulong)n * (ulong)qd * 2 + 16, GpuBufferKind.Device, "o16");
             int slots = Math.Max(65536, n * nHead);
             using GpuBuffer part = gpu.CreateBuffer(GpuKernels.AttentionPartialBytes(slots, hd), GpuBufferKind.Device, "p");
-            // Own kernel reads Q as fp32 already rounded to fp16 (as the engine does below 64 tokens).
+            // The own kernel reads Q as fp32: rounded to fp16 here, so both paths see the same values.
             gpu.Upload(q32, qf.Select(v => (float)(Half)v).ToArray().AsSpan());
             var mask = new int[n * l];
             for (int i = 0; i < n; i++)
