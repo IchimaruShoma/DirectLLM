@@ -6,7 +6,8 @@ namespace DirectLLM.Tests;
 
 /// <summary>Teacher-forced per-position comparison with llama.cpp: llama-perplexity saves its log-probs
 /// (--kl-divergence-base) for the second half of each chunk; we evaluate the same tokens and compare.
-/// The reference file is generated on first use and cached in the temp directory.</summary>
+/// The reference file is generated on first use and cached in DLLM_PARITY_DIR, else in the temp
+/// directory.</summary>
 [Trait("Category", "Model")]
 public class ParityTests(ITestOutputHelper output)
 {
@@ -30,7 +31,8 @@ public class ParityTests(ITestOutputHelper output)
     {
         string perplexity = TestModels.RequireTool("llama-perplexity.exe");
         corpus ??= TestModels.DataFile("parity_corpus.txt"); // excerpt of the llama.cpp README
-        string dir = directory ?? Path.Combine(Path.GetTempPath(), "dllm-parity");
+        string dir = directory ?? Environment.GetEnvironmentVariable("DLLM_PARITY_DIR") ??
+            Path.Combine(Path.GetTempPath(), "dllm-parity");
         Directory.CreateDirectory(dir);
         // The model's size and write time in the key: a regenerated model (tools\gen-test-models.ps1) gets new references.
         var m = new FileInfo(model);

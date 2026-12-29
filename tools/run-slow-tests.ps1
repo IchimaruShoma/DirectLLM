@@ -12,6 +12,7 @@ before the next chunk starts. The chunks, in order:
   huge-qwen3   Category=Huge, Qwen3-30B-A3B (expert cache, device loss, governor)
   huge-qwen35  Category=Huge, Qwen3.5-35B-A3B
   huge-qwen4   Category=Huge, Qwen4-35B-A3B
+  huge-muse    Category=Huge, Muse Glimmer 1.5 30B
 
 The Huge tests (30B/35B) are in the gpu collection, which runs one class at a time, so a chunk maps one big model
 at a time; the slow chunk fits in 16 GB of RAM.
@@ -58,6 +59,7 @@ $Chunks = @(
     [pscustomobject]@{ Name = 'huge-qwen3'; Target = $EngineTests; Filter = 'Category=Huge&Model=Qwen3-30B-A3B' }
     [pscustomobject]@{ Name = 'huge-qwen35'; Target = $EngineTests; Filter = 'Category=Huge&Model=Qwen3.5-35B-A3B' }
     [pscustomobject]@{ Name = 'huge-qwen4'; Target = $EngineTests; Filter = 'Category=Huge&Model=Qwen4-35B-A3B' }
+    [pscustomobject]@{ Name = 'huge-muse'; Target = $EngineTests; Filter = 'Category=Huge&Model=Muse-Glimmer-30B' }
 )
 
 if ($Filter) {

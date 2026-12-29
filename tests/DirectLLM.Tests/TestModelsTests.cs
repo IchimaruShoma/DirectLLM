@@ -35,7 +35,7 @@ public class TestModelsTests(ITestOutputHelper output)
     [Fact]
     public void EveryHugeTestNamesItsModel()
     {
-        string[] models = [HugeModel.Qwen3, HugeModel.Qwen35, HugeModel.Qwen4];
+        string[] models = [HugeModel.Qwen3, HugeModel.Qwen35, HugeModel.Qwen4, HugeModel.MuseGlimmer];
         var wrong = new List<string>();
         int huge = 0;
         foreach (Type type in typeof(TestModelsTests).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract))

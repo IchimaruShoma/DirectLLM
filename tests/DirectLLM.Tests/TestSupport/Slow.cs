@@ -24,4 +24,5 @@ public static class HugeModel
     public const string Qwen3 = "Qwen3-30B-A3B";
     public const string Qwen35 = "Qwen3.5-35B-A3B";
     public const string Qwen4 = "Qwen4-35B-A3B";
+    public const string MuseGlimmer = "Muse-Glimmer-30B";
 }

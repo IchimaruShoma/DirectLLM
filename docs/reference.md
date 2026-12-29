@@ -98,6 +98,7 @@ Run the slow tests with `tools\run-slow-tests.ps1` rather than one `dotnet test`
 | `huge-qwen3` | `Category=Huge&Model=Qwen3-30B-A3B` | 9 loads of their own | 11 GB, 1.5 min |
 | `huge-qwen35` | `Category=Huge&Model=Qwen3.5-35B-A3B` | 2 shared engines, 1 load of its own | 13 GB, 3.6 min |
 | `huge-qwen4` | `Category=Huge&Model=Qwen4-35B-A3B` | 2 shared engines | 12 GB, 7.5 min |
+| `huge-muse` | `Category=Huge&Model=Muse-Glimmer-30B` | 2 loads of their own | 17 GB, 1.2 min (17 more for the references on first use) |
 
 Every chunk stays under 16 GB of working set, so the suite runs next to a desktop on a 32 GB machine. The commit is higher than the working set in the `huge` chunks (up to 27 GB): the GPU driver charges commit for the video memory a load allocates, and the arena is committed whole.
 
@@ -324,7 +325,7 @@ The sampling and `--reasoning-effort` flags given to `serve` are defaults, field
 | `cpu-warm` | on / off | on | CPU decode: idle threads warm the CPU caches with the next step's weights and predicted experts |
 | `cpu-pin` | on / off | on | CPU-only models: bind the CPU workers to physical cores (worker i to core i, the caller to core 0 for a forward pass) when there are no more threads than performance cores; off: the scheduler places them |
 | `dml-attention-min-keys` | auto / N | auto | smallest key count (pos0 + n) of a prefill batch that uses DirectML attention where the attn-prefill kernel path chose it (kernel=attn-prefill:dml forces it); auto: the adapter's row in AdapterDefaults (src/DirectLLM/Gpu/AdapterDefaults.cs), else 1536 |
-| `attn-tile` | auto / on / off | auto | the tiled attention kernel (attn_tile.hlsl: one thread group per KV head, key chunk and tile of query tokens, so the tile's query rows share each K/V tile) for head dim 64, 128 or 256 and 1 to 16 query heads per KV head; auto for batches of at least 64 tokens over 2048 keys where the grouped kernel covers the shape, of 16 tokens elsewhere; on for every batch, decode included; off: the grouped or per-head kernels (the own path of the attn-prefill kernel path) |
+| `attn-tile` | auto / on / off | auto | the tiled attention kernel (attn_tile.hlsl: one thread group per KV head, key chunk and tile of query tokens, so the tile's query rows share each K/V tile) for head dim 64, 128 or 256 and 1 to 16 query heads per KV head; auto for batches of at least 64 tokens over 2048 keys where the grouped kernel covers the shape, of 16 tokens elsewhere, and either is enough for 16 query heads per KV head; on for every batch, decode included; off: the grouped or per-head kernels (the own path of the attn-prefill kernel path) |
 | `prefill-stream` | auto / on / off | auto | prefill of a partial offload's CPU layers on the GPU, streaming their weights; auto when the cost model says it pays |
 | `prefill-stream-min-tokens` | N | 0 | stream exactly the prefill batches of at least N tokens instead of the cost decision (0 = the cost decision) |
 | `prefill-batch` | auto / N | auto | tokens per prefill batch; auto: the GPU plan picks the largest of 512, 256 and 128 that costs no GPU layer and at most 2% of the decode estimate (with experts uploaded per batch: of 128 to 4096, the one with the shortest estimated 20K-token turn that costs at most 3%), the CPU uses 256 |
@@ -392,6 +393,7 @@ Tests only (most in `tests/DirectLLM.Tests/TestSupport/TestEnvironment.cs`):
 | `DLLM_D3D12_DEBUG` | off | `1`: run the tests that open a GPU device of their own (`QueueProfileGpuTests`) under the D3D12 debug layer, whose errors fail them; the other GPU tests skip. Needs the Windows optional feature Graphics Tools |
 | `DLLM_MODELS_DIR` | `d:\downloads` | directory of the GGUF test models |
 | `DLLM_MMPROJ_DIR` | `DLLM_MODELS_DIR\mmproj` | directory of the vision encoders (mmproj GGUFs) of the vision tests |
+| `DLLM_PARITY_DIR` | `%TEMP%\dllm-parity` | where the parity tests keep llama.cpp's reference logits (up to 1.2 GB a file) |
 | `DLLM_LLAMA_BIN` | (dev machine) | llama.cpp binaries for reference logits (else `llama.cpp\build\bin` next to the repository or a parent folder) |
 | `DLLM_REQUIRE` | none | `generated`, `small` or `all`: fail instead of skip when a test model of that tier is missing (see [Tests](#tests)) |
 | `DLLM_REQUIRE_TEST_MODELS` | off | `1`: the same as `DLLM_REQUIRE=generated` |

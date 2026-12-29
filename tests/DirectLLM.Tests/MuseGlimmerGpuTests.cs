@@ -322,3 +322,31 @@ public class MuseGlimmerGpuTests(GpuFixture fixture, ITestOutputHelper output) :
 [Trait("Category", "Warp")]
 [Trait("Category", "Slow")]
 public class MuseGlimmerWarpTests(WarpFixture fixture, ITestOutputHelper output) : MuseGlimmerGpuChecks(fixture, output);
+
+/// <summary>Teacher-forced parity of the 14.6 GB Muse Glimmer 1.5 30B against llama.cpp, on the default plan: short
+/// chunks, and chunks past the 2048-token window. Slow (a load of its own, and llama-perplexity on first use): set
+/// DLLM_SLOW_TESTS=1.</summary>
+[Collection("gpu")]
+[Trait("Category", "Gpu")]
+[Trait("Category", "Model")]
+public class MuseGlimmerModelTests(GpuFixture gpu, ITestOutputHelper output)
+{
+    /// <summary>Measured with 51 layers and the head on the RX 6800: top-1 98.8% and 98.1%, mean KL 2.9e-3 and 2.9e-3, median 8e-5
+    /// and 1.6e-3. The long text's median is the rounding of the activations to int8, which chance alone moves:
+    /// llama.cpp is as far from itself there with an fp32 KV cache and without flash attention (1.6e-3, mean 2.8e-3,
+    /// top-1 98.4%), and we are 1.3e-3 from it with fp32 GEMMs, at every depth alike.</summary>
+    [Trait("Category", "Slow")]
+    [Trait("Category", "Huge")]
+    [Trait(HugeModel.Trait, HugeModel.MuseGlimmer)]
+    [SkippableTheory]
+    [InlineData("parity_corpus.txt", 512, 1e-3)]
+    [InlineData("parity_corpus_long.txt", 3072, 2.5e-3)]
+    public void TeacherForcedLogits(string corpus, int ctx, double maxMedianKl)
+    {
+        Slow.Require();
+        gpu.Require();
+        ParityReport r = ParityTests.Run(output, TestModels.MuseGlimmer_30B, ctx, 2, ComputeDevice.Gpu,
+            configure: o => o with { Debug = o.Debug with { PrefillBatch = null } }, corpus: TestModels.DataFile(corpus));
+        new ParityBounds(MinTop1: 0.97, MaxMeanKl: 5e-3, MaxMedianKl: maxMedianKl).Check(r);
+    }
+}

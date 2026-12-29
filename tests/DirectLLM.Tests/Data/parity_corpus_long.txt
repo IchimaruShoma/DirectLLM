@@ -1,0 +1,276 @@
+# Prefix cache
+
+A session holds one KV cache, so a request with another prompt (an agent's title request, a chat turn beside an agent, a sub-agent) replaces the conversation in it, and the next request of that conversation would read its whole prompt again. The prefix cache prevents this in two tiers. The **RAM tier** copies the conversation a request would replace to host memory and copies it back when a later request continues it. The **disk tier** keeps long prefixes (an agent's system prompt and tools, conversations that were returned to) across restarts. On hybrid models, **anchors** (copies of the recurrent states at chosen positions) let another conversation on the same prefix resume in the middle of it.
+
+The code is `src/DirectLLM/Runtime/PrefixCache/`, `Session.PrefixCache.cs` and `Session.PrefixDisk.cs`. The options are in [reference.md](reference.md), the app's settings in [app.md](app.md). The choices behind the design are in [decisions.md](decisions.md#prefix-cache-one-live-kv-parked-conversations-in-ram). Measurements are from the dev machine (RX 6800 16 GB, Ryzen 7 5700X, 32 GB RAM); numbers marked *derived* are computed from model shapes and measured rates.
+
+## What a lost prefix costs
+
+Prefill for real prompts runs at about 900 tok/s on Qwen3.5-9B Q4_K_M and 335 to 411 tok/s on Qwen4-35B-A3B. First prompts of agents, in tokens of the Qwen3.5 tokenizer: Claude Code 20.5K, Crush 17.2K, Codex 9.1K, opencode 6.8K. Without the prefix cache, on the 9B:
+
+| Case | Cost |
+|---|---|
+| Crush's two title requests (175 tokens) after its first main request | 20 s of a 42 s task, once per session |
+| A chat turn beside an agent | 20.5K tokens (24 s) for Claude Code's next request, more as its conversation grows |
+| Switching conversations on the Chat page | The other conversation's length at 900 tok/s |
+| A sub-agent with its own system prompt | A full prompt at every hand-over |
+| The first request after a load | The agent's whole first prompt |
+
+## Terms
+
+- **Live state**: the session's KV cache (`KvCache`) in VRAM, and on the CPU for CPU layers.
+- **Parked entry** (`PrefixEntry`): a session state in host memory, immutable, with its token log.
+- **Recurrent state**: what a Gated DeltaNet layer (Qwen3.5, Qwen4; the PLE convolution history is in the same buffer) or another recurrent layer holds. It is the state after exactly N tokens and cannot be cut. A model with such layers is called hybrid here, one without them KV-only.
+- **Restore point**: a position a state can resume at. For a KV-only model any position; for a hybrid model the live position, the up to 4 checkpoints per layer (`CheckpointRing`, taken after prompt batches, the newest 4 tokens before the prompt end) and the anchors.
+- **Keep length** of a prompt against a state: their common prefix (token ids and the media keys of image slots), at most the prompt length minus one, settled down to a restore point.
+
+## Size of a state
+
+Rows are fp16 K and V; hybrid models add recurrent states that do not grow with the length (*derived*):
+
+| Model | KV per token | Recurrent state, one copy | A 17.2K-token prefix |
+|---|---|---|---|
+| Qwen3-8B (36 attention layers, KV dim 1024) | 144 KiB | none | 2.4 GiB |
+| Qwen3.5-9B (8 of 32 layers attention, KV dim 1024) | 32 KiB, 36 with the MTP layer | 24 layers x about 2.1 MiB = 50 MiB | 0.54 GiB of KV + 50 MiB per state copy |
+| Qwen3.5-35B-A3B, Qwen4-35B-A3B (10 of 40, KV dim 512) | 20 KiB, 22 with the MTP layer; Qwen4 about 10% more for the indexer keys | 30 x about 2.1 MiB = 63 MiB | 0.34 to 0.41 GiB + 63 MiB per state copy |
+
+A parked entry of a hybrid model holds up to 5 state copies (live and 4 checkpoints): 250 MiB on the 9B, 315 MiB on the 35B models.
+
+## Parked conversations
+
+- **Snapshot** (`SessionSnapshot`): the main and MTP draft caches' `KvCacheState` (token log, M-RoPE positions, media keys, per layer the K/V rows, QSA indexer keys, recurrent state and checkpoints), the prompt length of the request that last ran on it, its anchors, and per layer the row layout. The layout is the same on every device, so a snapshot can be restored into GPU layers, CPU layers or a mix; the layer rebuild uses the same type. Storage is managed arrays, readable from the disk writer's thread while the store evicts the entry.
+- **Store** (`PrefixStore`): one per engine, used under `Engine.Gate`. It holds the entries (at most `MaxEntries` = 16) and the anchors under one byte budget. It outlives device loss and layer rebuilds, and goes with the engine. LoRA adapters are fixed at load, so every entry fits the engine it was parked in.
+- **Park** (`Session.Park`): settle the recurrent layers on a length they all hold, run the draft head's pending rows, flush, read everything back. The live state is unchanged.
+- **Resume** (`Session.Resume`): flush, reserve the positions (the KV cache grows as for a long prompt, taking pages back from the expert cache), upload. The entry stays in the store.
+- **Failures**: a park that runs out of host memory parks nothing and halves the budget; a restore that fails (no VRAM for the growth) leaves an empty live cache, the whole prompt is prefilled and the entry stays. Device loss takes the usual recovery path, and the next matching request restores from the store.
+
+`Session.Sync` asks for a decision after `BeginForward` and before it truncates the live cache, so every caller of a session (the server's APIs, the app's chat, `dllm run`) gets it, on the thread that may use the device. A swap is not cancellable.
+
+## The park and restore rule
+
+`PrefixCachePolicy.Decide` is a pure function over lengths and bytes; `PrefixCacheOptions` has the thresholds. With `keepLive` the live state's keep length and `best` the largest keep length among the parked entries and the disk's candidate:
+
+1. **Restore** `best` when `best >= keepLive + MinRestoreGain` (512 tokens).
+2. **Park the live state** first when all of these hold:
+   - it loses at least `MinParkTokens` (512): its whole length when something is restored over it, else its length minus `keepLive`;
+   - the prompt does not continue it. It continues it when the raw common prefix reaches `live.PromptLength - ContinuationSlack` (64): the prompt then diverges only in the previous reply, which chat templates render again (without the think block), so every ordinary turn drops that tail. The raw prefix is compared, not the settled one, which on a hybrid model falls back to a checkpoint and would make each continuation look like a divergence;
+   - no entry already covers it (its tokens start with the live log and it can resume where the live conversation continues);
+   - its bytes fit the budget on their own, and there is room in RAM ([Host memory](#host-memory)).
+3. Otherwise go on with the live state.
+
+`cache_prompt: false` restores nothing and keeps nothing of the live state, but the state it replaces is still parked.
+
+Example (9B, Crush): the main request leaves 17.2K tokens and a reply. The title request shares only the template's first tokens, so the main state is parked and the title runs on an empty cache. The next main request keeps 17.2K tokens of the entry against a few of the live state: the entry is restored, and the title's 215 tokens are dropped as too short to park.
+
+**Superseding.** Adding an entry drops each older one whose token log is a prefix of the new one's, if the new one can resume where the older conversation continues: `newer.SettledLength(older.Length) >= min(older.Length, older.PromptLength) - ContinuationSlack`. For a KV-only model that is any prefix; a hybrid entry must still hold a restore point near the end of the older prompt.
+
+## Host memory
+
+**Budget** (`--prefix-cache`, `PlacementSolver.PrefixCacheAuto`). `auto` is a quarter of the RAM left after the plan's host items (weights the CPU reads, CPU layers' KV, the expert arena, the vision encoder, LoRA pairs), the page cache of experts read through the mmap, and `HostReserveBytes` (4 GiB); at most 8 GiB, and off below 512 MiB. Where the mmap's page cache leaves less, the budget is two conversations of 17K tokens instead (at least 512 MiB, at most a quarter of the RAM left before that page cache): a parked conversation saves a prefill of tens of seconds, the page cache it displaces costs a few SSD reads. The budget is a ceiling, not a reservation. On the dev machine: Qwen3.5-9B and Qwen3-8B 4.6 GiB (about 5 and 4 conversations), Qwen4-35B-A3B 1.5 GiB, Qwen3.5-35B-A3B 1.3 GiB, Qwen3-30B-A3B 3.0 GiB (2 conversations each). The plan's VRAM does not change.
+
+**Check before a park** (`Session.MakeRoom`). Commit headroom and available RAM must both stay above `CommitReserve` (4 GiB) after the park; otherwise entries are evicted, and if that does not help nothing is parked. Our own mapped model pages count as available RAM (the shared part of the working set, from `PROCESS_MEMORY_COUNTERS_EX2.PrivateWorkingSetSize`): on Qwen4-35B-A3B Windows reports 0.3 to 0.8 GiB available with 19 GiB of the file in our working set, and those clean pages are what it takes back first. Commit headroom is never relaxed.
+
+**Governor** ([design-memory.md](design-memory.md)). Under RAM pressure `MemoryGovernor.HostCache` releases parked entries except the newest, then slots of the RAM expert arena, then the newest entry: a parked prefix costs one prefill to lose, an arena slot costs decode speed for the rest of the session. The hook applies the same reading of available RAM, so the permanently low figure of an mmap model does not empty the store. Evictions under pressure run an aggressive full collection so that the large object heap returns the memory at once.
+
+## Chains and blocks
+
+Every tier names a prefix by a chained hash (`PrefixChain`). The hash at position `p` covers the token ids and media keys at `[0, p)`:
+
+```
+h(0) = H(salt)
+h(p) = H(h(b), tokens [b, p), their media keys)     b = the largest multiple of 256 below p
+H    = SHA-256 truncated to 128 bits; ids as little-endian int32, a media key after a -1 marker
+```
+
+Two logs have the same hash at `p` exactly when they share that prefix. A **block** is `BlockTokens` = 256 positions; a prompt is hashed at its block boundaries (80 hashes for 20K tokens, under a millisecond). The salt is the cache folder's, or random per process without a disk tier. The RAM tier matches entries by comparing token logs, which it holds anyway, and uses hashes for anchors, wanted positions and evicted conversations (the last 16, by their first block, to report that a request lost a prefix). The disk stores no tokens and matches by hash alone.
+
+K and V rows, indexer keys and the draft layer's rows at position `i` depend only on tokens `[0, i]`, so a shorter prefix of stored rows is a truncation. 256 is a multiple of the largest QSA pool size, so pooled indexer keys also cut at a block boundary. A match on disk costs up to 255 tokens read again.
+
+## Anchors
+
+A conversation's checkpoints all lie near its prompt end, so without anchors a second Claude Code session in another folder, which shares the first 20K tokens and diverges at the environment block, would keep nothing on a hybrid model although every KV row is there. An **anchor** (`PrefixAnchor`) is a host copy of every recurrent layer's state at one position, named by the chain hash there: 50 MiB on the 9B, 63 MiB on the 35B models. The prefix `[0, p)` is restorable when the rows before `p` and an anchor at `p` are at hand; the rows may be live, parked or on disk.
+
+**Where they are taken.** The prefill ends a batch at each position, flushes and reads the states back. The positions lie on block boundaries at or above `MinPosition` (1024):
+
+1. **Marks**: the end of the first turn (the system block, which holds the tool definitions) and of the last message before the final user turn. They are the end-of-turn tokens of the chat template in the rendered prompt (`TemplateMarks`), which message text cannot contain as a token. A raw completion prompt has none.
+2. **Grid**: every `GridTokens` = 4096. It bounds the loss when a divergence falls between marks. The expected loss is half of it: 2.3 s on the 9B, about 5.5 s on the 35B (*derived*).
+3. **Wanted**: when a prompt's rows reach at least 512 tokens past the point where the states can resume, that boundary is remembered (the last 64), and the prefill that follows takes an anchor there. A divergence costs the distance to the previous anchor once.
+
+**Use.** A truncation of the live state resumes at an anchor when it is above the position the layers settle on themselves; a parked entry carries the anchors of its prefix. A capture is one readback of 50 to 63 MiB (10 to 13 ms at 5 GB/s, *derived*). The live conversation holds at most `MaxSessionAnchors` = 8, dropping grid anchors before wanted ones before marks, the most crowded first. Anchors count against the RAM budget and are dropped when no entry, live conversation or disk file holds their rows.
+
+## Eviction score
+
+Both tiers evict the lowest score first (`PrefixScore`):
+
+```
+score   = F x saved / bytes
+F       = the use count, each use decayed by 2^-(age / H);  on a use: F <- 1 + F x 2^-((now - last) / H)
+saved   = seconds to get the object without the tier - seconds to serve it from the tier
+H       = 1 hour in RAM, 7 days on disk
+```
+
+- **Leaf first**: an object that another remaining one extends does not leave before it, so a shared head outlives its tails. Ties go to the older last use.
+- **RAM**: `saved` is an entry's prefill minus its upload; an entry the live state covers saves nothing and goes first. An anchor saves the prefill of at most one grid step. Uses are the park, each restore, and each request that reuses the live state an entry covers. The entry just added and the one about to be restored are pinned.
+- **Disk**: an extent saves its tokens' prefill, an anchor the prefill from the previous anchor written with it, both at the writer's prefill rate, stored in the file's index record. The figure is in seconds, so files of different models compare. A use is a restore that read the file.
+- On the 9B, KV rows in RAM save 32 s per GiB and a grid anchor 93 s per GiB (*derived*). A dense model's rows score about half a hybrid model's and leave first when two models share the disk budget.
+
+**Rates** (`PrefixRates`): the prefill rate is a moving average (0.7 old, 0.3 new) of this model's prefills of 1024 tokens or more, 500 tok/s before the first one (100 on the CPU); the upload rate is a constant 5 GB/s; the disk's rate is measured ([Cache folder and drive](#cache-folder-and-drive)), with 5 ms of latency per file and 1 GB/s assumed while unknown.
+
+## Disk files
+
+```
+<cache folder>/                      default: %LOCALAPPDATA%\DirectLLM\prefix-cache
+  cache.json                         format version, salt (16 random bytes), creation time
+  gc.lock                            held while evicting, compacting or clearing
+  <identity key>/                    32 hex digits
+    identity.json                    the identity's fields in clear, with the model file's name
+    index.bin                        the last compacted index
+    journal-<process>-<random>.log   one per writing process
+    kv/<2 hex>/<chain hash>.kvx      extents, named by the chain hash at their end
+    an/<2 hex>/<chain hash>.anc      anchors, named by the chain hash at their position
+```
+
+A `cache.json` of another format version (`DiskFormat.Version`, 1) empties the folder.
+
+An **extent** holds consecutive blocks of one chain: at most 16 (4096 tokens) and at most 256 MiB. A full extent is 144 MiB on the 9B and 102 MiB on the 35B; Qwen3-8B fits 7 blocks (252 MiB). The last block of a conversation's tail may hold fewer than 256 tokens and is zero-padded. All numbers are little-endian, every part is padded to 4 KiB, and checksums are XXH3-64:
+
+```
+header:
+  magic "DLPX", format version, header bytes, identity key
+  first position, block tokens, block count, tokens in the last block, bytes per padded block
+  chain hash before the first block (the parent)
+  flags: has media, has draft rows; draft rows, layer count, draft layer count
+  layer table, then the draft layers' table: kind, K row bytes, V row bytes, indexer row elements, pool ratio, state floats
+  per block: chain hash at its end, checksum of its payload
+  checksum of the header
+blocks:
+  per layer with rows: K rows, V rows; QSA: raw indexer keys, pooled keys
+  the MTP draft layer's K and V rows, when the draft cache covered the prefix
+```
+
+A block's bytes are contiguous, so a prefix of an extent is one sequential read, and a bad block invalidates only what follows it. A reader that expects other row shapes rejects the file by its layer table; a model loaded without its MTP head reads the trunk rows and skips the rest.
+
+An **anchor file** is a header (magic `DLPA`, version, identity, position, chain hash, per recurrent layer its index and float count, checksums of the states and of the header) and the fp32 states in layer order.
+
+Token ids, M-RoPE positions and media keys are not stored: a restore takes them from the request's prompt, which is the same there by the chain hash.
+
+## Index and journals
+
+- **The files are the truth**; the index (`DiskIndex`) caches their headers and holds the use statistics: per file its hashes, positions, size, `saved`, `F`, last use, hits and creation time, plus the sightings of divergence points (at most 4096).
+- Each process appends to its own journal: `add`, `remove`, `use` and `seen` records, each with a length and a checksum. Records hold absolute values, so applying one twice changes nothing; a torn last record ends the journal.
+- **Compaction** (under `gc.lock`, when it is free) writes `index.bin` through a temporary file and a rename, then deletes the journals; a live process holds its journal open without delete sharing, so that one stays. At open it follows the merge of every journal. At close, and when this process's journal passes 1 MiB, it writes this process's own index: files that another process added meanwhile are found again by the next reconciliation, without their statistics.
+- **Reconciliation** at open: a file the index lacks has its header read and is added with one use; a record without a file is dropped; a file with an invalid header is deleted. A missing or corrupt index is rebuilt this way and loses only the statistics.
+- The index loads on a background task after the model. A request that comes earlier sees an empty disk tier and does not wait.
+
+## Crash safety
+
+- A file is written to `<name>.<process>-<random>.tmp`, flushed (`FlushFileBuffers`), renamed to its name, then journalled. If the name exists, the temporary file is deleted: same name, same content.
+- Files are immutable once named, so a crash leaves a temporary file or a whole file. Temporary files older than a minute that nobody holds open are deleted at the next open.
+- A reader checks each header (magic, version, checksum, lengths, identity, name, layouts) and each block's checksum. A file that fails is deleted and leaves the index, and the restorable prefix gets shorter; the request goes on.
+- A conversation that grows is written as new extents after the whole blocks already on disk. Its partial last block is written again, and on a hybrid model an anchor at its new end.
+
+## Model identity
+
+A state is valid only for the weights and numerics that produced it. The folder name (`SnapshotIdentity.Key`) hashes:
+
+| Field | Source |
+|---|---|
+| Model header | The file length, every metadata value (array metadata by element type) and every tensor's name, type, shape and offset; the RoPE keys and tensor types also on their own |
+| Model content | Per shard, SHA-256 over the length and 64 pages of 4 KiB spread evenly over the tensor data (`ContentFingerprint`), so a fine-tune with the same layout differs; computed at each load |
+| Vision encoder | The same fingerprint of the mmproj file, or none |
+| Adapters | Each adapter's fingerprint and scale, in order |
+| Layout version, numerics epoch | `CurrentLayout` (row formats); `CurrentNumerics`, raised when an engine change makes old states wrong, not merely rounded differently |
+| KV format | `f16`; a quantized KV cache would file beside the fp16 states instead of emptying the folder |
+
+Not in the key: the context size (a prefix of `p` tokens fits any context of at least `p`, and `--context auto` varies between runs), the chat template and reasoning effort (they change the tokens), sampling, and placement, batch size, DirectML and the GPU model, which change rounding only: such a restore continues like a state moved by a layer rebuild, bit-exact on the same placement and within its tolerance on another.
+
+## Write triggers
+
+| Trigger | What is written | When |
+|---|---|---|
+| T1 stable head | The prompt up to its first end of turn (system prompt and tools), snapped down to a block boundary, with its anchors | After the reply of the request that prefilled it |
+| T2 seen twice | The prefix where the prompt left another conversation (live or parked) inside that one's prompt | As T1 |
+| T3 returned to | A parked conversation restored for the first time | 10 s after the restore (`ParkWriteDelaySeconds`) |
+| T4 evicted | An entry the RAM budget evicts (not one superseded or evicted under RAM pressure) | At once; dropped when the queue would hold more than a quarter of the RAM budget |
+| T5 unload | The live conversation, then the parked ones, most used first | At a graceful unload or exit, for at most 5 s (`UnloadWriteSeconds`) |
+
+The scope setting limits the disk to T1 and T2 ("System prompts and tools only"); the default is all five. `--debug prefix-disk-write=T1+T3` picks triggers. A raw prompt has no end of turn and so no stable head. On a hybrid model T1 and T2 need a live anchor exactly at the end of the prefix. T3 to T5 write up to the restore point 4 tokens before the end of the last prompt, where the next turn diverges, with the states there as a tail anchor.
+
+Every write must also pass:
+
+- the prefix has at least `MinDiskTokens` = 2048 tokens;
+- prefilling it takes at least `MinDiskGainSeconds` = 2 longer than reading it back;
+- the day's write cap, twice the budget, counted per process in memory; past it only stable heads are written;
+- the budget and the free-space floor, after eviction ([Disk budget](#disk-budget)).
+
+An ordinary turn of the live conversation is never written, nor the state of a request with `cache_prompt: false`.
+
+**The writer** is one background thread per engine with a queue of immutable sources: a parked snapshot, or the host copy that T1 and T2 read back under the gate after the reply, so the time to the first token does not change. It cuts rows per block out of the per-layer arrays without a second copy of the state, writes unbuffered in Windows' background mode (low IO and memory priority), and skips what the index already has. Buffered writes would fill the standby list, which on the MoE models holds the mapped experts.
+
+What that writes, on the 9B: the first Claude Code session 819 MiB once; a later session with the same system prompt nothing; a chat turn nothing; a conversation returned to, its new blocks and a tail anchor of 50 MiB.
+
+## Disk budget
+
+`--prefix-cache-disk auto` is min(16 GiB, 10% of the volume's free space when the cache is opened), off below 2 GiB. It covers the whole folder, all models together: 16 GiB holds about 16 agent prefixes of 20K tokens with their anchors on the hybrid models, 5 on Qwen3-8B. Before each write (`DiskPrefixStore.MakeRoom`, under `gc.lock`):
+
+- files of the loaded model unused for `MaxAgeDays` = 30 go;
+- then the lowest scores over every model's files go, until the folder fits the budget and the volume keeps max(8 GiB, 5% of its size) free. The parent of an extent or anchor is the extent that holds the block before it;
+- when the lock is held elsewhere and there is no room, nothing is written.
+
+## Restore from disk
+
+**Plan** (`DiskPrefixStore.Plan`). From the prompt's chain hashes: the extents that match from position 0, and the positions they make restorable. For a KV-only model that is every matched block end and tail end, for a hybrid model every anchor on those extents. A missing or evicted extent ends the chain there, so `abcde` without its tail still restores `abc`.
+
+**Cost model** (`DiskRestorePolicy`), with `keep` the most that the live state or a parked entry keeps:
+
+```
+cost(p)    = bytes to read for p / min(disk rate, upload rate) + files x latency
+prefill(p) = (p - keep) / prefill rate
+gain(p)    = prefill(p) - cost(p)
+candidates: p >= keep + 512, gain(p) >= 1 s, cost(p) <= 0.5 x prefill(p);  the largest gain wins
+```
+
+The restore reads the prefix from position 0, whatever the live state holds of it. The rule of [The park and restore rule](#the-park-and-restore-rule) then applies, and the live state is parked first when it is worth it.
+
+**Read.** The anchor first, then the extents in chain order, one block at a time, unbuffered and not memory-mapped (a cold read of most of a GiB should leave nothing in the standby list). The blocks are checked and assembled into a snapshot, which `Session.Resume` loads like a parked entry; the live state is untouched until then. The anchor joins the RAM tier's anchors. Where the draft layer's rows are missing, the draft head runs them on zero features, which affects acceptance only.
+
+**Deadline.** The read stops after half the prefill estimate (`DiskCostShare`), checked after each block. A KV-only model keeps the blocks that arrived. A hybrid model falls back to a lower anchor whose rows arrived, or restores nothing. After a bad file, which costs no such wait, the fallback may also read the missing rows from another branch of the tree, such as a shorter conversation's own tail. A slow disk therefore costs a request at most about half its prefill, and each read of more than 64 MiB updates the rate (0.7 old, 0.3 new) for the next plan.
+
+Sizes for Claude Code's 20.5K-token prefix (*derived*):
+
+| | Qwen3.5-9B | Qwen4-35B-A3B | Qwen3-8B |
+|---|---|---|---|
+| Read for a restore (KV and one anchor) | 770 MiB | 573 MiB | 2.81 GiB |
+| On disk with its anchors | 1.0 GiB | 0.9 GiB | 2.81 GiB |
+| Prefill it replaces | 23 s | 50 to 61 s | 49 s |
+| Read at 3 GB/s (PCIe 3 NVMe) | 0.27 s | 0.20 s | 1.0 s |
+| Read at 0.5 GB/s (SATA SSD) | 1.6 s | 1.2 s | 6.0 s |
+| Read at 0.15 GB/s (hard disk, sequential) | 5.4 s | 4.0 s | 20 s |
+| Read rate at which the read equals the prefill | 35 MB/s | 10 MB/s | 62 MB/s |
+
+## Cache folder and drive
+
+- **Folder**: `%LOCALAPPDATA%\DirectLLM\prefix-cache`, or `--prefix-cache-dir`, `EngineOptions.PrefixCacheDirectory`, the app's setting. The library has no default: without a directory the disk tier is off. A packaged app's profile folder is redirected into its own storage, so the app and `dllm` share a cache only when both are pointed at the same folder. Changing the folder starts an empty one; the old files stay until cleared.
+- **Hard disks**: the default folder on a hard disk leaves the tier off, with a log line that names `--prefix-cache-dir`; a folder the user chose is used on any drive, behind the cost model. `VolumeProbe` asks Windows for the device's seek penalty (`StorageDeviceSeekPenaltyProperty`). USB bridges often do not answer; then it reads 32 random 4 KiB pages unbuffered from a file of 256 MiB or more found near the folder, else from a 64 MiB file it writes and deletes, and calls a median over 2 ms a hard disk.
+- **Removable and network volumes**: off for the default folder; accepted with a warning when chosen, since renames and sharing are weaker there.
+- **Read rate**: the volume's calibration when cached; else measured in the background the first time a plan needs it, on the folder's largest extent of 64 MiB or more, or on a 256 MiB scratch file. `dllm cache bench` and Measure in Settings run it again.
+
+## Several processes
+
+The app and `dllm`, or two servers, may share a folder:
+
+- Data files are immutable and named by content, so two writers of the same extent produce the same file and the loser of the rename deletes its temporary one.
+- Readers open with read and delete sharing: a file evicted during a read stays readable, one evicted before it is opened is a miss.
+- Evicting, compacting and clearing need `gc.lock`, a file opened without sharing; evicting and compacting are skipped when it is held. The holder counts the folder's bytes from the directory, so the budget holds whoever wrote.
+- A process sees another's additions at its next open. Until then it misses hits; it never gets a wrong one.
+
+## Privacy
+
+- **The files can be turned back into the prompts.** They hold no text or token ids, and the hashes are salted, but the first attention layer's K and V rows are a function of each token and its position, so someone with the files and the model can recover the tokens. Treat the folder like the app's conversation files.
+- The files are not encrypted. The default folder is protected by the user profile's access control; Settings says when the chosen folder is outside the profile.
+- `--prefix-cache-disk off` (or the app's switch) reads and writes nothing; existing files stay until cleared. "System prompts and tools only" keeps conversations off the disk, and `cache_prompt: false` keeps a request's state off it.
+- **Clear** in Settings or `dllm cache clear [-m MODEL]` deletes the files under `gc.lock`; with a model, its identity without adapters and vision encoder. An engine that is running on the folder sees misses from then on.
+
+## Interactions
+
+- **MTP draft head**: its KV is parked, restored and stored with the main cache. The trunk features of the last tokens are not kept, as in a layer rebuild.
