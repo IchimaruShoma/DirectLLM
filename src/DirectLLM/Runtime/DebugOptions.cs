@@ -213,6 +213,10 @@ internal sealed record DebugOptions
     /// available (<see cref="Memory.MemoryPolicy.RamReserve"/>).</summary>
     public long RamReserve { get; init; } = 2L << 30;
 
+    /// <summary>The share of the free DXGI budget a plan may use (null =
+    /// <see cref="PlacementSolver.BudgetFraction"/>).</summary>
+    public double? VramBudgetShare { get; init; }
+
     /// <summary>Read D3DKMTQueryStatistics (undocumented; used only after its layout check passes).</summary>
     public bool Kmt { get; init; } = true;
 

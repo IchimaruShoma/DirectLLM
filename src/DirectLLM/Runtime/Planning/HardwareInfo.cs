@@ -35,6 +35,17 @@ internal sealed record HardwareInfo
     /// report demotion").</summary>
     public ulong? AdapterDedicatedUsed { get; init; }
 
+    /// <summary>Bytes of this process's high-priority buffers in system memory when the hardware was probed (D3DKMT;
+    /// null = not readable). A load compares its own figure with it (<see cref="ModelBuilder.CheckPlacedInVram"/>).</summary>
+    public ulong? DemotedCritical { get; init; }
+
+    /// <summary>The share of the free DXGI budget the plan may use (debug key vram-budget-share); null =
+    /// <see cref="PlacementSolver.BudgetFraction"/>.</summary>
+    public double? BudgetShare { get; init; }
+
+    /// <summary>The share in effect: <see cref="BudgetShare"/> or <see cref="PlacementSolver.BudgetFraction"/>.</summary>
+    public double EffectiveBudgetShare => BudgetShare ?? PlacementSolver.BudgetFraction;
+
     /// <summary>VRAM DirectLLM may use at most (0 = no limit): <c>--vram-limit</c>.</summary>
     public ulong VramLimit { get; init; }
 
@@ -98,14 +109,15 @@ internal sealed record HardwareInfo
     /// <c>dml-gemm</c> kernel path chose DirectML; 0 otherwise. Taken off <see cref="UsableVram"/>.</summary>
     public ulong DmlGemmBytes { get; init; }
 
-    /// <summary>The bound on VRAM that DXGI's budget gives: min(92% of the free budget, free - 512 MiB). Filling the
-    /// budget makes Windows demote resources to system memory (measured: 6 vs 10 tok/s), a cliff rather than an error.</summary>
+    /// <summary>The bound on VRAM that DXGI's budget gives: min(<see cref="EffectiveBudgetShare"/> of the free budget,
+    /// free - 512 MiB). Filling the budget makes Windows demote resources to system memory (measured: 6 vs 10 tok/s), a cliff
+    /// rather than an error.</summary>
     public ulong BudgetBound
     {
         get
         {
             ulong free = VramBudget > 0 ? (VramBudget > VramUsage ? VramBudget - VramUsage : 0) : DedicatedVram;
-            return Math.Min((ulong)(free * PlacementSolver.BudgetFraction),
+            return Math.Min((ulong)(free * EffectiveBudgetShare),
                 free > PlacementSolver.ReserveBytes ? free - PlacementSolver.ReserveBytes : 0);
         }
     }
@@ -199,6 +211,7 @@ internal sealed record HardwareInfo
             VramUsage = usage,
             DedicatedVram = device.DedicatedVideoMemory,
             AdapterDedicatedUsed = memory.AdapterDedicatedUsed,
+            DemotedCritical = memory.KmtDemotedCritical,
             RamAvailable = avail,
             RamTotal = total,
             Cost = cost,

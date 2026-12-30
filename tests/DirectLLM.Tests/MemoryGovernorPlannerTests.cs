@@ -49,6 +49,62 @@ public class MemoryGovernorPlannerTests(ITestOutputHelper output)
         Assert.Equal(VramBound.Budget, (busy with { Uma = true }).VramBoundBy);
     }
 
+    /// <summary>The plan fills 92% of the DXGI budget; the debug key sets another share, and the physical bound still
+    /// applies.</summary>
+    [Fact]
+    public void BudgetShareIsTheKeysOr92Percent()
+    {
+        // The RX 6800 of docs/decisions.md: a 15,561 MiB budget, 15,356 MiB physically free.
+        var card = new HardwareInfo
+        {
+            GpuAvailable = true, VramBudget = 15561 * MiB, DedicatedVram = 16 * GiB,
+            AdapterDedicatedUsed = (16384 - 15356) * MiB, DemotedCritical = 0,
+        };
+        HardwareInfo usual = new ModelBuilder.Options().Limit(card);
+        Assert.Equal((ulong)(15561 * MiB * 0.92), usual.UsableVram);
+        Assert.Equal(VramBound.Budget, usual.VramBoundBy);
+        var options = new ModelBuilder.Options { Debug = new DebugOptions { VramBudgetShare = 0.95 } };
+        HardwareInfo larger = options.Limit(card);
+        Assert.Equal((ulong)(15561 * MiB * 0.95), larger.BudgetBound);
+        Assert.Equal(VramBound.PhysicalFree, larger.VramBoundBy);
+        Assert.Equal(15356 * MiB - card.VramMargin, larger.UsableVram);
+        // Without the key the share the hardware carries stays (a layer rebuild plans with the load's).
+        Assert.Equal(0.8, new ModelBuilder.Options().Limit(card with { BudgetShare = 0.8 }).EffectiveBudgetShare);
+    }
+
+    /// <summary>A load above 92% whose weights went to system memory is refused only when 92% plans less: not under
+    /// 32 MiB, not for bytes demoted before the load, not where another bound rules or the model fits with room.</summary>
+    [Fact]
+    public void DemotedWeightsRefuseALoadOnlyWhereTheShareMatters()
+    {
+        ModelInventory inv = PlannerInputs.Dense8B();
+        var options = new ModelBuilder.Options { Debug = new DebugOptions { PrefillBatch = 128 } };
+        PlanOptions o = options.PlanOptions;
+        // DmlGemmBytes takes the bound down to the model's size, where the two shares differ.
+        HardwareInfo roomy = PlannerInputs.Machine(16) with
+        {
+            DedicatedVram = 17 * GiB, AdapterDedicatedUsed = 0, DemotedCritical = 0, BudgetShare = 0.95,
+        };
+        ulong need = PlacementSolver.Solve(inv, roomy, o).TotalBytes;
+        HardwareInfo tight = roomy with { DmlGemmBytes = roomy.UsableVram - need - 16 * MiB };
+        var report = new PlanReport(inv, tight, o);
+        Assert.Equal(need, report.Plan.TotalBytes);
+
+        static MemorySnapshot Demoted(ulong? mib) => new() { KmtDemotedCritical = mib * MiB };
+        var e = Assert.Throws<OutOfVideoMemoryException>(() => ModelBuilder.CheckPlacedInVram(report, options, Demoted(64)));
+        Assert.True(e.Demoted);
+        Assert.Contains("64 MiB", e.Message);
+
+        ModelBuilder.CheckPlacedInVram(report, options, Demoted(31));
+        ModelBuilder.CheckPlacedInVram(report, options, Demoted(null));
+        ModelBuilder.CheckPlacedInVram(new PlanReport(inv, tight with { DemotedCritical = 64 * MiB }, o), options, Demoted(64));
+        ModelBuilder.CheckPlacedInVram(new PlanReport(inv, tight with { BudgetShare = 0.92 }, o), options, Demoted(64));
+        ModelBuilder.CheckPlacedInVram(new PlanReport(inv, roomy, o), options, Demoted(64));
+        HardwareInfo busy = tight with { DmlGemmBytes = 0, AdapterDedicatedUsed = 12 * GiB };
+        Assert.Equal(VramBound.PhysicalFree, busy.VramBoundBy);
+        ModelBuilder.CheckPlacedInVram(new PlanReport(inv, busy, o), options, Demoted(64));
+    }
+
     [Fact]
     public void SolverReportsTheBound()
     {

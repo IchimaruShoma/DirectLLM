@@ -135,6 +135,8 @@ internal static class DebugKeys
             { Apply = (t, v) => t with { PrefixDiskWrite = PrefixCache.DiskTriggersParser.Parse(v) } },
         new("ram-reserve", "size", $"{Gib(Policy.RamReserve)}G", $"RAM the memory governor leaves to other programs: the RAM expert arena gives slots back while less is available (for two samples, or that little commit headroom) and grows again with {Gib(Policy.RamGrowMargin)} GiB more free")
             { Apply = (t, v) => t with { RamReserve = Size(v) } },
+        new("vram-budget-share", "auto / share", "auto", "the share of the free DXGI budget the plan may fill, from 0.5 to 1 (auto = 0.92); the other bounds stay. More fits a larger part of a model, but a program that takes VRAM before the KV cache has grown then ends the reply. A load above 0.92 whose weights Windows puts in system memory is planned once more with 0.92")
+            { Apply = (t, v) => t with { VramBudgetShare = Auto(v) ? null : Share(v) } },
         new("kmt", "on / off", "on", "read D3DKMTQueryStatistics (undocumented; used only after its layout check passes)")
             { Apply = (t, v) => t with { Kmt = Bool(v) }, IsFlag = true },
     ];
@@ -218,6 +220,11 @@ internal static class DebugKeys
         double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double s) && s >= 0 && double.IsFinite(s)
             ? s
             : throw new FormatException($"'{v}' is not a number of seconds (0 or more)");
+
+    private static double Share(string v) =>
+        double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double s) && s is >= 0.5 and <= 1
+            ? s
+            : throw new FormatException($"'{v}' is not a share from 0.5 to 1");
 
     private static long Size(string v)
     {

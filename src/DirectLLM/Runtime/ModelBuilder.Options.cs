@@ -56,7 +56,10 @@ internal static partial class ModelBuilder
         public ulong RamLimit { get; init; }
 
         /// <summary><paramref name="hw"/> with the limits of these options.</summary>
-        public HardwareInfo Limit(HardwareInfo hw) => hw with { VramLimit = VramLimit, RamLimit = RamLimit };
+        public HardwareInfo Limit(HardwareInfo hw) => hw with
+        {
+            VramLimit = VramLimit, RamLimit = RamLimit, BudgetShare = Debug.VramBudgetShare ?? hw.BudgetShare,
+        };
 
         /// <summary>KV capacity per session (clamped to the model). With <see cref="AutoContext"/>: the largest
         /// context the plan may choose.</summary>

@@ -28,7 +28,8 @@ internal static partial class ModelBuilder
     /// probe, or the free figure was stale) is a size hint, not a fatal error: everything is released, and the build
     /// is planned again with one step less (<see cref="BackOff"/>: an expert-cache page, then DirectML attention, then
     /// GPU layers), up to <see cref="MaxLoadRetries"/> times. A retry always asks for less than the build that failed
-    /// (<see cref="PlanBelow"/>).</summary>
+    /// (<see cref="PlanBelow"/>). Weights that Windows put in system memory are planned once more with a smaller share of
+    /// the budget (<see cref="CheckPlacedInVram"/>).</summary>
     internal static Transformer? CreateGpu(GgufFile file, ModelConfig config, Options options, out PlacementPlan placement,
         bool onlyIfFaster = false)
     {
@@ -44,7 +45,9 @@ internal static partial class ModelBuilder
             {
                 // The context the first plan chose stays: a smaller build gives up memory, not context.
                 current = e.Options.WithPlan(e.Plan) with { BelowVram = e.Plan.TotalBytes };
-                (Options Options, string What)? next = retry < MaxLoadRetries ? BackOff(e.Plan, current, config) : null;
+                (Options Options, string What)? next = e.InnerException is OutOfVideoMemoryException { Demoted: true }
+                    ? SmallerBudgetShare(current)
+                    : retry < MaxLoadRetries ? BackOff(e.Plan, current, config) : null;
                 if (next is null)
                 {
                     ExceptionDispatchInfo.Throw(e.InnerException!);
@@ -553,6 +556,7 @@ internal static partial class ModelBuilder
                 (placement.ExpertVramBytes > 0 ? $" + {placement.ExpertVramBytes >> 20} MiB for experts" : "") +
                 $"; video memory {usage >> 20}/{budget >> 20} MiB budget" +
                 (loaded.PhysicalFree is { } free ? $", {free >> 20} MiB physically free" : ""));
+            CheckPlacedInVram(report, options, loaded);
             if (_moe?.Cache is not null)
             {
                 _cacheMemory = new GpuExpertCacheMemory(_moe, PlacementSolver.MinSlots(config),

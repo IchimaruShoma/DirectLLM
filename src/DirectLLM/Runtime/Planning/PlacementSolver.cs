@@ -7,7 +7,11 @@ namespace DirectLLM.Runtime;
 /// <summary>The pure placement solver: inventory + hardware + options -> plan. No device access, unit-testable.</summary>
 internal static partial class PlacementSolver
 {
+    /// <summary>Share of the free DXGI budget a plan may use (debug key vram-budget-share). The budget falls by what other
+    /// programs take after the load, and a KV cache that has yet to grow is refused past it: at 0.95 a program taking
+    /// 256 MiB ended the reply (docs/decisions.md, "The budget share stays at 92%").</summary>
     public const double BudgetFraction = 0.92;
+
     public const ulong ReserveBytes = 512UL << 20;
 
     /// <summary>VRAM left free on top of <see cref="ReserveBytes"/> when sizing the expert cache (at most 1/8 of the

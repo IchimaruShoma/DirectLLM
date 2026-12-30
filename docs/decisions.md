@@ -1875,6 +1875,29 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 
 **What would change it.** An estimate of a speculative step for partial offloads, which would let the choice count the drafts.
 
+## The budget share stays at 92%
+**Decision (2026-12-31).** A plan fills at most 92% of the free DXGI budget, as before. The debug key `vram-budget-share` sets another share; a load above 92% whose weights land in system memory is planned once more at 92%.
+
+**Why.** At 95% the physically free bound rules on an idle RX 6800 (14,736 MiB usable instead of 14,311) and Muse Glimmer Q4_K fits whole at 8K, 47% faster. But the KV cache starts at 4096 tokens and grows, `GpuBackend.CheckKvBudget` refuses growth past the DXGI budget, and that budget falls by what other programs take. At 95% the weights and the first KV already use 14,611 of 14,859 MiB, so a program that takes 256 MiB before the conversation passes 4096 tokens ends the reply with an error. The 92% plan passes the same test with 512 MiB.
+
+**Evidence** (`ctxbench`, 200 tokens per point, `--speculative off`, whole system otherwise idle; a second process holds VRAM in 64 MiB buffers, all of them placed in VRAM):
+
+| Muse Glimmer Q4_K | 92% | 95% |
+|---|---|---|
+| 8K: layers on the GPU (both with the head) | 50 of 52 | 52 of 52 |
+| 8K: decode at 128 / 4K / 7800 keys, median of 3 | 18.7 / 17.8 / 17.7 tok/s | 27.5 / 26.0 / 26.1 |
+| 8K, KV grown, then 256 / 512 MiB taken (3 runs) | 17.8 / 17.7 | 26.1 / 26.1 |
+| 8K: least physically free, 0 / 256 / 512 MiB taken | 1197 / 939 / 682 MiB | 726 / 468 / 211 MiB |
+| 16K, filled to 15.3K-16.1K, 512 MiB taken at 14.9K (1 run) | 17.1 | 25.8-25.9 |
+| 8K, taken at 3K tokens, before the KV grows (1 run) | 512 MiB: 17.6 at 7800 | **256 MiB: error at 4096** |
+| 16K, 512 MiB taken at 3K tokens (1 run) | 17.1 at 14K | **error at 4096** |
+
+- Nothing was demoted at any sample of any run, also with our usage 435 MiB over the budget (14,780 of 14,345). So a KV cache in system memory was not seen: the budget check stops its growth first.
+- The 92% plan is not immune: at 8K full it used 14,310 of 14,345 MiB beside 512 MiB, so about 35 MiB more would have refused its growth too.
+- Not run once the verdict was clear: 4K, the extra loads, and the MoE models and Qwen3-8B at 95%.
+
+**What would change it.** KV growth that the plan reserved is allowed past a budget other programs lowered, or is allocated at the load, and then stays in VRAM under the same pressure. The speed is worth it.
+
 ## A load that runs out of VRAM is planned smaller
 **Decision (2026-12-30).** After a load runs out of video memory, every retry must plan fewer bytes than the build that failed (`ModelBuilder.PlanBelow`); steps that do not are skipped without building. A retry with fewer layers keeps a head that was on the CPU there. The layer rebuild compares placements by their bytes (`PlacementPlan.PlacedBytes`), not by their layer count.
 

@@ -8,6 +8,10 @@ internal sealed class OutOfVideoMemoryException : InvalidOperationException
         : base(message, inner)
     {
     }
+
+    /// <summary>Nothing failed to allocate, but Windows put weights in system memory: the plan took too large a share of
+    /// the budget (<see cref="Runtime.ModelBuilder.CheckPlacedInVram"/>).</summary>
+    public bool Demoted { get; init; }
 }
 
 /// <summary>The D3D12 device was removed (driver reset, TDR, page fault).

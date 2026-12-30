@@ -320,7 +320,7 @@ public sealed partial class Engine
             AdapterDedicatedUsed = s.OthersDedicated is { } others ? others + hog : loaded.AdapterDedicatedUsed,
             VramReserve = extraReserve > 0 ? loaded.VramMargin + extraReserve : loaded.VramReserve,
             RamAvailable = UmaRamIfReleased(loaded, s, hog),
-        });
+        }) with { BudgetShare = loaded.BudgetShare }; // the share the load ended with, not the debug key's
         try
         {
             PlanReport report = ModelBuilder.PlanOn(File, _build, hw, gpu: true);

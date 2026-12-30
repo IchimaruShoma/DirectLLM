@@ -355,6 +355,7 @@ The sampling and `--reasoning-effort` flags given to `serve` are defaults, field
 | `prefix-disk` | on / off | on | the prefix cache's disk tier: long prefixes kept on disk across restarts (its budget: --prefix-cache-disk, its folder: --prefix-cache-dir); off reads and writes nothing whatever the budget |
 | `prefix-disk-write` | T1+T2+T3+T4+T5 | all | the disk tier's write triggers, joined by +: T1 a system prompt, T2 a prefix seen twice, T3 a parked conversation that was restored, T4 one evicted from RAM, T5 the conversations at unload |
 | `ram-reserve` | size | 2G | RAM the memory governor leaves to other programs: the RAM expert arena gives slots back while less is available (for two samples, or that little commit headroom) and grows again with 4 GiB more free |
+| `vram-budget-share` | auto / share | auto | the share of the free DXGI budget the plan may fill, from 0.5 to 1 (auto = 0.92); the other bounds stay. More fits a larger part of a model, but a program that takes VRAM before the KV cache has grown then ends the reply. A load above 0.92 whose weights Windows puts in system memory is planned once more with 0.92 |
 | `kmt` | on / off | on | read D3DKMTQueryStatistics (undocumented; used only after its layout check passes) |
 
 ### Reading `profile=queue`
