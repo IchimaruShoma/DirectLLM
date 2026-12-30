@@ -55,7 +55,7 @@ public sealed class StopStringFilter
         int hold = 0;
         foreach (string s in _stops)
         {
-            hold = Math.Max(hold, PartialSuffix(all, s));
+            hold = Math.Max(hold, ThinkParser.PartialSuffix(all, s));
         }
         string emit = all[..^hold];
         _pending.Remove(0, emit.Length);
@@ -72,18 +72,5 @@ public sealed class StopStringFilter
         string rest = _pending.ToString();
         _pending.Clear();
         return rest;
-    }
-
-    /// <summary>Length of the longest proper prefix of <paramref name="stop"/> that <paramref name="text"/> ends with.</summary>
-    private static int PartialSuffix(string text, string stop)
-    {
-        for (int k = Math.Min(stop.Length - 1, text.Length); k > 0; k--)
-        {
-            if (text.AsSpan(text.Length - k).SequenceEqual(stop.AsSpan(0, k)))
-            {
-                return k;
-            }
-        }
-        return 0;
     }
 }

@@ -162,6 +162,7 @@ public sealed class ThinkParser
         }
     }
 
+    /// <summary>Length of the longest proper prefix of <paramref name="tag"/> that <paramref name="text"/> ends with.</summary>
     internal static int PartialSuffix(string text, string tag)
     {
         for (int k = Math.Min(tag.Length - 1, text.Length); k > 0; k--)

@@ -22,7 +22,7 @@ internal static class ChatRunner
     public static async Task<ChatReply> RunAsync(ITokenGenerator generator, GenerationRequest req, Func<TextDelta, ValueTask> onDelta,
         CancellationToken ct, bool keepOnCancel = false, Action<bool>? onToken = null)
     {
-        ToolCallParser? parser = req.Tools is { } t ? new ToolCallParser(t.Syntax, t.Schemas, t.Parallel) : null;
+        ToolCallParser? parser = req.Tools is { } t ? ToolCallParser.For(t.Syntax, t.Schemas, t.Parallel) : null;
         ReplyFormat format = ReplyFormat.For(req.Framing);
         var filter = new OutputFilter(req.Stop, format.Reader(req.GenerationPrompt, parser));
         var content = new StringBuilder();

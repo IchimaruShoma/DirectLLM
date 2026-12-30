@@ -126,7 +126,7 @@ internal sealed class ThinkTagFormat(ThinkTagFraming? tags) : ReplyFormat
 /// <summary>Reads a leading think block, then the calls in the rest.</summary>
 internal sealed class ThinkTagReader(bool parseThinking, bool startInReasoning, ToolCallParser? tools) : ReplyReader
 {
-    private readonly ThinkParser? _think = parseThinking ? new ThinkParser(startInReasoning, tools is null ? null : ToolCallParser.OpenTag) : null;
+    private readonly ThinkParser? _think = parseThinking ? new ThinkParser(startInReasoning, tools is null ? null : TaggedCallParser.OpenTag) : null;
 
     public override ToolCallParser? Tools => tools;
     public override bool InReasoning => _think?.InReasoning == true;

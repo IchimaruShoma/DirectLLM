@@ -4,7 +4,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DirectLLM.Tokenizer;
-using static DirectLLM.Tokenizer.MuseGlimmerChatTemplate;
 
 namespace DirectLLM.Hosting.Chat;
 
@@ -16,73 +15,64 @@ public sealed record ToolCallDelta(int Index, string? Id, string? Name, string A
 public sealed record ParsedToolCall(string Id, string Name, string Arguments);
 
 /// <summary>Splits the content of a reply into answer text and tool calls, incrementally (<see cref="Push"/> any
-/// pieces). Text that might start a &lt;tool_call&gt; is held back until resolved, and so is whitespace before it
-/// (the templates put newlines between the answer and the calls). A Qwen3-Coder XML call is announced as soon as its
-/// <c>&lt;function=name&gt;</c> line is complete and its arguments grow one parameter at a time; a JSON call is
-/// emitted whole at its &lt;/tool_call&gt;. Values of XML parameters are typed like llama.cpp's parser: JSON if they
-/// parse as JSON and the parameter's schema does not ask for a string (<see cref="ToolSchemas"/>), else a string. Malformed calls are not lost: a call
-/// whose start cannot be parsed comes out as answer text, and a call cut off after its start is closed with the
-/// arguments seen so far (<see cref="Truncated"/>). In the bare-JSON syntax (Llama 3) a reply that starts with a JSON
-/// object (after whitespace and <c>&lt;|python_tag|&gt;</c>) is held until the object closes and is a call if it has a
-/// name; a reply that starts with anything else is answer text and streams right away. In the Atem syntax (Muse Glimmer)
-/// the text pushed is the body of a message to a tool, so all of it is calls until <see cref="EndBody"/>.</summary>
-public sealed class ToolCallParser
+/// pieces); a class per <see cref="ToolCallSyntax"/> (<see cref="For"/>) reads the markup. Text that might start a call is
+/// held back until resolved. A call written parameter by parameter is announced as soon as its name is complete, and its
+/// arguments grow one parameter at a time; their values are typed like llama.cpp's parser: JSON if they parse as JSON and
+/// the parameter's schema does not ask for a string (<see cref="ToolSchemas"/>), else a string. Malformed calls are not
+/// lost: a call whose start cannot be parsed comes out as answer text, and a call cut off after its start is closed with
+/// the arguments seen so far (<see cref="Truncated"/>).</summary>
+public abstract class ToolCallParser
 {
-    public const string OpenTag = ChatTemplateBase.ToolCallOpen;
-    public const string CloseTag = ChatTemplateBase.ToolCallClose;
+    private protected static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    private const string FunctionOpen = "<function=";
-    private const string FunctionClose = "</function>";
-    private const string ParamOpen = "<parameter=";
-    private const string ParamClose = "</parameter>";
-
-    private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
-    private enum State
-    {
-        Content,
-        Call,
-    }
-
-    private readonly ToolCallSyntax _syntax;
     private readonly ToolSchemas _schemas;
     private readonly bool _parallel;
     private readonly Func<string> _newId;
-    private readonly StringBuilder _buf = new();
     private readonly List<ParsedToolCall> _calls = [];
-    private State _state;
-    private bool _afterCall;
+    private OpenCall? _open;
 
-    // Bare JSON: the reply turned out to be an answer. Atem: the rest of the message is text.
-    private bool _plain;
-
-    // Atem: the tags read since the last call, which are text if no call follows.
-    private readonly StringBuilder _lead = new();
-
-    // The XML or Atem call in progress.
-    private string? _id;
-    private string? _name;
-    private readonly StringBuilder _args = new();
-    private int _paramCount;
-
-    /// <param name="parallel">False: the reply ends after its first call (<see cref="Done"/>).</param>
-    /// <param name="newId">Call ids; default "call_" and 24 random characters.</param>
-    internal ToolCallParser(ToolCallSyntax syntax, ToolSchemas? schemas = null, bool parallel = true, Func<string>? newId = null)
+    /// <summary>The call being written parameter by parameter.</summary>
+    private sealed record OpenCall(string Id, string Name)
     {
-        _syntax = syntax;
+        public StringBuilder Arguments { get; } = new();
+    }
+
+    private protected ToolCallParser(ToolSchemas? schemas, bool parallel, Func<string>? newId)
+    {
         _schemas = schemas ?? ToolSchemas.Empty;
         _parallel = parallel;
         _newId = newId ?? NewCallId;
     }
 
+    /// <summary>The parser of <paramref name="syntax"/>.</summary>
+    /// <param name="parallel">False: the reply ends after its first call (<see cref="Done"/>).</param>
+    /// <param name="newId">Call ids; default "call_" and 24 random characters.</param>
+    internal static ToolCallParser For(ToolCallSyntax syntax, ToolSchemas? schemas = null, bool parallel = true, Func<string>? newId = null) => syntax switch
+    {
+        ToolCallSyntax.Json => new JsonCallParser(schemas, parallel, newId),
+        ToolCallSyntax.Xml => new XmlCallParser(schemas, parallel, newId),
+        ToolCallSyntax.BareJson => new BareJsonCallParser(schemas, parallel, newId),
+        ToolCallSyntax.Atem => new AtemCallParser(schemas, parallel, newId),
+        _ => throw new NotSupportedException($"No parser for {syntax} calls"),
+    };
+
     /// <summary>The finished calls so far.</summary>
     public IReadOnlyList<ParsedToolCall> Calls => _calls;
 
     /// <summary>True when a call was cut off by the end of the stream (it was closed with the arguments seen).</summary>
-    public bool Truncated { get; private set; }
+    public bool Truncated { get; private protected set; }
 
     /// <summary>True once nothing more is wanted: a call finished and parallel calls are off.</summary>
     public bool Done => !_parallel && _calls.Count > 0;
+
+    /// <summary>The text not resolved yet.</summary>
+    private protected StringBuilder Pending { get; } = new();
+
+    /// <summary>A call was the last thing read.</summary>
+    private protected bool AfterCall { get; private set; }
+
+    /// <summary>A call is open (<see cref="BeginCall"/>).</summary>
+    private protected bool InCall => _open is not null;
 
     public static string NewCallId()
     {
@@ -98,7 +88,7 @@ public sealed class ToolCallParser
         {
             return output;
         }
-        _buf.Append(text);
+        Pending.Append(text);
         Process(output, final: false);
         return output;
     }
@@ -111,75 +101,29 @@ public sealed class ToolCallParser
         {
             Process(output, final: true);
         }
-        _buf.Clear();
+        Pending.Clear();
         return output;
     }
 
-    private void Process(List<TextDelta> output, bool final)
-    {
-        if (_syntax == ToolCallSyntax.BareJson)
-        {
-            ProcessBareJson(output, final);
-            return;
-        }
-        if (_syntax == ToolCallSyntax.Atem)
-        {
-            ProcessAtem(output, final, cut: final);
-            return;
-        }
-        while (!Done)
-        {
-            string all = _buf.ToString();
-            if (_state == State.Content)
-            {
-                int at = all.IndexOf(OpenTag, StringComparison.Ordinal);
-                if (at >= 0)
-                {
-                    // Whitespace between the answer and the call belongs to neither.
-                    EmitText(output, all[..at].TrimEnd());
-                    _buf.Clear().Append(all, at + OpenTag.Length, all.Length - at - OpenTag.Length);
-                    _state = State.Call;
-                    _id = null;
-                    _name = null;
-                    _args.Clear();
-                    _paramCount = 0;
-                    continue;
-                }
-                if (final)
-                {
-                    EmitText(output, all);
-                    _buf.Clear();
-                    return;
-                }
-                int hold = PartialSuffix(all, OpenTag);
-                string ready = all[..^hold];
-                // Trailing whitespace may turn out to precede a call: hold it too.
-                string emit = ready.TrimEnd();
-                EmitText(output, emit);
-                _buf.Remove(0, emit.Length);
-                return;
-            }
+    /// <summary>Ends a message to a tool and returns what it held back. <paramref name="cut"/>: the reply broke off here,
+    /// so an open call is truncated. The next <see cref="Push"/> starts another message.</summary>
+    internal virtual List<TextDelta> EndBody(bool cut) => throw new NotSupportedException($"{GetType().Name} reads no messages to tools");
 
-            bool progressed = _syntax == ToolCallSyntax.Json ? ProcessJson(output, all, final) : ProcessXml(output, all, final);
-            if (!progressed)
-            {
-                return;
-            }
-        }
-    }
+    /// <summary>Resolves what it can of <see cref="Pending"/>, all of it when <paramref name="final"/>.</summary>
+    private protected abstract void Process(List<TextDelta> output, bool final);
 
     /// <summary>Answer text; after a call, whitespace is dropped (the templates allow no text after the calls, but
     /// any that comes is kept).</summary>
-    private void EmitText(List<TextDelta> output, string text)
+    private protected void EmitText(List<TextDelta> output, string text)
     {
-        if (_afterCall)
+        if (AfterCall)
         {
             text = text.TrimStart();
             if (text.Length == 0)
             {
                 return;
             }
-            _afterCall = false;
+            AfterCall = false;
         }
         if (text.Length == 0)
         {
@@ -195,502 +139,42 @@ public sealed class ToolCallParser
         }
     }
 
-    /// <summary>The call failed to parse: its text, tag included, becomes answer text, and parsing goes on after it.</summary>
-    private void Malformed(List<TextDelta> output, string callText, string rest)
+    /// <summary>Adds a call read whole.</summary>
+    private protected void AddCall(List<TextDelta> output, string name, string arguments)
     {
-        EmitText(output, OpenTag + callText);
-        _buf.Clear().Append(rest);
-        _state = State.Content;
+        BeginCall(output, name);
+        Append(output, arguments);
+        EndCall();
     }
 
-    private void Finish(List<TextDelta> output, string rest)
+    /// <summary>Starts a call that is written parameter by parameter.</summary>
+    private protected void BeginCall(List<TextDelta> output, string name)
     {
-        _buf.Clear().Append(rest);
-        _state = State.Content;
-        _afterCall = true;
+        _open = new OpenCall(_newId(), name);
+        output.Add(new TextDelta(false, "", new ToolCallDelta(_calls.Count, _open.Id, name, "")));
     }
 
-    // ------------------------------------------------------------------ JSON (Qwen3)
+    private protected void AddParameter(List<TextDelta> output, string key, string value) =>
+        Append(output, (_open!.Arguments.Length == 0 ? "{" : ", ") + JsonString(key) + ": " + JsonValueOf(key, value));
 
-    private bool ProcessJson(List<TextDelta> output, string all, bool final)
+    private protected void CloseCall(List<TextDelta> output, bool truncated)
     {
-        int close = all.IndexOf(CloseTag, StringComparison.Ordinal);
-        if (close < 0)
-        {
-            if (final)
-            {
-                // Cut off: try what is there (the closing tag may be all that is missing).
-                if (!TryJsonCall(output, all))
-                {
-                    Malformed(output, all, "");
-                }
-                else
-                {
-                    Truncated = true;
-                    Finish(output, "");
-                }
-                return !Done && _buf.Length > 0;
-            }
-            return false;
-        }
-        string body = all[..close];
-        string rest = all[(close + CloseTag.Length)..];
-        if (TryJsonCall(output, body))
-        {
-            Finish(output, rest);
-        }
-        else
-        {
-            Malformed(output, body + CloseTag, rest);
-        }
-        return true;
-    }
-
-    private bool TryJsonCall(List<TextDelta> output, string body)
-    {
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(body.Trim());
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-        if (node is not JsonObject o)
-        {
-            return false;
-        }
-        JsonNode? nameNode = o["name"];
-        JsonNode? args = o["arguments"] ?? o["parameters"];
-        if (nameNode is null && _syntax == ToolCallSyntax.BareJson)
-        {
-            // Small Llama 3 models also name the function under "function": a string, or an object with the call.
-            nameNode = o["function"] is JsonObject f ? f["name"] : o["function"];
-            args ??= o["function"] is JsonObject g ? g["arguments"] ?? g["parameters"] : null;
-        }
-        if (nameNode is not JsonValue nv || nv.GetValueKind() != JsonValueKind.String)
-        {
-            return false;
-        }
-        string arguments = args switch
-        {
-            null => "{}",
-            JsonValue s when s.GetValueKind() == JsonValueKind.String => s.GetValue<string>(), // already JSON text
-            _ => args.ToJsonString(Compact),
-        };
-        string id = _newId();
-        string name = nv.GetValue<string>();
-        int index = _calls.Count;
-        output.Add(new TextDelta(false, "", new ToolCallDelta(index, id, name, "")));
-        output.Add(new TextDelta(false, "", new ToolCallDelta(index, null, null, arguments)));
-        _calls.Add(new ParsedToolCall(id, name, arguments));
-        return true;
-    }
-
-    // ------------------------------------------------------------------ bare JSON (Llama 3)
-
-    private void ProcessBareJson(List<TextDelta> output, bool final)
-    {
-        while (!Done)
-        {
-            string all = _buf.ToString();
-            if (_plain)
-            {
-                EmitText(output, all);
-                _buf.Clear();
-                return;
-            }
-            string s = all.TrimStart();
-            if (_calls.Count > 0 && s.StartsWith(';'))
-            {
-                // Calls may follow each other, separated by whitespace or a semicolon.
-                s = s[1..].TrimStart();
-            }
-            bool tagged = s.StartsWith(Llama3ChatTemplate.PythonTag, StringComparison.Ordinal);
-            if (tagged)
-            {
-                s = s[Llama3ChatTemplate.PythonTag.Length..].TrimStart();
-            }
-            else if (s.Length > 0 && !final && Llama3ChatTemplate.PythonTag.StartsWith(s, StringComparison.Ordinal))
-            {
-                return; // could still become the tag
-            }
-            if (s.Length == 0)
-            {
-                if (final)
-                {
-                    EmitText(output, tagged || _calls.Count > 0 ? "" : all);
-                    _buf.Clear();
-                }
-                return;
-            }
-            if (s[0] != '{')
-            {
-                _plain = true;
-                continue;
-            }
-            int end = JsonObjectEnd(s);
-            if (end < 0)
-            {
-                if (!final)
-                {
-                    return;
-                }
-                if (_calls.Count > 0)
-                {
-                    // Another call cut off: its name and arguments are lost.
-                    Truncated = true;
-                    _buf.Clear();
-                    return;
-                }
-                // Cut off before the object closed: the text is the answer.
-                _plain = true;
-                continue;
-            }
-            if (!TryJsonCall(output, s[..end]))
-            {
-                _plain = true;
-                continue;
-            }
-            Finish(output, s[end..]);
-        }
-    }
-
-    /// <summary>The length of the JSON object <paramref name="s"/> starts with (its closing brace included), or -1
-    /// while it is open.</summary>
-    private static int JsonObjectEnd(string s)
-    {
-        int depth = 0;
-        bool inString = false, escaped = false;
-        for (int i = 0; i < s.Length; i++)
-        {
-            char c = s[i];
-            if (inString)
-            {
-                if (escaped)
-                {
-                    escaped = false;
-                }
-                else if (c == '\\')
-                {
-                    escaped = true;
-                }
-                else if (c == '"')
-                {
-                    inString = false;
-                }
-                continue;
-            }
-            if (c == '"')
-            {
-                inString = true;
-            }
-            else if (c is '{' or '[')
-            {
-                depth++;
-            }
-            else if (c is '}' or ']' && --depth == 0)
-            {
-                return i + 1;
-            }
-        }
-        return -1;
-    }
-
-    // ------------------------------------------------------------------ XML (Qwen3.5, Qwen4)
-
-    private bool ProcessXml(List<TextDelta> output, string all, bool final)
-    {
-        if (_name is null)
-        {
-            // Expect "<function=name>" after optional whitespace.
-            string trimmed = all.TrimStart();
-            if (trimmed.Length == 0 || (trimmed.Length < FunctionOpen.Length && FunctionOpen.StartsWith(trimmed, StringComparison.Ordinal)))
-            {
-                if (final)
-                {
-                    Malformed(output, all, "");
-                    return false;
-                }
-                return false;
-            }
-            if (!trimmed.StartsWith(FunctionOpen, StringComparison.Ordinal))
-            {
-                Malformed(output, "", all);
-                return true;
-            }
-            int gt = trimmed.IndexOf('>', FunctionOpen.Length);
-            int nl = trimmed.IndexOf('\n', FunctionOpen.Length);
-            if (gt < 0 || (nl >= 0 && nl < gt))
-            {
-                if (final || nl >= 0)
-                {
-                    Malformed(output, "", all);
-                    return true;
-                }
-                return false;
-            }
-            string name = trimmed[FunctionOpen.Length..gt].Trim();
-            if (name.Length == 0)
-            {
-                Malformed(output, "", all);
-                return true;
-            }
-            _name = name;
-            _id = _newId();
-            output.Add(new TextDelta(false, "", new ToolCallDelta(_calls.Count, _id, _name, "")));
-            _buf.Clear().Append(trimmed, gt + 1, trimmed.Length - gt - 1);
-            return true;
-        }
-
-        // Inside the function: parameters, then </function> and </tool_call>.
-        string s = all.TrimStart();
-        if (s.StartsWith(ParamOpen, StringComparison.Ordinal))
-        {
-            int gt = s.IndexOf('>', ParamOpen.Length);
-            if (gt < 0)
-            {
-                return final && CloseXml(output, "", truncated: true);
-            }
-            string key = s[ParamOpen.Length..gt].Trim();
-            string valueAndRest = s[(gt + 1)..];
-            // The value ends at </parameter>; a model that leaves it out ends it at the next parameter or the end of
-            // the function.
-            int end = valueAndRest.IndexOf(ParamClose, StringComparison.Ordinal);
-            int skip = ParamClose.Length;
-            if (end < 0)
-            {
-                int next = IndexOfAny(valueAndRest, [ParamOpen, FunctionClose, CloseTag]);
-                if (next < 0)
-                {
-                    return final && CloseXml(output, "", truncated: true);
-                }
-                end = next;
-                skip = 0;
-            }
-            // The template writes "\n" around each value.
-            string value = valueAndRest[..end];
-            value = value.StartsWith('\n') ? value[1..] : value;
-            AddParameter(output, key, value.EndsWith('\n') ? value[..^1] : value);
-            _buf.Clear().Append(valueAndRest, end + skip, valueAndRest.Length - end - skip);
-            return true;
-        }
-        if (s.StartsWith(FunctionClose, StringComparison.Ordinal))
-        {
-            string after = s[FunctionClose.Length..];
-            string afterTrim = after.TrimStart();
-            if (afterTrim.StartsWith(CloseTag, StringComparison.Ordinal))
-            {
-                return CloseXml(output, afterTrim[CloseTag.Length..], truncated: false);
-            }
-            if (afterTrim.Length == 0 || CloseTag.StartsWith(afterTrim, StringComparison.Ordinal))
-            {
-                // </tool_call> may still come; at the end it is only missing.
-                return final && CloseXml(output, "", truncated: false);
-            }
-            // Something else after </function>: the call is complete anyway.
-            return CloseXml(output, after, truncated: false);
-        }
-        if (s.StartsWith(CloseTag, StringComparison.Ordinal))
-        {
-            return CloseXml(output, s[CloseTag.Length..], truncated: false);
-        }
-        if (s.Length == 0 || ParamOpen.StartsWith(s, StringComparison.Ordinal) || FunctionClose.StartsWith(s, StringComparison.Ordinal) ||
-            CloseTag.StartsWith(s, StringComparison.Ordinal))
-        {
-            return final && CloseXml(output, "", truncated: true);
-        }
-        // Text the format does not allow inside a function: close the call here and keep the text as answer.
-        return CloseXml(output, s, truncated: false);
-    }
-
-    private void AddParameter(List<TextDelta> output, string key, string value)
-    {
-        string json = JsonValueOf(key, value);
-        string piece = (_paramCount == 0 ? "{" : ", ") + JsonString(key) + ": " + json;
-        _paramCount++;
-        _args.Append(piece);
-        output.Add(new TextDelta(false, "", new ToolCallDelta(_calls.Count, null, null, piece)));
-    }
-
-    private bool CloseXml(List<TextDelta> output, string rest, bool truncated)
-    {
-        string piece = _paramCount == 0 ? "{}" : "}";
-        _args.Append(piece);
-        output.Add(new TextDelta(false, "", new ToolCallDelta(_calls.Count, null, null, piece)));
-        _calls.Add(new ParsedToolCall(_id!, _name!, _args.ToString()));
+        Append(output, _open!.Arguments.Length == 0 ? "{}" : "}");
+        EndCall();
         Truncated |= truncated;
-        _name = null;
-        _id = null;
-        Finish(output, rest);
-        return true;
     }
 
-    // ------------------------------------------------------------------ Atem (Muse Glimmer)
-
-    /// <summary>Ends a message to a tool (Atem) and returns what it held back. <paramref name="cut"/>: the reply broke
-    /// off here, so an open call is truncated. The next <see cref="Push"/> starts another message.</summary>
-    internal List<TextDelta> EndBody(bool cut)
+    private void Append(List<TextDelta> output, string arguments)
     {
-        var output = new List<TextDelta>();
-        if (!Done)
-        {
-            ProcessAtem(output, final: true, cut);
-        }
-        _buf.Clear();
-        _lead.Clear();
-        _plain = false;
-        return output;
+        _open!.Arguments.Append(arguments);
+        output.Add(new TextDelta(false, "", new ToolCallDelta(_calls.Count, null, null, arguments)));
     }
 
-    private void ProcessAtem(List<TextDelta> output, bool final, bool cut)
+    private void EndCall()
     {
-        while (!Done)
-        {
-            string all = _buf.ToString();
-            if (_plain)
-            {
-                EmitText(output, all);
-                _buf.Clear();
-                return;
-            }
-            string s = all.TrimStart();
-            if (_name is null)
-            {
-                if (s.Length == 0 && (!final || _lead.Length == 0))
-                {
-                    return;
-                }
-                string? wrapper = s.StartsWith(CallsOpen, StringComparison.Ordinal) ? CallsOpen
-                    : _afterCall && s.StartsWith(CallsClose, StringComparison.Ordinal) ? CallsClose : null;
-                if (wrapper is not null)
-                {
-                    int next = all.Length - s.Length + wrapper.Length;
-                    // The tag that closes the calls belongs to them.
-                    _lead.Append(wrapper == CallsOpen ? all[..next] : "");
-                    _buf.Remove(0, next);
-                    continue;
-                }
-                AtemTag tag = ReadTag(s, InvokeOpen, out string name, out int rest);
-                if (tag == AtemTag.Complete)
-                {
-                    _name = name;
-                    _id = _newId();
-                    _args.Clear();
-                    _paramCount = 0;
-                    _lead.Clear();
-                    output.Add(new TextDelta(false, "", new ToolCallDelta(_calls.Count, _id, _name, "")));
-                    _buf.Clear().Append(s, rest, s.Length - rest);
-                    continue;
-                }
-                if (!final && (tag == AtemTag.Partial || MayBecome(s, CallsOpen, CallsClose)))
-                {
-                    return;
-                }
-                // Not a call: the message, its tags included, is text.
-                _buf.Insert(0, _lead.ToString());
-                _lead.Clear();
-                _plain = true;
-                continue;
-            }
-
-            AtemTag parameter = ReadTag(s, ParameterOpen, out string key, out int value);
-            if (parameter == AtemTag.Complete || (parameter == AtemTag.Partial && s.StartsWith(ParameterOpen, StringComparison.Ordinal)))
-            {
-                int end = parameter == AtemTag.Partial ? -1 : s.IndexOf(ParameterClose, value, StringComparison.Ordinal);
-                int skip = ParameterClose.Length;
-                if (parameter == AtemTag.Complete && end < 0 && final)
-                {
-                    // The closing tag may be all that is missing.
-                    end = s.IndexOf("\n" + InvokeClose, value, StringComparison.Ordinal);
-                    skip = 0;
-                }
-                if (end < 0)
-                {
-                    if (final)
-                    {
-                        CloseXml(output, "", truncated: true);
-                    }
-                    return;
-                }
-                // Spaces and line breaks belong to the value.
-                AddParameter(output, key, s[value..end]);
-                _buf.Clear().Append(s, end + skip, s.Length - end - skip);
-                continue;
-            }
-            if (s.StartsWith(InvokeClose, StringComparison.Ordinal))
-            {
-                CloseXml(output, s[InvokeClose.Length..], truncated: false);
-                continue;
-            }
-            if (MayBecome(s, ParameterOpen, InvokeClose, CallsClose) && !final)
-            {
-                return;
-            }
-            // The closing tag is missing, or text the format does not allow: the call ends here.
-            CloseXml(output, s, truncated: final && cut);
-        }
-    }
-
-    private enum AtemTag
-    {
-        /// <summary>Something else.</summary>
-        None,
-
-        /// <summary>More text may complete it.</summary>
-        Partial,
-        Complete,
-    }
-
-    /// <summary>Reads the tag <paramref name="open"/> (up to the quote before its name) at the start of
-    /// <paramref name="s"/>: the name ends at the closing quote, on the same line, and only whitespace may stand between
-    /// that and the bracket. <paramref name="next"/> is what follows the tag.</summary>
-    private static AtemTag ReadTag(string s, string open, out string name, out int next)
-    {
-        (name, next) = ("", 0);
-        if (!s.StartsWith(open, StringComparison.Ordinal))
-        {
-            return MayBecome(s, open) ? AtemTag.Partial : AtemTag.None;
-        }
-        int end = s.AsSpan(open.Length).IndexOfAny('"', '\r', '\n');
-        if (end < 0)
-        {
-            return AtemTag.Partial;
-        }
-        end += open.Length;
-        if (end == open.Length || s[end] != '"')
-        {
-            return AtemTag.None;
-        }
-        int close = end + 1;
-        while (close < s.Length && char.IsWhiteSpace(s[close]))
-        {
-            close++;
-        }
-        if (close == s.Length)
-        {
-            return AtemTag.Partial;
-        }
-        if (s[close] != '>')
-        {
-            return AtemTag.None;
-        }
-        (name, next) = (UnescapeAttribute(s[open.Length..end]), close + 1);
-        return AtemTag.Complete;
-    }
-
-    /// <summary>True if more text may complete one of <paramref name="tags"/>.</summary>
-    private static bool MayBecome(string text, params ReadOnlySpan<string> tags)
-    {
-        foreach (string tag in tags)
-        {
-            if (text.Length < tag.Length && tag.StartsWith(text, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-        return false;
+        _calls.Add(new ParsedToolCall(_open!.Id, _open.Name, _open.Arguments.ToString()));
+        _open = null;
+        AfterCall = true;
     }
 
     private static string JsonString(string s) => JsonSerializer.Serialize(s, Compact);
@@ -708,22 +192,6 @@ public sealed class ToolCallParser
         {
             isJson = false;
         }
-        return !isJson || _schemas.IsString(_name!, key, node) ? JsonString(value) : node?.ToJsonString(Compact) ?? "null";
+        return !isJson || _schemas.IsString(_open!.Name, key, node) ? JsonString(value) : node?.ToJsonString(Compact) ?? "null";
     }
-
-    private static int IndexOfAny(string s, string[] needles)
-    {
-        int best = -1;
-        foreach (string n in needles)
-        {
-            int i = s.IndexOf(n, StringComparison.Ordinal);
-            if (i >= 0 && (best < 0 || i < best))
-            {
-                best = i;
-            }
-        }
-        return best;
-    }
-
-    internal static int PartialSuffix(string text, string tag) => ThinkParser.PartialSuffix(text, tag);
 }

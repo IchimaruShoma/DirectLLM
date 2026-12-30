@@ -40,7 +40,7 @@ public class ChannelParserTests
 
     private static Result Run(IEnumerable<string> pieces, bool tools, bool parallel, string prompt, string[] stops)
     {
-        ToolCallParser? parser = tools ? new ToolCallParser(ToolCallSyntax.Atem, Schemas, parallel, () => "id") : null;
+        ToolCallParser? parser = tools ? ToolCallParser.For(ToolCallSyntax.Atem, Schemas, parallel, () => "id") : null;
         ReplyFormat format = ReplyFormat.For(ChatTemplate.For(ChatTemplateKind.MuseGlimmer15).ReplyFraming);
         var filter = new OutputFilter(stops, format.Reader(prompt, parser));
         var deltas = new List<TextDelta>();
@@ -188,7 +188,7 @@ public class ChannelParserTests
         for (int n = 0; n < 3000; n++)
         {
             ReplyState state = framing.Track(tok, tok.Encode("<|start|>user<|message|>q<|eot|><|start|>assistant", parseSpecial: true));
-            var parser = new ChannelParser(framing, "<|start|>assistant", new ToolCallParser(ToolCallSyntax.Atem));
+            var parser = new ChannelParser(framing, "<|start|>assistant", ToolCallParser.For(ToolCallSyntax.Atem));
             string trace = "";
             for (int i = 0; i < 12 && !parser.Ended; i++)
             {

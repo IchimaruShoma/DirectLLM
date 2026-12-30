@@ -45,9 +45,9 @@ public class ToolCallParserTests
             {"type": "function", "function": {"name": "f", "parameters": {"type": "object", "properties": {"x": {{{schema}}} },
              "$defs": {"zip": {"type": "string"}, "loop": {"anyOf": [{"$ref": "#/$defs/loop"}, {"$ref": "#/$defs/loop"}]} } } } }
             """)!]);
-        var xml = new ToolCallParser(ToolCallSyntax.Xml, schemas);
+        var xml = ToolCallParser.For(ToolCallSyntax.Xml, schemas);
         xml.Push($"<tool_call>\n<function=f>\n<parameter=x>\n{value}\n</parameter>\n</function>\n</tool_call>");
-        var atem = new ToolCallParser(ToolCallSyntax.Atem, schemas);
+        var atem = ToolCallParser.For(ToolCallSyntax.Atem, schemas);
         atem.Push($"<atem:function_calls>\n<atem:invoke name=\"f\">\n<atem:parameter name=\"x\">{value}</atem:parameter>\n</atem:invoke>\n</atem:function_calls>");
         Assert.Equal($"{{\"x\": {expected}}}", Assert.Single(xml.Calls).Arguments);
         Assert.Equal($"{{\"x\": {expected}}}", Assert.Single(atem.Calls).Arguments);
@@ -89,9 +89,9 @@ public class ToolCallParserTests
 
     private static int _ids;
 
-    private static ToolCallParser Xml(bool parallel = true) => new(ToolCallSyntax.Xml, Schemas, parallel, () => $"call_{_ids++}");
+    private static ToolCallParser Xml(bool parallel = true) => ToolCallParser.For(ToolCallSyntax.Xml, Schemas, parallel, () => $"call_{_ids++}");
 
-    private static ToolCallParser Json() => new(ToolCallSyntax.Json, null, true, () => $"call_{_ids++}");
+    private static ToolCallParser Json() => ToolCallParser.For(ToolCallSyntax.Json, null, true, () => $"call_{_ids++}");
 
     private const string XmlOutput =
         "Let me check.\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nNew York\n</parameter>\n<parameter=days>\n3\n</parameter>\n" +
@@ -221,7 +221,7 @@ public class ToolCallParserTests
             for (int split = 0; split <= output.Length; split++)
             {
                 var filter = new OutputFilter(["call"], parseThinking: true, startInReasoning: true,
-                    new ToolCallParser(ToolCallSyntax.Xml, newId: () => "id"));
+                    ToolCallParser.For(ToolCallSyntax.Xml, newId: () => "id"));
                 var deltas = filter.Push(output[..split]);
                 deltas.AddRange(filter.Push(output[split..]));
                 deltas.AddRange(filter.Flush());
@@ -236,7 +236,7 @@ public class ToolCallParserTests
     /// <summary>The answer text (trimmed) and the parser of a Llama 3 bare-JSON run.</summary>
     private static (string Content, ToolCallParser Parser) Bare(IEnumerable<string> pieces)
     {
-        var parser = new ToolCallParser(ToolCallSyntax.BareJson);
+        var parser = ToolCallParser.For(ToolCallSyntax.BareJson);
         var deltas = new List<TextDelta>();
         foreach (string piece in pieces)
         {
@@ -287,7 +287,7 @@ public class ToolCallParserTests
     [Fact]
     public void BareJsonAnswersStreamAndJsonWithoutANameStaysText()
     {
-        var parser = new ToolCallParser(ToolCallSyntax.BareJson);
+        var parser = ToolCallParser.For(ToolCallSyntax.BareJson);
         Assert.Equal([new TextDelta(false, "It is")], parser.Push("It is"));
         Assert.Equal([new TextDelta(false, " {\"name\": 1}")], parser.Push(" {\"name\": 1}"));
 
@@ -300,7 +300,7 @@ public class ToolCallParserTests
     public void FlushReleasesHeldBackTextWhenTheReplyStops()
     {
         // "<tool" might start a call: held back until the reply ends, then shown as text.
-        var parser = new ToolCallParser(ToolCallSyntax.Xml);
+        var parser = ToolCallParser.For(ToolCallSyntax.Xml);
         List<TextDelta> pushed = [.. parser.Push("a "), .. parser.Push("<tool")];
         Assert.DoesNotContain("<tool", string.Concat(pushed.Select(p => p.Text)));
         Assert.Equal("a <tool", string.Concat(pushed.Concat(parser.Flush()).Select(p => p.Text)));
