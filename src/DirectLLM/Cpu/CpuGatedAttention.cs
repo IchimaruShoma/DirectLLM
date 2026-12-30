@@ -70,7 +70,7 @@ internal sealed unsafe class CpuGatedAttention : ICpuKvFillBody
         bool sparse = qsa is not null && qsa.IsSparse(n, pos0);
         float* qg = _b.Scratch("qg", (long)n * 2 * qDim);
         float* q = _b.Scratch("q", (long)n * qDim);
-        float* gate = _b.Scratch("gate", (long)n * qDim);
+        float* gate = _b.Scratch("attn.gate", (long)n * qDim);
         float* k = _b.Scratch("k", (long)n * kvDim);
         float* v = _b.Scratch("v", (long)n * kvDim);
         float* att = _b.Scratch("att", (long)n * qDim);

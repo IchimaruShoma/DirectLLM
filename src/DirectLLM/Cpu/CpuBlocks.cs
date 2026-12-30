@@ -186,7 +186,7 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
         long t0 = CpuProfiler.Start();
         if (_gate is { } wg)
         {
-            gate = _b.Scratch("gate", (long)n * c.QDim);
+            gate = _b.Scratch("attn.gate", (long)n * c.QDim);
             CpuBlockUtil.MatMulShared(_b.MatMul, input, n, (_wq, (IntPtr)q), (_wk, (IntPtr)k), (_wv, (IntPtr)v),
                 (wg, (IntPtr)gate));
         }
@@ -325,7 +325,7 @@ internal sealed unsafe class CpuDenseFfnBody : ICpuBody
     {
         ModelConfig c = _b.Config;
         int nEmbd = c.EmbeddingLength, nFf = c.FeedForwardLength;
-        float* gate = _b.Scratch("gate", (long)n * nFf);
+        float* gate = _b.Scratch("ffn.gate", (long)n * nFf);
         float* up = _b.Scratch("up", (long)n * nFf);
         float* o = CpuBodyOutput.Target(_b, output, accumulate, n);
 
