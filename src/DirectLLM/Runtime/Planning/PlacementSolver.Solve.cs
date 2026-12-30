@@ -43,9 +43,9 @@ internal static partial class PlacementSolver
             {
                 continue;
             }
-            bool readsLess = other.GpuLayers >= plan.GpuLayers ||
-                other.RamReadPerToken < (1 - HeadGain) * plan.RamReadPerToken;
-            if (readsLess && ReferenceTurnSeconds(other, TypicalPromptTokens) < ReferenceTurnSeconds(plan, TypicalPromptTokens))
+            // A CPU layer reads its KV from RAM too, so what a short turn gains can be lost as the context fills.
+            if (other.EstimatedTokensPerSecond >= plan.EstimatedTokensPerSecond &&
+                ReferenceTurnSeconds(other, TypicalPromptTokens) < ReferenceTurnSeconds(plan, TypicalPromptTokens))
             {
                 plan = other;
             }
@@ -53,9 +53,9 @@ internal static partial class PlacementSolver
         return plan;
     }
 
-    /// <summary>Where a draft puts the output head. Layers and head come in whole pieces and cost a token about the same
-    /// per byte, so where not everything fits, the placement that leaves the least VRAM empty is the fastest: a dense
-    /// model is drafted with each, and the estimates decide.</summary>
+    /// <summary>Where a draft puts the output head. Layers and head come in whole pieces, so one placement leaves less VRAM
+    /// empty than the other, and byte for byte a layer costs the CPU more than the head
+    /// (<see cref="DenseCpuLayerCalls"/>): a dense model is drafted with each, and the estimates decide.</summary>
     private enum HeadPlacement
     {
         /// <summary>On the GPU with every layer, else on the CPU.</summary>
@@ -67,12 +67,6 @@ internal static partial class PlacementSolver
         /// <summary>On the GPU, with as many layers as fit beside it.</summary>
         BesideCpuLayers,
     }
-
-    /// <summary>Share of the bytes a token reads from RAM that a placement of the head must save when it costs layers.
-    /// Only the VRAM the other placement leaves empty makes it faster; trading the same bytes, the estimate is off by
-    /// more than what it promises (Qwen3-0.6B in 512 MiB, 7 layers and the head against 12 layers: 15% and 7% faster at
-    /// 512 and 2K tokens by the estimate, measured 4% faster and 6% slower).</summary>
-    public const double HeadGain = 0.1;
 
     /// <summary>The dense plan with the head at <paramref name="head"/>; null when it does not fit there (a forced layer
     /// count) or leaves no layer on the GPU.</summary>

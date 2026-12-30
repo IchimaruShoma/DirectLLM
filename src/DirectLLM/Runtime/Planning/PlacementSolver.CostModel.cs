@@ -50,6 +50,13 @@ internal static partial class PlacementSolver
         return EstimateHitRate((double)slots / ((long)gpuLayers * nExp), curve);
     }
 
+    /// <summary>What a dense CPU layer costs a decoded token beyond its weights at <see cref="CostModel.CpuBandwidth"/>:
+    /// the fork and join of its matmuls, in <see cref="CostModel.CpuCallSeconds"/>, and the fp16 K and V it converts, as a
+    /// multiple of their bytes. Fitted to Qwen3.5-0.8B, Qwen3-0.6B and Qwen3-8B with 9 to 23 GPU layers, 512 to 3900 keys and
+    /// the output head on either device: 48 decode rates within 3% on average, 21% without the two (docs/decisions.md). They
+    /// decide between CPU layers and a CPU head, which has neither cost.</summary>
+    public const double DenseCpuLayerCalls = 2.5, CpuKvCost = 1.75;
+
     /// <summary>K and V bytes a decoded token reads in layer <paramref name="layer"/> with <paramref name="keys"/>
     /// positions in the cache, rows of fp16 K and V (<see cref="ModelConfig.KvDim"/> each): which rows the layer reads
     /// is the family's (<see cref="IModelArchitecture.DecodeAttentionBytes"/>: all of them, none in a recurrent layer,
@@ -250,8 +257,9 @@ internal static partial class PlacementSolver
             {
                 ulong cpuKv = (ulong)DecodeAttentionBytes(c, i, keys, onGpu: false);
                 ramRead += dense + experts + cpuKv;
-                cpu += (dense + experts + cpuKv) / m.CpuBandwidth +
-                       (c.IsMoe ? m.CpuCallSeconds + inv.CpuExpertLayerSeconds : 0);
+                cpu += c.IsMoe
+                    ? (dense + experts + cpuKv) / m.CpuBandwidth + (m.CpuCallSeconds + inv.CpuExpertLayerSeconds)
+                    : (dense + CpuKvCost * cpuKv) / m.CpuBandwidth + DenseCpuLayerCalls * m.CpuCallSeconds;
                 continue;
             }
             ulong kv = (ulong)DecodeAttentionBytes(c, i, keys, onGpu: true);

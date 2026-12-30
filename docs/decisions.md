@@ -80,6 +80,7 @@ Entries keep the option names of their time where they quote a measurement.
 - [Layer rebuild only at a turn's start](#layer-rebuild-only-at-a-turns-start)
 - [Weights in buffers of 64 MiB, the largest first](#weights-in-buffers-of-64-mib-the-largest-first)
 - [Muse Glimmer 30B on a 16 GB card](#muse-glimmer-30b-on-a-16-gb-card)
+- [Output head beside CPU layers: the estimates decide](#output-head-beside-cpu-layers-the-estimates-decide)
 - [Prefill stream: the family's own blocks, in parts of 16 MiB](#prefill-stream-the-familys-own-blocks-in-parts-of-16-mib)
 - [Muse Glimmer: reasoning off opens the answer](#muse-glimmer-reasoning-off-opens-the-answer)
 - [Muse Glimmer: text only, no DFlash](#muse-glimmer-text-only-no-dflash)
@@ -1777,7 +1778,7 @@ The layer rebuild had these cases to recover; with nothing demoted after the loa
 ## Muse Glimmer 30B on a 16 GB card
 **Decision (2026-12-30).** Three rules came out of running `Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` (14.6 GiB, 52 layers of 260 MiB, a 721 MiB head) on the RX 6800:
 - The plan counts the weight arena as the build creates it (`GpuArena.Committed`), not as 1 GiB chunks.
-- A dense model that does not fit whole is planned with the head on either device (`HeadPlacement`). The estimated turn (512 prompt tokens, 256 generated) decides, and a placement that costs GPU layers must read 10% less from RAM per token.
+- A dense model that does not fit whole is planned with the head on either device (`HeadPlacement`). The estimates decide ([below](#output-head-beside-cpu-layers-the-estimates-decide)).
 - GQA groups of 16 decode through `attn_group.hlsl` below 2048 keys and `attn_tile.hlsl` from there; from 16 rows they always run tiled, one token per tile.
 
 **Why.** At a context of 4096 the plan had 51 layers on the GPU and the head on the CPU: 658 MiB of the 13,902 it counted for weights were chunk tails no buffer takes, and a token read the 721 MiB head from RAM where one layer is 260. Counted as built, everything needs 14,547 MiB with batches of 128 and 14,590 with 256, and 14,316 are usable: 231 MiB short, so one layer stays on the CPU. The margins did not change: 1,069 MiB are physically free after the load and nothing is demoted.
@@ -1794,7 +1795,7 @@ The layer rebuild had these cases to recover; with nothing demoted after the loa
 - *Estimates.* Decode 20.9 / 20.8 / 20.8 (6%, 3% and 2% low); with the per-head kernel's reads it said 18.9 at 4K, 7% low. Prefill 173 to 4K (7% high). The constants stay: they are fitted to every family.
 - *Attention kernels* (GpuBench `attndecode` and `attntile`, one token, us per layer at 512 / 1024 / 2048 / 4096 keys): per-head 23 / 30 / 58 / 109, grouped 8 / 18 / 30 / 64, tiled 22 / 22 / 23 / 28. Attention is 0.5 ms of a 45 ms token at 128 keys and 2.2 ms of 47 at 4K. At 64 to 256 rows one token per tile beats two by 6-12%.
 - *The CPU layer in prefill.* A batch of 128 spends about 410 ms in it and 380 on the 51 GPU layers. Streaming it (26 ms of upload, 7 of GPU work) would prefill at about 300 tok/s, and does ([below](#prefill-stream-the-familys-own-blocks-in-parts-of-16-mib)).
-- *Head beside CPU layers on small models.* Qwen3.5-0.8B in 450 MiB: 2 layers and the head decode 66.5 / 46.9 tok/s at 512 / 2K, 11 layers without it 55.1 / 46.0. Qwen3-0.6B in 512 MiB, where both placements read about the same bytes: 53.6 / 36.3 against 51.4 / 38.4, with an estimate that promised 15% and 7%; hence the 10% rule.
+- *Head beside CPU layers on small models.* Qwen3.5-0.8B in 450 MiB: 2 layers and the head decode 66.5 / 46.9 tok/s at 512 / 2K, 11 layers without it 55.1 / 46.0. Qwen3-0.6B in 512 MiB, where both placements read about the same bytes: 53.6 / 36.3 against 51.4 / 38.4, with an estimate that promised 15% and 7%.
 - *Golden plans.* The dense models gain a layer or the head where the tails had cost one, forced layer counts take the head where it fits, and the MoE caches gain a few slots.
 
 **Parity** (llama.cpp on the CPU, `MuseGlimmerModelTests`):
@@ -1808,6 +1809,29 @@ The layer rebuild had these cases to recover; with nothing demoted after the loa
 The long text misses the usual median bound of 1e-3 because both sides round the activations to int8: our fp32 GEMMs are 1.3e-3 from llama.cpp and 1.3e-3 from our int8 ones, the error is the same at every depth, and llama.cpp is no closer to itself. Its bound is 2.5e-3. K and V stay below 8.6 and 40.2 after 512 tokens, far from fp16's range.
 
 **What would change it.** 231 MiB more of usable VRAM (the whole model on the GPU).
+
+## Output head beside CPU layers: the estimates decide
+**Decision (2026-12-30).** Where a dense model does not fit whole, the head replaces GPU layers when the estimates say a short turn (512 prompt tokens, 256 generated) is faster and decode with the context half full is no slower. The rule that it must also read 10% less from RAM (`HeadGain`) is gone. The decode estimate of a dense CPU layer gets two costs it lacked: 2.5 CPU calls (0.2 ms, the fork and join of its matmuls) and its KV at 1.75 times its bytes (fp16 converted per token).
+
+**Why.** The estimate priced a CPU layer as bytes over bandwidth. That is right for the head and too cheap for layers, so it promised gains for the head that were not there, and the threshold covered for that on one model. It also stopped good trades and let bad ones through.
+
+**Evidence** (RX 6800 and Ryzen 7 5700X, `-c 4096`, no speculation, `ctxbench`, medians of 3; decode tok/s at 512 / 2K / 3900 keys, prefill tok/s to 512):
+
+| Setup | Head on the CPU | Head on the GPU | Short turn | `HeadGain` | Now |
+|---|---|---|---|---|---|
+| Qwen3.5-0.8B, 480M, 12 layers or 3 | 47.0 / 45.7 / 43.9, 360 | 48.0 / 46.1 / 41.7, 243 | 6.9 or 7.4 s | GPU | CPU |
+| Qwen3.5-0.8B, 520M, 14 or 4 | 50.3 / 50.3 / 47.7, 376 | 49.7 / 47.7 / 44.0, 245 | 6.5 or 7.2 s | CPU | CPU |
+| Qwen3.5-0.8B, 640M, 18 or 8 | 60.3 / 60.4 / 57.9, 498 | 59.0 / 57.3 / 52.0, 302 | 5.3 or 6.0 s | CPU | CPU |
+| Qwen3-0.6B, 512M, 13 or 7 | 53.0 / 42.0 / 32.1, 2239 | 55.6 / 39.7 / 28.3, 2984 | 5.1 or 4.8 s | CPU | CPU |
+| Qwen3-8B, 3G, 23 or 19 | 12.8 / 12.1 / 11.0, 692 | 12.7 / 11.8 / 10.5, 673 | 20.7 or 20.9 s | CPU | CPU |
+
+- *Muse Glimmer at 8K.* 52 layers, or 50 and the head: 17.2 / 17.3 / 16.6 / 16.8 or 18.7 / 18.8 / 17.4 / 17.8 tok/s at 128 / 1K / 4K / 8K keys, prefill to 4K 357 or 333. Both rules take the head, now that the stream prefills the CPU layers.
+- *Fit.* Over these three models with 5 to 23 layers on the CPU (48 decode rates) the mean error falls from 21% to 3%. Not in the fit, all on the CPU at 2K keys, measured / before / now: Qwen3-0.6B 27.9 / 35.2 / 25.1, Qwen3.5-0.8B 31.7 / 37.0 / 30.8, Qwen3-8B 5.7 / 6.2 / 5.6, Llama 3.2-1B 16.9 / 22.2 / 20.0, Granite 4.2-3B 9.1 / 13.5 / 11.6.
+- *Long contexts.* Qwen3-8B at 5G and 32K, 20 layers or 18 and the head: 11.0 / 9.3 / 5.8 or 11.9 / 9.7 / 5.6 tok/s at 512 / 4K / 16K keys, prefill to 16K 553 or 543. The old rule kept the 20 layers; the plan now takes the head.
+- *With speculation.* A draft and its check use the head too, which the choice does not count: Qwen3.5-0.8B with its MTP layer finishes the short turn 1-7% sooner with the head on the GPU at 450M to 640M (6.4 or 6.0 s, 6.1 or 5.9, 5.9 or 5.8, 5.2 or 4.9), where the plan keeps the layers.
+- MoE families are unchanged: their CPU layers have constants of their own.
+
+**What would change it.** An estimate of a speculative step for partial offloads, which would let the choice count the drafts.
 
 ## Prefill stream: the family's own blocks, in parts of 16 MiB
 **Decision (2026-12-30).** `GpuLayerStream` builds the layer's GPU blocks with streamed weights instead of recording Qwen3's graph itself, so every dense family streams: Muse Glimmer (post norms, separate gate, window), Qwen2.5, Llama and Granite. A layer goes through the VRAM buffer in parts of at most 16 MiB, with the FFN cut over its hidden units.

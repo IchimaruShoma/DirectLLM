@@ -126,6 +126,37 @@ public class PlannerTests
         Assert.Equal(0UL, single.StreamBytes);
     }
 
+    /// <summary>The output head takes the place of GPU layers only where that decodes no slower with the context half full, and
+    /// where not every layer fits both placements win somewhere.</summary>
+    [Fact]
+    public void TheHeadTakesTheLayersPlaceOnlyWhereItDecodesFaster()
+    {
+        ModelInventory inv = Dense8B();
+        int head = 0, layers = 0;
+        for (int i = 0; i < 128; i++)
+        {
+            double gib = 2 + i / 2 / 16.0;
+            PlanOptions o = Ctx4K with { ContextSize = i % 2 == 0 ? 4096 : 32768 };
+            HardwareInfo hw = Machine(gib, 16, Measured);
+            PlacementPlan plan = PlacementSolver.Solve(inv, hw, o);
+            PlacementPlan withLayers = PlacementSolver.Solve(inv, hw, o with { Debug = o.Debug with { HeadOnGpu = false } });
+            if (plan.GpuLayers == plan.LayerCount || withLayers.GpuLayers == withLayers.LayerCount)
+            {
+                continue;
+            }
+            if (!plan.HeadOnGpu)
+            {
+                layers++;
+                continue;
+            }
+            head++;
+            Assert.True(plan.GpuLayers < withLayers.GpuLayers);
+            Assert.True(plan.EstimatedTokensPerSecond >= withLayers.EstimatedTokensPerSecond,
+                $"{gib} GiB: {plan.EstimatedTokensPerSecond} against {withLayers.EstimatedTokensPerSecond}");
+        }
+        Assert.True(head > 0 && layers > 0, $"{head} with the head, {layers} without");
+    }
+
     /// <summary>The reservation rule: free when it fits next to the layers; when it costs GPU layers, only if a
     /// typical turn's prefill gain exceeds its decode loss (Auto), always with On; never on UMA adapters (Auto).</summary>
     [Fact]
