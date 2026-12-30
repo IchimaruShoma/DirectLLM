@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DirectLLM.Hosting.Chat.Tools;
 using DirectLLM.Runtime;
 using DirectLLM.Server.Tests.Fakes;
 using DirectLLM.Tokenizer;
@@ -60,6 +61,23 @@ public class MuseGlimmerPipelineTests
         (ChatReply reply, ScriptedGenerator generator) = await Run(new ChatTurn { Messages = [Question], EnableThinking = false }, "Mild.");
         Assert.Equal(("", "Mild."), (reply.Reasoning, reply.Content));
         Assert.EndsWith("<|start|>assistant to=user<|message|>", generator.Calls.Single().PromptText);
+    }
+
+    [Fact]
+    public async Task TheAppsToolsRun()
+    {
+        const string Opened = " to=calculate<|message|><atem:function_calls>\n<atem:invoke name=\"calculate\">\n";
+        const string Calculate = Opened + "<atem:parameter name=\"expression\">6 * 7</atem:parameter>\n</atem:invoke>\n</atem:function_calls>";
+        int step = 0;
+        var generator = new ScriptedGenerator(Engine.Tokenizer)
+        {
+            Reply = _ => step++ == 0 ? Calculate : " to=user<|message|>It is 42.",
+        };
+        ToolLoopResult result = await ToolLoop.RunAsync(generator, Engine, new ChatTurn { Messages = [Question] }, new ChatDefaults(),
+            BuiltInTools.Create(webFetch: false), _ => ValueTask.CompletedTask, _ => ValueTask.CompletedTask, CancellationToken.None, template: Muse);
+        Assert.Equal("It is 42.", result.Reply.Content);
+        Assert.Equal("42", result.ToolTurns[1].Content);
+        Assert.All(generator.Calls, c => Assert.Contains("\"name\": \"calculate\"", c.PromptText));
     }
 
     [Fact]

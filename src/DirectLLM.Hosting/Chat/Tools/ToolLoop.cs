@@ -31,16 +31,16 @@ internal static class ToolLoop
     public const string RepeatedNote = "Error: this exact call was already made and its result is above. Answer the user with what you have.";
 
     /// <summary>The loop on <paramref name="engine"/>'s chat pipeline: each step is built by <see cref="ChatTurnBuilder"/>
-    /// and run by <see cref="ChatRunner"/> on <paramref name="generator"/> (keeping a cancelled reply). Tools are offered
-    /// only when the engine's template can write and read calls (<see cref="ChatTools.Supports"/>).</summary>
+    /// and run by <see cref="ChatRunner"/> on <paramref name="generator"/> (keeping a cancelled reply).</summary>
+    /// <param name="template">The template the turns are built with (null = the engine's).</param>
     public static Task<ToolLoopResult> RunAsync(ITokenGenerator generator, Engine engine, ChatTurn turn, ChatDefaults defaults,
         IReadOnlyList<ChatTool> tools, Func<TextDelta, ValueTask> onDelta, Func<ToolRun, ValueTask> onTool, CancellationToken ct,
-        long maxPromptBytes = long.MaxValue)
+        long maxPromptBytes = long.MaxValue, IChatTemplate? template = null)
     {
         BpeTokenizer tok = engine.Tokenizer;
         int budget = ResultBudget(engine.ContextSize);
-        return RunAsync(turn, ChatTools.Supports(engine.Template) ? tools : [],
-            (t, c) => ChatRunner.RunAsync(generator, ChatTurnBuilder.Build(t, engine, defaults, maxPromptBytes: maxPromptBytes), onDelta, c,
+        return RunAsync(turn, tools,
+            (t, c) => ChatRunner.RunAsync(generator, ChatTurnBuilder.Build(t, engine, defaults, template: template, maxPromptBytes: maxPromptBytes), onDelta, c,
                 keepOnCancel: true),
             text => Clip(text, budget, s => tok.Encode(s, parseSpecial: false).Count), onTool, ct);
     }

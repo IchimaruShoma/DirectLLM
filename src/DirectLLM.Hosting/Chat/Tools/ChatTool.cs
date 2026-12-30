@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DirectLLM.Tokenizer;
 
 namespace DirectLLM.Hosting.Chat.Tools;
 
@@ -49,13 +48,4 @@ public sealed record ChatTool(string Name, string Description, JsonObject Parame
 public sealed record ToolRun(string Id, string Name, string Arguments, string Line)
 {
     public string? Result { get; init; }
-}
-
-/// <summary>Which templates the tools are offered with.</summary>
-public static class ChatTools
-{
-    /// <summary>True when the template knows how its model writes tool calls (one of the syntaxes the reply parser
-    /// reads), so a call can be read back.</summary>
-    internal static bool Supports(IChatTemplate template) =>
-        template.ToolCallSyntax is ToolCallSyntax.Json or ToolCallSyntax.Xml or ToolCallSyntax.BareJson;
 }

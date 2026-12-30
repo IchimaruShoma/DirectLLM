@@ -75,7 +75,6 @@ public class ChatToolsTests
         Assert.Equal("Used calculate: 6 * 7", ChatTool.Line(tools[1], "calculate", "{\"expression\": \"6 * 7\"}"));
         Assert.Equal("Used fetch_url: example.com", ChatTool.Line(BuiltInTools.Find("fetch_url"), "fetch_url", "{\"url\": \"https://example.com/a?b\"}"));
         Assert.Equal("Used get_current_time", ChatTool.Line(tools[0], "get_current_time", "{}"));
-        Assert.True(ChatTools.Supports(Engine.Template));
         JsonNode definition = tools[1].Definition;
         Assert.Equal("calculate", (string?)definition["function"]!["name"]);
         Assert.Equal("expression", (string?)definition["function"]!["parameters"]!["required"]![0]);
