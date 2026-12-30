@@ -71,8 +71,10 @@ internal unsafe class CpuPreNormBlock : IBlockExecutor
         int nEmbd = _b.Config.EmbeddingLength;
         float* y = _b.Scratch("post_norm", (long)n * nEmbd);
         Body.Forward(norm, n, y, accumulate: false, residual: x, ctx);
+        long t0 = CpuProfiler.Start();
         CpuBlockUtil.NormRows(_b.Pool, y, _postNorm, y, n, nEmbd, _b.Config.PostNormEps!.Value);
         CpuOps.Add(x, y, (long)n * nEmbd);
+        CpuProfiler.Stop("post_norm", t0);
     }
 
     /// <summary>The body's input: the hidden state's rows normed (scratch).</summary>
@@ -81,7 +83,9 @@ internal unsafe class CpuPreNormBlock : IBlockExecutor
         ModelConfig c = _b.Config;
         int n = hidden.NTokens, nEmbd = c.EmbeddingLength;
         float* norm = _b.Scratch("norm", (long)n * nEmbd);
+        long t0 = CpuProfiler.Start();
         CpuBlockUtil.NormRows(_b.Pool, hidden.Pointer, _norm, norm, n, nEmbd, c.RmsEps);
+        CpuProfiler.Stop("norm", t0);
         return norm;
     }
 

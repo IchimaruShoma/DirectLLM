@@ -46,7 +46,9 @@ internal unsafe class CpuHyperConnectionBlock : IBlockExecutor
         float* mixed = Mixed(hidden, inject);
         float* y = _b.Scratch("hc.y", (long)n * nEmbd);
         Body.Forward(mixed, n, y, accumulate: false, residual: r, ctx);
+        long t0 = CpuProfiler.Start();
         CpuHcMixer.Combine(_b.Pool, r, y, inject, n, hc, nEmbd);
+        CpuProfiler.Stop("hc.combine", t0);
     }
 
     /// <summary>Whether the layer adds the n-gram embedding (which changes the residual and the layer's
