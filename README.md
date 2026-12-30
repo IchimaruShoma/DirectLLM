@@ -87,7 +87,7 @@ These figures come from an RX 6800 16 GB, a Ryzen 7 5700X, 32 GB of RAM and a SA
 | Qwen2.5-0.5B Instruct Q8_0 | ~5700 | ~400 |
 | Llama 3.2 1B Instruct Q8_0 | ~4000 | ~256 |
 | Granite 4.2 3B Q4_K_M | ~1740 | ~123 |
-| Muse Glimmer 1.5 30B Q4_K (15.7 GB) | ~350 | ~17 (~22 with `-c 4096`) |
+| Muse Glimmer 1.5 30B Q4_K (15.7 GB) | ~350 | ~18 (~22 with `-c 4096`) |
 | Qwen3-30B-A3B on a simulated 4 GB card (`--debug hog-vram=12G`) | ~173 | ~29 |
 | Qwen3-30B-A3B, CPU only | ~41 | ~14 |
 
@@ -154,7 +154,7 @@ The engine is tuned on one PC (an RX 6800), and numbers from other hardware are 
 ## Status and limits
 
 - Only the architectures listed above; Qwen2.5, Llama 3 and Granite 4.2 only as dense models.
-- Muse Glimmer takes text only (no images, no DFlash draft model). On a 16 GB card its Q4_K file keeps one of 52 layers on the CPU at a 4K context.
+- Muse Glimmer takes text only (no images, no DFlash draft model). On a 16 GB card its Q4_K file keeps one of 52 layers on the CPU at a 4K context. In a conversation longer than about 7000 tokens, going back more than 4096 tokens (editing an early message) reads the whole prompt again.
 - IQ1_S, IQ1_M, TQ1_0, TQ2_0 and NVFP4 are not supported: files that use them do not load.
 - An engine serves several sessions, but runs one forward pass at a time; the server answers one request at a time.
 - Images only for Qwen3.5 and Qwen4; no video or audio.

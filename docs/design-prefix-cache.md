@@ -353,6 +353,8 @@ Drives of the dev machine: two SATA SSDs read 547 and 552 MB/s (`dllm cache benc
 - Files of a model that is no longer loaded leave by score when the budget is needed, not by age.
 - opencode's title request thinks for 64 to 294 s before the first main request. That is a queueing cost, not an eviction; the launch configuration turns the title off.
 
+- A model with sliding-window layers (Muse Glimmer) holds only the last positions of those layers: a conversation resumes up to 4096 tokens back (1024 where the plan shrank the reserve), and from the start of the prompt beyond that. The disk stores prefixes only, so it takes such a conversation only while it is short enough that no row was dropped (7168 or 4096 tokens): a longer system prompt is not kept across restarts.
+
 ## Not built
 
 | Idea | Expected gain | Gate |

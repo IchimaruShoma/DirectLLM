@@ -82,6 +82,7 @@ Entries keep the option names of their time where they quote a measurement.
 - [Muse Glimmer 30B on a 16 GB card](#muse-glimmer-30b-on-a-16-gb-card)
 - [Output head beside CPU layers: the estimates decide](#output-head-beside-cpu-layers-the-estimates-decide)
 - [Prefill stream: the family's own blocks, in parts of 16 MiB](#prefill-stream-the-familys-own-blocks-in-parts-of-16-mib)
+- [Sliding-window KV: only the window's rows](#sliding-window-kv-only-the-windows-rows)
 - [Muse Glimmer: reasoning off opens the answer](#muse-glimmer-reasoning-off-opens-the-answer)
 - [Muse Glimmer: text only, no DFlash](#muse-glimmer-text-only-no-dflash)
 - [Muse Glimmer in the catalog: ranked below Qwen4](#muse-glimmer-in-the-catalog-ranked-below-qwen4)
@@ -577,7 +578,7 @@ A single position under the old limit passed more than half of the wrong states.
 ## Intel UHD Graphics 630: correct, slower than its CPU
 **Result (2026-12-26).** The first report from an integrated GPU. The engine computes correctly on it, and `--device auto` picks the CPU, which is faster. Three things are tuned for it: its class (Intel below shader model 6.6 is `GpuClass.Intel`, not `IntelXe`, and starts on fp32 GEMMs) and the `sliced` Q4_K matvec and `wave16` GEMM below.
 
-**Machine.** i3-8100 (4 cores, no SMT), UHD Graphics 630 (8086:3e91), driver 31.0.101.2115 (2022), 16 + 4 GB DDR4-2400, Windows 11 build 26300. It reports shader model 6.5, lanes 16..16, 368 lanes, cache-coherent UMA. Engine 8a94fac.
+**Machine.** i3-8100 (4 cores, no SMT), UHD Graphics 630 (8086:3e91), driver 31.0.101.2115 (2022), 16 + 4 GB DDR4-2400, Windows 11 build 26300. It reports shader model 6.5, lanes 16..16, 368 lanes, cache-coherent UMA. Engine d88916c4.
 
 **Speed.** Qwen3-0.6B Q8_0, 517 prompt tokens, 96 greedy tokens, three alternating runs after a warm-up:
 
@@ -1860,6 +1861,7 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 - *Muse Glimmer at 8K.* 52 layers, or 50 and the head: 17.2 / 17.3 / 16.6 / 16.8 or 18.7 / 18.8 / 17.4 / 17.8 tok/s at 128 / 1K / 4K / 8K keys, prefill to 4K 357 or 333. Both rules take the head, now that the stream prefills the CPU layers.
 - *Fit.* Over these three models with 5 to 23 layers on the CPU (48 decode rates) the mean error falls from 21% to 3%. Not in the fit, all on the CPU at 2K keys, measured / before / now: Qwen3-0.6B 27.9 / 35.2 / 25.1, Qwen3.5-0.8B 31.7 / 37.0 / 30.8, Qwen3-8B 5.7 / 6.2 / 5.6, Llama 3.2-1B 16.9 / 22.2 / 20.0, Granite 4.2-3B 9.1 / 13.5 / 11.6.
 - *Long contexts.* Qwen3-8B at 5G and 32K, 20 layers or 18 and the head: 11.0 / 9.3 / 5.8 or 11.9 / 9.7 / 5.6 tok/s at 512 / 4K / 16K keys, prefill to 16K 553 or 543. The old rule kept the 20 layers; the plan now takes the head.
+- *Without calibration* a CPU call now costs 70 us instead of nothing (65 to 81 measured), so CPU layers and CPU experts are estimated 2 to 22% slower. One golden plan changes: MoE 30B at 4 GB with `decode-miss=upload` caches its experts instead of computing them on the CPU. The constant was measured on the expert path (`MeasureCpuCall`), so it belongs in every estimate that has no measurement of its own: uncalibrated MoE plans, and the fallback when a calibration fails or reads nonsense.
 - *With speculation.* A draft and its check use the head too, which the choice does not count: Qwen3.5-0.8B with its MTP layer finishes the short turn 1-7% sooner with the head on the GPU at 450M to 640M (6.4 or 6.0 s, 6.1 or 5.9, 5.9 or 5.8, 5.2 or 4.9), where the plan keeps the layers.
 - MoE families are unchanged: their CPU layers have constants of their own.
 
@@ -1887,6 +1889,33 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 
 **What would change it.** A card with a faster link and slower compute, where the submissions of small parts would show; then `StreamedLayer.PartBytes` should follow the VRAM left.
 
+## Sliding-window KV: only the window's rows
+**Decision (2026-12-30).** A layer with a sliding window keeps window + reserve + 1024 rows of K and V: 7168 for Muse Glimmer (window 2048, reserve 4096). The buffer is linear and its rows move to the front when it is full. The plan takes a reserve of 1024 where that puts another layer or the head on the GPU and decode is estimated at least 5% faster (`SmallReserveGain`: the mean over 512 keys, half the context and all of it). How it works: [design](design.md#muse-glimmer).
+
+**Why.**
+- *Memory.* 39 of the 52 layers read the last 2048 keys and held all of them. At 32K the KV on the GPU falls from 1536 MiB for 48 layers to 689 for all 52.
+- *A linear buffer, not a ring.* A window that wraps would need a second range in every attention kernel, the DirectML graphs, the snapshots and the stream. The move is 6 MiB per layer at most, once in 1024 tokens or more, copied inside VRAM.
+- *The copies are submitted at once*, before the pass, not in its command list. A pass whose work cannot be submitted discards it, and the origin would then point at rows that never moved.
+- *A reserve.* A chat turn drops the previous reply's reasoning and goes back by its length. Within the reserve that costs nothing; past it the window before the new position is gone and the prompt is read again from the start (about 300 tok/s).
+- *5% for the small reserve.* With 1024, a client that does not send the reasoning back pays that after every reply longer than 1024 tokens: 27 s at 8K tokens. A reply of 1500 tokens at 17 tok/s takes 88 s, and 5% saves 4 of them, so it breaks even when one turn in six goes back too far; 1% would need one in thirty. By the estimates for this model on 6 to 16 GB, the shorter reserve often buys one layer of many, 1 to 5%, which the plan now declines; the last layers, 11 to 19% each, it still takes.
+
+**Evidence** (RX 6800, Q4_K, `ctxbench`, 64 tokens decoded, medians of 3, before / after):
+
+| Context | Layers on the GPU | Keys | Decode tok/s | Prefill tok/s up to there |
+|---|---|---|---|---|
+| 4096 | 51 + head, both | 512 / 2K / 3900 | 21.7, 21.2, 21.0 / 21.6, 21.3, 21.1 | 331, 327, 319 / 329, 326, 319 |
+| 8192 | 50 + head, both | 512 / 4K / 7900 | 18.4, 17.5, 17.6 / 18.4, 17.7, 17.6 | 347, 336, 325 / 346, 336, 325 |
+| 32768 | 48 / 52, head on the CPU | 512 / 16K / 32600 | 10.9, 10.2, 9.9 / 17.2, 16.6, 16.4 | 339, 315, 289 / 334, 307, 282 |
+
+- *Around a move.* At 32K the 64 tokens from 7120 keys, which include the first move, decode at 16.8 tok/s and those from 7300 at 16.7.
+- *Repeated* on the final commits against the build before (medians of 3, same points): at 8K 18.3, 17.6, 17.6 / 18.6, 17.9, 17.6 tok/s, at 32K 10.9, 10.2, 9.9 / 17.0, 16.5, 16.3; prefill at 32K 340, 317, 290 / 335, 307, 282.
+- *Prefill at 32K* is 1 to 3% slower: beside 52 layers there is room for batches of 128 instead of 512.
+- *Same text.* With 48 layers on the GPU and 4 streamed, a chat of 6 turns up to 14K tokens and two edits give the same greedy replies, token for token, as before. The synthetic models match an untrimmed cache bit for bit, except with DirectML, which pads its keys to the cache's size (1.0e-3).
+- *Parity with llama.cpp* is unchanged: 98.8% / 98.2% top-1, KL mean 2.9e-3 / 2.8e-3 on the texts of 512 and 3072.
+- *Going back.* In that chat every next turn reused the whole history, and so did replacing the last question at 11.6K tokens. Editing the second question (2.7K tokens in) read the prompt again, 8.1 s, where the whole cache reused it.
+
+**What would change it.** Clients that often go back more than 4096 tokens: a larger reserve costs 1 MiB per layer and 1024 tokens. Agents that need their system prompt on disk: the disk cache stores whole prefixes, and a prompt over 7168 tokens has dropped rows ([limits](design-prefix-cache.md#limits)).
+
 ## Muse Glimmer: reasoning off opens the answer
 **Decision (2026-12-30).** With reasoning off and no tools the prompt ends in ` to=user<|message|>`, so the model writes the answer at once. With tools nothing is forced: the system turn states the lowest strength and the model may still think.
 
@@ -1903,7 +1932,7 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 - *Images.* The engine's vision encoder is Qwen3-VL's; this model has one of its own, so images need a new encoder, preprocessing and splicing. On a 16 GB card its 1.55 GiB would also take VRAM the text model has already used up: the plan is 231 MiB short of holding the model whole.
 - *DFlash.* The draft model is a second network that reads the hidden states of several target layers and drafts a block of tokens. The engine's speculation drafts with a layer inside the model's own file. Its 1.75 GiB would push more layers to the CPU here. Decode there is bound by what a token reads from RAM.
 
-**What would change it.** Cards with 24 GB or more among the users, where both fit; or a KV trimmed to the window that frees enough VRAM.
+**What would change it.** Cards with 24 GB or more among the users, where both fit.
 
 ## Muse Glimmer in the catalog: ranked below Qwen4
 **Decision (2026-12-30).** The catalog has the publisher's Q4_K (14.6 GiB, rank 95) and a Q8_0 (27.6 GiB, rank 94), below the Qwen4-35B-A3B files and above Qwen3.5-35B-A3B.
@@ -1938,7 +1967,7 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 
 **Why.** The slice started before the warm-up pass, the one that compiles the pipelines of every unit but the first. With an empty shader cache the compiles used it up, and the loop stopped at its minimum of 3 samples, taken right after the GPU had idled. The low matvec rate changes plans: under 300 GB/s decode submits fewer layers at a time, and Qwen3-30B-A3B on 12-15.2 GiB takes an 8K context instead of 16K. That the first passes read low because the GPU clocks down is inferred from the numbers, not measured.
 
-**Evidence** (RX 6800, `dllm calibrate --full`, 5 cold runs with a new profile each and 5 warm ones, before at 5041112; medians, ranges in brackets):
+**Evidence** (RX 6800, `dllm calibrate --full`, 5 cold runs with a new profile each and 5 warm ones, before at 00cb6c76; medians, ranges in brackets):
 
 | | Before, cold | Before, warm | After, cold | After, warm |
 |---|---|---|---|---|
