@@ -253,7 +253,10 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
                 {
                     data.Add(quantized, batch, layers / 2, Stream);
                     data.Add(model, batch, layers / 2, Stream);
-                    data.Add(model, batch, 1, StreamTiles);
+                    // Each batch shape has kernels of its own, and all of them add the tiles up. Every tile is a
+                    // submission, so batches of 7 (and of the 4 tokens after them, as matvecs) stream only the last
+                    // sliding layer and the full one.
+                    data.Add(model, batch, batch == 7 ? layers - 2 : 1, StreamTiles);
                 }
                 // Its passes take at least 128 rows (DmlAttention.RowFloor); the second batch starts past the window.
                 data.Add(model, 128, -1, Dml);
@@ -263,13 +266,27 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
         }
     }
 
+    /// <summary>Chunks of the reference that the <see cref="StreamTiles"/> cases compare, instead of all 8.</summary>
+    private const int TiledChunks = 2;
+
+    private Engine LoadTiled(string model, int batch, int gpuLayers)
+    {
+        StreamedLayer.PartBytesForTest.Value = 300_000;
+        try
+        {
+            return Load(model, batch, gpuLayers, StreamTiles);
+        }
+        finally
+        {
+            StreamedLayer.PartBytesForTest.Value = null;
+        }
+    }
+
     [SkippableTheory]
     [MemberData(nameof(Cases))]
     public void TeacherForcedLogits(string model, int batch, int gpuLayers, string path)
     {
-        StreamedLayer.PartBytesForTest.Value = path == StreamTiles ? 300_000 : null;
-        using Engine engine = Load(model, batch, gpuLayers, path);
-        StreamedLayer.PartBytesForTest.Value = null;
+        using Engine engine = path == StreamTiles ? LoadTiled(model, batch, gpuLayers) : Load(model, batch, gpuLayers, path);
         Assert.Equal(gpuLayers < 0 ? engine.Config.LayerCount : gpuLayers, engine.Placement?.GpuLayers ?? 0);
         DmlAttention? dml = path == Dml ? engine.Model.Owned.OfType<GpuBackend>().Single().Kernels.DmlAttention : null;
         if (path == Dml)
@@ -280,17 +297,19 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
         string reference = batch <= GpuKernels.MatVecMaxRows && !model.EndsWith("-f32", StringComparison.Ordinal)
             ? model + "-f32"
             : model;
-        ParityReport r = LogitsParity.Compare(engine, MuseGlimmerTests.Reference(reference));
+        LlamaLogitsFile expected = MuseGlimmerTests.Reference(reference);
+        int chunks = path == StreamTiles ? TiledChunks : expected.NChunk;
+        ParityReport r = LogitsParity.Compare(engine, expected, chunks);
         output.WriteLine($"{model}, batches of {batch}, {engine.DeviceSummary}, {path}: {r}");
         // DirectML computes the attention in fp16.
         (path == Dml ? new ParityBounds(MinTop1: 0.995, MaxMeanKl: 4e-5, MaxMedianKl: 5e-6) : MuseGlimmerTests.Bounds(reference))
             .Check(r);
         if (path is Stream or StreamTiles)
         {
-            // Every batch but one of a single token (256 = 36 x 7 + 4 has none), of the reference's two chunks or more.
+            // Every batch but one of a single token (256 = 36 x 7 + 4 has none).
             GpuLayerStream stream = engine.Model.Owned.OfType<GpuLayerStream>().Single();
             int batches = (256 + batch - 1) / batch, layers = engine.Config.LayerCount - gpuLayers;
-            Assert.True(stream.LayersStreamed >= 2 * batches * layers, $"{stream.LayersStreamed} layers streamed");
+            Assert.True(stream.LayersStreamed >= chunks * batches * layers, $"{stream.LayersStreamed} layers streamed");
         }
         if (dml is not null)
         {
