@@ -347,7 +347,7 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
     /// <paramref name="layer"/> reads (all, or its window's) into the VRAM KV layer.</summary>
     private void LoadKv(CpuKvLayer kv, int layer, int pos0)
     {
-        int from = _b.Config.WindowOf(layer) is > 0 and int window ? Math.Max(0, pos0 - (window - 1)) : 0;
+        int from = KvWindow.FirstKey(pos0, _b.Config.WindowOf(layer));
         from -= from % KvRowStep;
         if (pos0 == from)
         {

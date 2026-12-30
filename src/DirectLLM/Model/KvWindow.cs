@@ -41,6 +41,13 @@ internal sealed class KvWindow
         Rows = RowsFor(capacity, window, reserve);
     }
 
+    /// <summary>The first key a query at <paramref name="pos"/> reads, and so the first of a batch that starts there: its
+    /// own is the last of the <paramref name="window"/>'s (0: no window, it reads from 0). In positions or in slots.</summary>
+    public static int FirstKey(int pos, int window) => window > 0 ? Math.Max(0, pos - (window - 1)) : 0;
+
+    /// <summary>The keys a query at <paramref name="pos"/> reads, its own included.</summary>
+    public static int KeysAt(int pos, int window) => pos + 1 - FirstKey(pos, window);
+
     /// <summary>Rows of a layer in a session of <paramref name="capacity"/> positions.</summary>
     public static int RowsFor(int capacity, int window, int reserve) =>
         window > 0
@@ -65,7 +72,7 @@ internal sealed class KvWindow
         {
             return Origin;
         }
-        int next = Math.Min(pos0 + n - Rows + _gap, pos0 - (Window - 1));
+        int next = Math.Min(pos0 + n - Rows + _gap, FirstKey(pos0, Window));
         next -= next % Step;
         if (next <= Origin || pos0 + n - next > Rows)
         {
@@ -101,7 +108,7 @@ internal sealed class KvWindow
         {
             return start;
         }
-        int next = Math.Min(length - Rows + _gap, length - (Window - 1));
+        int next = Math.Min(length - Rows + _gap, FirstKey(length, Window));
         return next - next % Step;
     }
 
@@ -112,7 +119,7 @@ internal sealed class KvWindow
     /// be there.</summary>
     public int RestorableLength(int length) => Holds(length) ? length : 0;
 
-    private bool Holds(int length) => Origin <= Math.Max(0, length - (Window - 1));
+    private bool Holds(int length) => Origin <= FirstKey(length, Window);
 
     /// <summary>Drops the positions from <paramref name="length"/> on.</summary>
     public void Truncate(int length)

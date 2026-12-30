@@ -1,3 +1,5 @@
+using DirectLLM.Model;
+
 namespace DirectLLM.Gpu;
 
 // GpuKernels: the DirectML prefill attention path (DmlAttention) next to the own attention kernel.
@@ -30,7 +32,7 @@ internal sealed partial class GpuKernels
         ulong qBytes = (ulong)nHead * (ulong)hd * 4, kvRow = (ulong)nKv * (ulong)hd * 2;
         // With a window, the same problem on the rows from the first one the batch reads, rounded down to 4 so a context
         // of a multiple of 4 leaves one (the mask kernel writes 4 keys per thread).
-        int first = WindowBase(pos0, window) / 4 * 4;
+        int first = KvWindow.FirstKey(pos0, window) / 4 * 4;
         kCache = kCache.Slice((ulong)first * kvRow);
         vCache = vCache.Slice((ulong)first * kvRow);
         pos0 -= first;

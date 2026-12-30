@@ -149,7 +149,7 @@ internal static partial class PlacementSolver
             }
             bool sparse = c.Qwen4 is { } q && q.IsQsa(layer) && mid > q.SparseFrom;
             // The kernels see the rows a sliding window leaves the batch (GpuKernels.Attention).
-            int seen = c.WindowOf(layer) is > 0 and int window ? Math.Min(p0, window - 1) + n : p0 + n;
+            int seen = p0 + n - KvWindow.FirstKey(p0, c.WindowOf(layer));
             PrefillAttentionKernel kernel = AttentionKernelOf(c, paths, n, seen, sparse);
             double flops = n * qFlopsPerKey * keys, indexer = 0;
             if (sparse)

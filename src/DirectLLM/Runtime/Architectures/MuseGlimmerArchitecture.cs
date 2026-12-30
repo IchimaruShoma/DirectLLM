@@ -64,7 +64,7 @@ internal sealed class MuseGlimmerArchitecture : DenseArchitecture
 
     /// <summary>A sliding layer reads the rows of its window.</summary>
     public override double DecodeAttentionBytes(ModelConfig c, int layer, int keys, double rowBytes) =>
-        base.DecodeAttentionBytes(c, layer, c.WindowOf(layer) is > 0 and int window ? Math.Min(keys, window) : keys, rowBytes);
+        base.DecodeAttentionBytes(c, layer, KvWindow.KeysAt(keys - 1, c.WindowOf(layer)), rowBytes);
 
     public override IChatTemplate ChatTemplate(string? ggufTemplate) => MuseGlimmerChatTemplate.ForGguf(ggufTemplate);
 

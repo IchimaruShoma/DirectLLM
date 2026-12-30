@@ -198,8 +198,7 @@ internal sealed partial class GpuKernels
             long work = 0;
             while (t0 + count < n)
             {
-                int keys = pos0 + t0 + count + 1;
-                long next = (long)(window > 0 ? Math.Min(keys, window) : keys) * nHead;
+                long next = (long)KvWindow.KeysAt(pos0 + t0 + count, window) * nHead;
                 if (count > 0 && work + next > budget)
                 {
                     break;
@@ -219,7 +218,7 @@ internal sealed partial class GpuKernels
     /// Batches over <see cref="AttentionWorkBudget"/> run as several token slices, each submitted on its own (the
     /// open list is submitted after every slice but the last).
     /// <paramref name="window"/> (0: none): the query at position p reads only the keys (p - window, p]. The kernels then
-    /// run on the cache rows from the first one the batch reads (<see cref="WindowBase"/>), so their work follows the
+    /// run on the cache rows from the first one the batch reads (<see cref="KvWindow.FirstKey"/>), so their work follows the
     /// window and not the context.</summary>
     public void Attention(GpuBufferRange q, GpuBufferRange kCache, GpuBufferRange vCache, GpuBufferRange output,
         GpuBufferRange partials, int maxSlots, int n, int pos0, int nHead, int nKv, int hd, int window = 0)
@@ -229,7 +228,7 @@ internal sealed partial class GpuKernels
             throw new ArgumentException($"attention: n {n}, heads {nHead}, pos0 {pos0}, window {window}");
         }
         LastAttentionUsedDml = false;
-        int keys = pos0 + n - WindowBase(pos0, window);
+        int keys = pos0 + n - KvWindow.FirstKey(pos0, window);
         PrefillAttentionKernel kernel = PrefillAttention.KernelFor(nHead, nKv, hd, n, keys, Paths);
         if (kernel == PrefillAttentionKernel.DirectML)
         {
@@ -259,7 +258,7 @@ internal sealed partial class GpuKernels
             }
             // A slice is the same causal problem with its queries and outputs offset by t0 tokens, and with a window its
             // cache starting at the first row it reads.
-            int first = WindowBase(pos0 + t0, window);
+            int first = KvWindow.FirstKey(pos0 + t0, window);
             AttentionPass(q.Slice((ulong)t0 * qBytes, (ulong)count * qBytes), kCache.Slice((ulong)first * kvRow),
                 vCache.Slice((ulong)first * kvRow), output.Slice((ulong)t0 * qBytes, (ulong)count * qBytes), partials,
                 maxSlots, count, pos0 + t0 - first, nHead, nKv, hd, tiled, window);
@@ -267,10 +266,6 @@ internal sealed partial class GpuKernels
         }
         LastAttentionPasses = passes;
     }
-
-    /// <summary>The first cache row a query at <paramref name="pos"/> reads, and so the first of a batch that starts there:
-    /// 0 without a window.</summary>
-    private static int WindowBase(int pos, int window) => window > 0 ? Math.Max(0, pos - (window - 1)) : 0;
 
     /// <summary>One pass over the cache rows [0, pos0 + n) of the given ranges. A batch whose queries all see every row
     /// (a single token always does) runs the plain causal kernel.</summary>

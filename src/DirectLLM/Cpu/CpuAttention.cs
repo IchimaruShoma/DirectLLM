@@ -121,7 +121,7 @@ internal static unsafe class CpuAttention
             int h = item % nHead;
             int kvh = h / group;
             int len = slot0 + t + 1;
-            int lo = FirstKey(len, window);
+            int lo = KvWindow.FirstKey(slot0 + t, window);
             float* qh = q + (long)t * qDim + h * hd;
             float* sc = scores + (long)worker * rows;
             ushort* kb = kCache + kvh * hd;
@@ -134,9 +134,6 @@ internal static unsafe class CpuAttention
             WeightedSumF16(vCache + kvh * hd + (long)lo * kvDim, kvDim, sc + lo, len - lo, o, hd);
         });
     }
-
-    /// <summary>The first of <paramref name="len"/> keys that a query in slot len - 1 attends to.</summary>
-    private static int FirstKey(int len, int window) => window > 0 && len > window ? len - window : 0;
 
     /// <summary>Scratch floats per worker that <see cref="Run"/> needs for <paramref name="capacity"/> cache slots.</summary>
     public static long ScratchPerWorker(int capacity, int nHead, int nHeadKv) =>
@@ -170,7 +167,7 @@ internal static unsafe class CpuAttention
         }
         int m = group / split;
         int len = slot0 + 1;
-        int lo = FirstKey(len, window);
+        int lo = KvWindow.FirstKey(slot0, window);
         long perWorker = ScratchPerWorker(rows, nHead, nHeadKv);
         pool.ForDynamic(nHeadKv * split, 1, (item, worker) =>
         {
