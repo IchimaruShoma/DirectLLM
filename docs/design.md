@@ -81,7 +81,7 @@ src/DirectLLM/                 the engine (classlib)
   Storage/    DirectLLM.Storage    HostExpertArena, ExpertArenaMemory, ExpertFileReader (unbuffered SSD reads),
                                    ExpertStore (+ ExpertStoreOptions, ExpertSource, PrefetchMode, ArenaExpertWeights)
   Tokenizer/  DirectLLM.Tokenizer  BpeTokenizer and ByteLevel (GPT-2 byte level), Qwen2PreTokenizer (Qwen2 and Llama 3
-                                   rules), Gpt2PreTokenizer and O200kPreTokenizer over UnicodeFlags, StreamingDetokenizer, PyJson,
+                                   rules), Gpt2PreTokenizer and O200kPreTokenizer over CodePoints, StreamingDetokenizer, PyJson,
                                    ChatTemplate (static entry points, ChatMessage, the tags)
   Tokenizer/ChatTemplates/         IChatTemplate, ChatTemplateBase (ChatML defaults), ChatTemplateWriter, one class per
                                    format: Qwen3, Qwen35, Qwen4, Qwen25, Llama3, Granite

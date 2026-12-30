@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace DirectLLM.Tokenizer;
 
 /// <summary>The GPT-2 pre-tokenizer: a port of llama.cpp's hand-written matcher (unicode_regex_split_custom_gpt2) for
@@ -10,50 +8,32 @@ internal static class Gpt2PreTokenizer
 {
     private const byte Letter = UnicodeFlags.Letter, Number = UnicodeFlags.Number, Whitespace = UnicodeFlags.Whitespace;
 
-    /// <summary>Splits <paramref name="text"/> into words.</summary>
-    public static List<string> Split(string text)
+    /// <summary>Splits <paramref name="source"/> into words.</summary>
+    public static List<string> Split(string source)
     {
-        var cpts = new List<int>(text.Length);
-        var offsets = new List<int>(text.Length + 1);
-        int charPos = 0;
-        foreach (Rune r in text.EnumerateRunes())
-        {
-            cpts.Add(r.Value);
-            offsets.Add(charPos);
-            charPos += r.Utf16SequenceLength;
-        }
-        offsets.Add(charPos);
-        int n = cpts.Count;
-        var flags = new byte[n];
-        for (int i = 0; i < n; i++)
-        {
-            flags[i] = UnicodeFlags.Get(cpts[i]);
-        }
-        const int OutOfRange = -1;
-        int Get(int p) => p >= 0 && p < n ? cpts[p] : OutOfRange;
-        byte F(int p) => p >= 0 && p < n ? flags[p] : (byte)0;
-
+        var text = new CodePoints(source);
+        int n = text.Count;
         var words = new List<string>();
-        int prevEnd = 0;
+        int start = 0;
         int Add(int end)
         {
-            int len = end - prevEnd;
+            int len = end - start;
             if (len > 0)
             {
-                words.Add(text.Substring(offsets[prevEnd], offsets[end] - offsets[prevEnd]));
+                words.Add(text.Slice(start, end));
             }
-            prevEnd = end;
+            start = end;
             return len;
         }
 
         for (int pos = 0; pos < n;)
         {
-            int cpt = Get(pos);
+            int cpt = text[pos];
 
             // 's|'t|'re|'ve|'m|'ll|'d
             if (cpt == '\'' && pos + 1 < n)
             {
-                int next = Get(pos + 1);
+                int next = text[pos + 1];
                 if (next is 's' or 't' or 'm' or 'd')
                 {
                     pos += Add(pos + 2);
@@ -61,7 +41,7 @@ internal static class Gpt2PreTokenizer
                 }
                 if (pos + 2 < n)
                 {
-                    int nn = Get(pos + 2);
+                    int nn = text[pos + 2];
                     if ((next == 'r' && nn == 'e') || (next == 'v' && nn == 'e') || (next == 'l' && nn == 'l'))
                     {
                         pos += Add(pos + 3);
@@ -70,7 +50,7 @@ internal static class Gpt2PreTokenizer
                 }
             }
 
-            byte fl2 = cpt == ' ' ? F(pos + 1) : F(pos);
+            byte fl2 = cpt == ' ' ? text.Flags(pos + 1) : text.Flags(pos);
             // <space>?\p{L}+, <space>?\p{N}+
             byte run = (fl2 & Letter) != 0 ? Letter : (fl2 & Number) != 0 ? Number : (byte)0;
             if (run != 0)
@@ -78,7 +58,7 @@ internal static class Gpt2PreTokenizer
                 pos += cpt == ' ' ? 1 : 0;
                 while ((fl2 & run) != 0)
                 {
-                    fl2 = F(++pos);
+                    fl2 = text.Flags(++pos);
                 }
                 Add(pos);
                 continue;
@@ -90,19 +70,19 @@ internal static class Gpt2PreTokenizer
                 pos += cpt == ' ' ? 1 : 0;
                 while ((fl2 & Wln) == 0 && fl2 != 0)
                 {
-                    fl2 = F(++pos);
+                    fl2 = text.Flags(++pos);
                 }
                 Add(pos);
                 continue;
             }
 
             int numWs = 0;
-            while ((F(pos + numWs) & Whitespace) != 0)
+            while ((text.Flags(pos + numWs) & Whitespace) != 0)
             {
                 numWs++;
             }
             // \s+(?!\S)
-            if (numWs > 1 && Get(pos + numWs) != OutOfRange)
+            if (numWs > 1 && text[pos + numWs] != CodePoints.None)
             {
                 pos += numWs - 1;
                 Add(pos);

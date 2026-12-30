@@ -27,11 +27,7 @@ internal sealed class BpeTokenizer
     private readonly (string Text, int Id, TokenType Type, bool Tag)[] _special;
     private readonly byte[]?[] _pieces;
     private readonly Dictionary<char, int> _charToId;
-    private readonly bool _marks; // qwen35 pre-tokenizer: letter runs take combining marks
-    private readonly bool _ignoreMerges; // qwen4, llama3, inkling2: a word that is itself a token is emitted whole
-    private readonly int _digits; // llama3: digits in runs of up to three
-    private readonly bool _gpt2; // granite-docling: the GPT-2 pattern
-    private readonly bool _o200k; // inkling2: the o200k pattern
+    private readonly PreTokenizerRules _rules;
     private readonly ConcurrentDictionary<string, int[]> _cache = new(StringComparer.Ordinal);
     private int _cacheCount;
 
@@ -56,7 +52,7 @@ internal sealed class BpeTokenizer
         {
             throw new InvalidDataException("token_type and tokens differ in length");
         }
-        EnsurePreTokenizerSupported(pre);
+        _rules = RulesOf(pre);
         _tokens = tokens;
         _types = Array.ConvertAll(types, t => (TokenType)t);
         _tokenToId = new Dictionary<string, int>(tokens.Length, StringComparer.Ordinal);
@@ -103,11 +99,6 @@ internal sealed class BpeTokenizer
         EotId = eot;
         AddBos = addBos;
         PreTokenizer = pre;
-        _marks = pre is "qwen35" or "qwen4";
-        _ignoreMerges = pre is "qwen4" or "inkling2" || Llama3PreTokenizers.Contains(pre);
-        _digits = Llama3PreTokenizers.Contains(pre) ? 3 : 1;
-        _gpt2 = pre == "granite-docling";
-        _o200k = pre == "inkling2";
 
         var eog = new HashSet<int>();
         if (eos >= 0)
@@ -138,40 +129,54 @@ internal sealed class BpeTokenizer
         }
         // A missing pre-tokenizer means llama.cpp's "default" one, which is rejected below.
         string pre = f.GetStringOrDefault("tokenizer.ggml.pre", "default")!;
-        EnsurePreTokenizerSupported(pre);
+        PreTokenizerRules rules = RulesOf(pre);
         string[] tokens = f.GetArray<string>("tokenizer.ggml.tokens");
         int[] types = ReadTokenTypes(f.Find("tokenizer.ggml.token_type"), tokens.Length);
         string[] merges = f.GetArrayOrDefault<string>("tokenizer.ggml.merges") ?? [];
         int bos = f.GetInt32OrDefault("tokenizer.ggml.bos_token_id", -1);
         int eos = f.GetInt32OrDefault("tokenizer.ggml.eos_token_id", -1);
         int eot = f.GetInt32OrDefault("tokenizer.ggml.eot_token_id", -1);
-        // llama.cpp adds BOS by default for the llama3 pre-tokenizers when the file does not say.
-        bool addBos = f.GetBoolOrDefault("tokenizer.ggml.add_bos_token", Llama3PreTokenizers.Contains(pre));
+        bool addBos = f.GetBoolOrDefault("tokenizer.ggml.add_bos_token", rules.AddBos);
         return new BpeTokenizer(tokens, types, merges, bos, eos, eot, addBos, pre);
     }
 
-    /// <summary>tokenizer.ggml.pre values of LLAMA_VOCAB_PRE_TYPE_LLAMA3 (Llama 3.x): the qwen2 rules with digits in runs
-    /// of up to three, ignore_merges, and BOS added unless the file says otherwise.</summary>
-    public static IReadOnlyList<string> Llama3PreTokenizers { get; } = ["llama3", "llama-v3", "llama-bpe"];
+    /// <summary>What a pre-tokenizer does: <paramref name="Split"/> cuts a text into the words BPE merges.
+    /// <paramref name="IgnoreMerges"/>: a word that is itself a token is emitted whole. <paramref name="AddBos"/>: llama.cpp
+    /// adds BOS when the file does not say.</summary>
+    private sealed record PreTokenizerRules(Func<string, List<string>> Split, bool IgnoreMerges = false, bool AddBos = false);
 
-    /// <summary>tokenizer.ggml.pre values that llama.cpp maps to LLAMA_VOCAB_PRE_TYPE_QWEN2, plus "qwen35"
-    /// (LLAMA_VOCAB_PRE_TYPE_QWEN35: the qwen2 rules with combining marks in letter runs), "qwen4" (qwen35's rules
-    /// with ignore_merges: a pre-tokenized word that is a vocabulary token is not merged), the llama3 ones
-    /// (<see cref="Llama3PreTokenizers"/>), "granite-docling" (the GPT-2 pattern, <see cref="Gpt2PreTokenizer"/>) and
-    /// "inkling2" (LLAMA_VOCAB_PRE_TYPE_GPT4O with ignore_merges, <see cref="O200kPreTokenizer"/>).</summary>
-    public static IReadOnlyList<string> SupportedPreTokenizers { get; } =
-        ["qwen2", "deepseek-r1-qwen", "kormo", "f2llmv2", "domyn-edge", "qwen35", "qwen4", .. Llama3PreTokenizers, "granite-docling", "inkling2"];
+    private static readonly PreTokenizerRules s_qwen2 = new(text => Qwen2PreTokenizer.Split(text));
+
+    /// <summary>Llama 3.x: the qwen2 rules with digits in runs of up to three.</summary>
+    private static readonly PreTokenizerRules s_llama3 = new(text => Qwen2PreTokenizer.Split(text, digits: 3), IgnoreMerges: true, AddBos: true);
+
+    /// <summary>The rules of each tokenizer.ggml.pre value, as llama.cpp maps it to a LLAMA_VOCAB_PRE_TYPE.</summary>
+    private static readonly OrderedDictionary<string, PreTokenizerRules> s_preTokenizers = new()
+    {
+        ["qwen2"] = s_qwen2,
+        ["deepseek-r1-qwen"] = s_qwen2,
+        ["kormo"] = s_qwen2,
+        ["f2llmv2"] = s_qwen2,
+        ["domyn-edge"] = s_qwen2,
+        ["qwen35"] = new(text => Qwen2PreTokenizer.Split(text, marks: true)),
+        ["qwen4"] = new(text => Qwen2PreTokenizer.Split(text, marks: true), IgnoreMerges: true),
+        ["llama3"] = s_llama3,
+        ["llama-v3"] = s_llama3,
+        ["llama-bpe"] = s_llama3,
+        ["granite-docling"] = new(Gpt2PreTokenizer.Split),
+        ["inkling2"] = new(O200kPreTokenizer.Split, IgnoreMerges: true),
+    };
+
+    /// <summary>The tokenizer.ggml.pre values with known rules.</summary>
+    public static IReadOnlyList<string> SupportedPreTokenizers => s_preTokenizers.Keys;
 
     /// <summary>Throws for pre-tokenizers not in <see cref="SupportedPreTokenizers"/>. llama.cpp's "default" (used when tokenizer.ggml.pre is
     /// missing) and the others are different regex chains: using the qwen2 rules would silently give different ids.</summary>
-    public static void EnsurePreTokenizerSupported(string pre)
-    {
-        if (!SupportedPreTokenizers.Contains(pre))
-        {
-            throw new NotSupportedException(
-                $"Pre-tokenizer '{pre}' (tokenizer.ggml.pre) is not supported; supported: {string.Join(", ", SupportedPreTokenizers)}");
-        }
-    }
+    public static void EnsurePreTokenizerSupported(string pre) => RulesOf(pre);
+
+    private static PreTokenizerRules RulesOf(string pre) => s_preTokenizers.TryGetValue(pre, out PreTokenizerRules? rules) ? rules
+        : throw new NotSupportedException(
+            $"Pre-tokenizer '{pre}' (tokenizer.ggml.pre) is not supported; supported: {string.Join(", ", SupportedPreTokenizers)}");
 
     /// <summary>tokenizer.ggml.token_type as ints, accepting any integer element type; all Normal when absent.</summary>
     internal static int[] ReadTokenTypes(GgufValue? value, int count)
@@ -256,10 +261,7 @@ internal sealed class BpeTokenizer
                 ids.Add(id);
                 continue;
             }
-            List<string> words = _gpt2 ? Gpt2PreTokenizer.Split(raw)
-                : _o200k ? O200kPreTokenizer.Split(raw)
-                : Qwen2PreTokenizer.Split(raw, _marks, _digits);
-            foreach (string word in words)
+            foreach (string word in _rules.Split(raw))
             {
                 ids.AddRange(EncodeWord(word));
             }
@@ -331,7 +333,7 @@ internal sealed class BpeTokenizer
             return cached;
         }
         string encoded = ByteLevel.Encode(Encoding.UTF8.GetBytes(word));
-        int[] result = _ignoreMerges && _tokenToId.TryGetValue(encoded, out int whole) ? [whole] : Merge(encoded);
+        int[] result = _rules.IgnoreMerges && _tokenToId.TryGetValue(encoded, out int whole) ? [whole] : Merge(encoded);
         if (cacheable)
         {
             if (Interlocked.Increment(ref _cacheCount) > MaxCacheEntries)
