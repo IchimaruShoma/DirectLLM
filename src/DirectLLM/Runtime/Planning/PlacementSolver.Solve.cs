@@ -12,9 +12,63 @@ internal static partial class PlacementSolver
     /// attention, which only take what the earlier parts leave. The scratch depends on where the experts end up, which
     /// is decided last: a MoE plan is drafted with the expert GEMMs' scratch, and when no expert runs on the GPU
     /// (<see cref="GpuExperts"/>) again without it, which may fit another layer. A dense model with CPU layers is
-    /// drafted with the output head in each <see cref="HeadPlacement"/>.</summary>
+    /// drafted with the output head in each <see cref="HeadPlacement"/>. A model with sliding-window layers is planned with
+    /// the long reserve behind the window, and with the short one where that puts more on the GPU and decodes faster by
+    /// <see cref="SmallReserveGain"/>.</summary>
     internal static PlacementPlan Solve(ModelInventory inv, HardwareInfo hw, PlanOptions o)
     {
+        if (inv.Config.SlidingLayers is null)
+        {
+            return SolveKept(inv, hw, o);
+        }
+        PlacementPlan? plan = null;
+        try
+        {
+            plan = SolveKept(inv, hw, o);
+        }
+        catch (OutOfVideoMemoryException)
+        {
+            // A forced count of layers may fit with less behind the window.
+        }
+        if (plan is { HeadOnGpu: true } && plan.GpuLayers == plan.LayerCount || !hw.GpuAvailable)
+        {
+            return plan!;
+        }
+        PlacementPlan less = SolveKept(inv with { WindowReserve = Model.KvWindow.SmallReserve }, hw, o);
+        return plan is null || PlacesMore(less, plan) ? less : plan;
+    }
+
+    /// <summary>Decode speed (<see cref="DecodeGain"/>) worth the small reserve: with it a client that does not send the
+    /// reasoning back has its whole prompt read again after every reply longer than <see cref="Model.KvWindow.SmallReserve"/>
+    /// tokens (docs/decisions.md, "Sliding-window KV").</summary>
+    internal const double SmallReserveGain = 0.05;
+
+    /// <summary>Whether <paramref name="a"/> has a layer or the head on the GPU that <paramref name="b"/> has not, and decodes
+    /// faster by <see cref="SmallReserveGain"/>.</summary>
+    private static bool PlacesMore(PlacementPlan a, PlacementPlan b) =>
+        (a.GpuLayers, a.HeadOnGpu) != (b.GpuLayers, b.HeadOnGpu) && a.WeightBytes > b.WeightBytes &&
+        DecodeGain(a, b) >= SmallReserveGain;
+
+    /// <summary>How much faster <paramref name="a"/> decodes than <paramref name="b"/> (0.05: 5%): the mean ratio of their
+    /// speeds, geometric so that it reads the same from either side, with a short chat (<see cref="TypicalPromptTokens"/>
+    /// keys) in the cache, with the context half full and with it full. A CPU layer reads its KV from RAM too, so which plan
+    /// is faster changes along the context; seconds per token, added up, would let the full context decide alone.</summary>
+    internal static double DecodeGain(PlacementPlan a, PlacementPlan b)
+    {
+        int context = a.ContextSize;
+        double Ratio(int keys) => Math.Log(a.Estimator!.At(keys) / b.Estimator!.At(keys));
+        return Math.Exp((Ratio(Math.Min(TypicalPromptTokens, context)) + Ratio(context / 2) + Ratio(context)) / 3) - 1;
+    }
+
+    /// <summary>The plan with the reserve of <paramref name="inv"/>.</summary>
+    private static PlacementPlan SolveKept(ModelInventory inv, HardwareInfo hw, PlanOptions o)
+    {
+        if (inv.Config.SlidingLayers is not null)
+        {
+            // The cache would cut a larger batch.
+            int most = Model.KvWindow.MaxBatchFor(o.ContextSize, inv.Config.SlidingWindow, inv.WindowReserve);
+            o = o with { MaxBatch = Math.Min(o.MaxBatch, most) };
+        }
         if (o.Debug.HeadOnGpu is bool forced)
         {
             return SolveAt(inv, hw, o, forced ? HeadPlacement.BesideCpuLayers : HeadPlacement.Cpu);
@@ -730,6 +784,8 @@ internal static partial class PlacementSolver
             KvStartBytes = count > 0 ? d.KvStart(count) : 0,
             KvFullBytes = d.Kv(count),
             KvStartContext = d.StartContext,
+            Window = c.SlidingLayers is null ? 0 : c.SlidingWindow,
+            WindowReserve = inv.WindowReserve,
             ExpertSlotsFull = slotsFull,
             ExpertPageSlots = lends ? perPage : 0,
             KvSpareBytes = lends ? spare : 0,

@@ -12,7 +12,8 @@ internal static partial class PlacementSolver
     public const double BatchTolerance = 0.02;
 
     /// <summary>The prefill batch of a GPU plan when none is forced: the largest of <see cref="BatchCandidates"/>
-    /// whose plan keeps the GPU layers, the output head and the expert mode of the plan at the smallest one and
+    /// whose plan keeps the GPU layers, the output head, the expert mode and
+    /// the sliding layers' reserve of the plan at the smallest one and
     /// whose decode estimate is within <see cref="BatchTolerance"/> of it. Larger batches prefill faster on the GPU
     /// (fewer passes over the weights) but take scratch VRAM.</summary>
     internal static int ChooseBatch(ModelInventory inv, HardwareInfo hw, PlanOptions o)
@@ -46,6 +47,7 @@ internal static partial class PlacementSolver
             {
                 PlacementPlan p = Solve(inv, hw, o with { MaxBatch = batch });
                 if (p.GpuLayers == at.GpuLayers && p.HeadOnGpu == at.HeadOnGpu && p.ExpertMode == at.ExpertMode &&
+                    p.WindowReserve == at.WindowReserve &&
                     p.EstimatedTokensPerSecond >= (1 - BatchTolerance) * at.EstimatedTokensPerSecond)
                 {
                     return batch;

@@ -48,7 +48,14 @@ internal sealed class KvWindow
             : capacity;
 
     /// <summary>The largest batch that always fits beside the window of its first token.</summary>
-    public int MaxBatch => Rows == _capacity ? int.MaxValue : Rows - (Window - 1) - (Step - 1);
+    public int MaxBatch => MaxBatchOf(_capacity, Window, Rows);
+
+    /// <summary><see cref="MaxBatch"/> of a layer in a session of <paramref name="capacity"/> positions.</summary>
+    public static int MaxBatchFor(int capacity, int window, int reserve) =>
+        MaxBatchOf(capacity, window, RowsFor(capacity, window, reserve));
+
+    private static int MaxBatchOf(int capacity, int window, int rows) =>
+        rows == capacity ? int.MaxValue : rows - (window - 1) - (Step - 1);
 
     /// <summary>The Origin a batch of <paramref name="n"/> tokens at <paramref name="pos0"/> needs: the current one while
     /// the batch fits, else one that leaves the gap free after it, but never past the first key it reads.</summary>

@@ -301,6 +301,7 @@ internal static partial class ModelBuilder
                 gpuExperts: placement.ExpertsOnGpu)
             {
                 Attention = po.Attention,
+                WindowReserve = placement.WindowReserve,
                 // Fewer layers per submission where one would read too long (a slow GPU): SubmissionLimits.
                 DecodeLayersPerSubmit = po.GpuLayersPerSubmit ?? SubmissionLimits.LayersPerSubmit(device.Defaults.LayersPerSubmit,
                     placement.GpuLayers > 0 ? (double)placement.VramReadPerToken / placement.GpuLayers : 0, placement.CostModel,
@@ -386,6 +387,7 @@ internal static partial class ModelBuilder
             {
                 Lora = options.Lora,
                 RouteTrace = options.RouteTrace,
+                WindowReserve = placement.WindowReserve,
             };
         }
 
@@ -702,10 +704,16 @@ internal static partial class ModelBuilder
     private static Transformer CreateCpu(GgufFile file, ModelConfig config, int threads, int maxBatch,
         Func<CpuBackend, ExpertStore?>? createStore, CpuTuning? tuning, AttentionTuning? attention,
         SpeculativeOptions? speculative, Action<string>? log, MemoryPolicy? memory, LoadReporter? progress,
-        CancellationToken ct, Adapters.LoraSet? lora, RouteTraceWriter? routeTrace)
+        CancellationToken ct, Adapters.LoraSet? lora, RouteTraceWriter? routeTrace,
+        int windowReserve = KvWindow.DefaultReserve)
     {
         IModelArchitecture arch = ModelArchitectures.Of(config);
-        var backend = new CpuBackend(config, threads, tuning, attention) { Lora = lora, RouteTrace = routeTrace };
+        var backend = new CpuBackend(config, threads, tuning, attention)
+        {
+            Lora = lora,
+            RouteTrace = routeTrace,
+            WindowReserve = windowReserve,
+        };
         ExpertStore? store = null;
         var built = new List<IDisposable>();
         try
@@ -774,7 +782,9 @@ internal static partial class ModelBuilder
     internal static Transformer CreateCpu(GgufFile file, ModelConfig config, Options options)
     {
         Action<string> log = options.Log ?? (_ => { });
-        return CreateCpu(file, config, options.Threads, options.MaxBatch, cpu =>
+        // What the plan of a sliding-window model says of its cache: the rows kept and the batch they have room for.
+        PlacementPlan? windowed = config.SlidingLayers is null ? null : PlanCpu(file, options).Plan;
+        return CreateCpu(file, config, options.Threads, windowed?.MaxBatch ?? options.MaxBatch, cpu =>
         {
             if (options.Debug.ExpertSource == ExpertSource.Mmap)
             {
@@ -788,7 +798,8 @@ internal static partial class ModelBuilder
         {
             Enabled = options.Debug.MemoryGovernor,
             RamReserve = (ulong)options.Debug.RamReserve,
-        }, options.Progress, options.Cancellation, options.Lora, options.RouteTrace);
+        }, options.Progress, options.Cancellation, options.Lora, options.RouteTrace,
+            windowed?.WindowReserve ?? KvWindow.DefaultReserve);
     }
 
     /// <summary>The MTP draft head when the build wants it (<see cref="WantsMtp"/>): the MTP layer on the GPU when the

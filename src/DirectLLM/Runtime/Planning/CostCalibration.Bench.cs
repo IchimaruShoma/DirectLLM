@@ -54,7 +54,7 @@ internal static unsafe partial class CostCalibration
             return fallback;
         }
         double cpu = Take(nameof(CostModel.CpuBandwidth), MeasureCpuBandwidth(threads), d.CpuBandwidth);
-        double cpuCall = Take(nameof(CostModel.CpuCallSeconds), MeasureCpuCall(threads), 0);
+        double cpuCall = Take(nameof(CostModel.CpuCallSeconds), MeasureCpuCall(threads), d.CpuCallSeconds);
         double cpuFlops = Take(nameof(CostModel.CpuPrefillFlops), MeasureCpuPrefill(threads), 0);
         double expertFlops = Take(nameof(CostModel.CpuExpertFlops), MeasureCpuExperts(threads), 0);
         log?.Invoke($"CPU dot bandwidth ({threads} threads): {cpu / 1e9:F1} GB/s, expert call overhead {cpuCall * 1e6:F0} us, " +

@@ -72,9 +72,16 @@ internal sealed record ModelInventory
 
     /// <summary>VRAM of one session's state for layer <paramref name="layer"/> at a context of
     /// <paramref name="contextSize"/> (<see cref="LayerManifest.SessionBytes"/>: a KV cache, or a recurrent state
-    /// with checkpoints, independent of the context). Without a manifest (synthetic inventories): a KV cache.</summary>
-    public ulong SessionBytes(int layer, int contextSize) =>
-        Manifest?.Layers[layer].SessionBytes(contextSize) ?? GpuKvLayer.BytesFor(contextSize, Config.KvDim);
+    /// with checkpoints, independent of the context). A sliding-window layer keeps the rows of its last positions
+    /// (<see cref="Model.KvWindow"/>). Without a manifest (synthetic inventories): a KV cache.</summary>
+    public ulong SessionBytes(int layer, int contextSize)
+    {
+        int rows = Model.KvWindow.RowsFor(contextSize, Config.WindowOf(layer), WindowReserve);
+        return Manifest?.Layers[layer].SessionBytes(rows) ?? GpuKvLayer.BytesFor(rows, Config.KvDim);
+    }
+
+    /// <summary>Positions behind the window that sliding-window layers keep.</summary>
+    public int WindowReserve { get; init; } = Model.KvWindow.DefaultReserve;
 
     /// <summary>The weight manifest the byte classes, arena requests and kernel counts were read from (null: a
     /// synthetic inventory).</summary>
@@ -132,14 +139,15 @@ internal sealed record ModelInventory
     /// <summary>Host bytes of one session's state parked by the prefix cache at <paramref name="tokens"/> positions
     /// (<see cref="PrefixCache.SessionSnapshot"/>): the KV rows of every attention layer (and of the MTP layer when
     /// <paramref name="mtp"/>), and per recurrent layer its live state and checkpoints (a recurrent layer's session
-    /// bytes do not depend on the context and count every state copy).</summary>
+    /// bytes do not depend on the context and count every state copy; a sliding-window layer's stop growing too, but
+    /// are rows).</summary>
     public ulong SnapshotBytes(int tokens, bool mtp)
     {
         ulong sum = 0;
         for (int i = 0; i < Layers; i++)
         {
             ulong at = SessionBytes(i, tokens);
-            sum += at == SessionBytes(i, tokens + Model.KvCache.InitialPositions)
+            sum += Config.WindowOf(i) == 0 && at == SessionBytes(i, tokens + Model.KvCache.InitialPositions)
                 ? at * (1 + Model.CheckpointRing<object>.MaxCheckpoints) / Model.CheckpointRing<object>.StateCopies
                 : at;
         }

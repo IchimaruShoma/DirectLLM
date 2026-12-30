@@ -77,8 +77,10 @@ internal sealed record CostModel
     /// <summary>CPU cost of one Submit call (closing and executing a command list); 0 = not modeled.</summary>
     public double SubmitSeconds { get; init; }
 
-    /// <summary>Fixed CPU cost per call of the CPU expert path (thread-pool jobs, quantization); 0 = not modeled.</summary>
-    public double CpuCallSeconds { get; init; }
+    /// <summary>Fixed CPU cost per call of the CPU expert path (thread-pool jobs, quantization), and of a dense CPU layer's
+    /// matmuls (<see cref="PlacementSolver.DenseCpuLayerCalls"/>). The default is the dev machine's (65 to 81 us
+    /// measured).</summary>
+    public double CpuCallSeconds { get; init; } = 70e-6;
 
     /// <summary>One row of a table read from the memory-mapped file on the forward path (Qwen4's n-gram embedding:
     /// 16 rows of 88 bytes a token, scattered over 13 GiB, so each can be a page the OS has to fetch). Not

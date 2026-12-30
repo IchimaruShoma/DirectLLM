@@ -184,7 +184,9 @@ internal sealed record MemoryPolicy
             {
                 return "memory is demoted";
             }
-            if (band is null || band.PlacedBytes <= live.PlacedBytes)
+            // The same placement may only keep more rows behind a sliding window: not worth a reload.
+            if (band is null || band.PlacedBytes <= live.PlacedBytes ||
+                (band.GpuLayers, band.HeadOnGpu) == (live.GpuLayers, live.HeadOnGpu))
             {
                 return $"a plan leaving {RebuildMargin >> 30} GiB free has no more than {live.PlacedText}";
             }

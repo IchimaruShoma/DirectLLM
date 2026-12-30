@@ -401,37 +401,37 @@ cpu agent: 16384 Short mtp=False 0/24 head=False experts=on CPU est=18.375405893
 14G-dml-wins context: 8192 (auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 196.1 tok/s at 4096, 206.1 empty and 171.1 (87%) with 8192 full; 146.2 (75%) with 16384 full)
 14G-dml-wins context-batch: 8192 batch 512 (auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 196.1 tok/s at 4096, 206.1 empty and 171.1 (87%) with 8192 full; 146.2 (75%) with 16384 full)
 14G-dml-wins agent: 32768 Ok mtp=False 24/24 head=True experts=resident est=146.1927906026644 #33B2993DE5F0E778 (auto:64K: the model's trained length)
-4G-default-cost ctx4k: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #41E4A825E7AB0C4B
-4G-default-cost mtp: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #41E4A825E7AB0C4B
-4G-default-cost ctx32k-b512: 24/24 head=True experts=cached (656 slots) est=43.05597395300757 #A5E01053530DBA53
-4G-default-cost sessions3: 24/24 head=True experts=cached (552 slots) est=53.023435434945476 #10873B40B2636425
-4G-default-cost half-layers: 12/24 head=False experts=cached (896 slots) est=24.663170096978586 #115E89B8ADABDEB5
-4G-default-cost all-layers: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #41E4A825E7AB0C4B
-4G-default-cost experts-cache: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #41E4A825E7AB0C4B
-4G-default-cost experts-cpu: 24/24 head=True experts=on CPU (prefill: 680 VRAM slots) est=30.34373434982887 #AE07ECA7C9CD7373
+4G-default-cost ctx4k: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #9A792F006B0E8787
+4G-default-cost mtp: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #9A792F006B0E8787
+4G-default-cost ctx32k-b512: 24/24 head=True experts=cached (656 slots) est=40.27318748234298 #E7D83726971F2883
+4G-default-cost sessions3: 24/24 head=True experts=cached (552 slots) est=49.11832633567489 #2BC6D1E48A6A098A
+4G-default-cost half-layers: 12/24 head=False experts=cached (896 slots) est=24.086875627749016 #1C0C352A79B3B4D6
+4G-default-cost all-layers: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #9A792F006B0E8787
+4G-default-cost experts-cache: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #9A792F006B0E8787
+4G-default-cost experts-cpu: 24/24 head=True experts=on CPU (prefill: 680 VRAM slots) est=28.8719169620069 #5117146DA477A726
 4G-default-cost experts-resident: throws OutOfVideoMemoryException: resident experts need 9216 MiB, 2074 MiB are left after the other weights
-4G-default-cost slots64: 24/24 head=True experts=cached (64 slots) est=37.12805078413993 #2FA7134FBBCAB9F3
+4G-default-cost slots64: 24/24 head=True experts=cached (64 slots) est=34.951875905495044 #6F4BE1E0855035E3
 4G-default-cost slots3: throws ArgumentOutOfRangeException: expert-slots=3 is below the smallest useful expert cache (16 slots, two tokens' worth of top-8 experts); use 0 (as many as fit), at least 16, or experts=cpu to compute the experts on the CPU (Parameter 'o') Actual value was 3.
-4G-default-cost dml-on-16k: 24/24 head=True experts=cached (477 slots) est=50.07827417396792 #836FCCC5E20A9C25
-4G-default-cost dml-auto-16k: 24/24 head=True experts=cached (677 slots) est=48.050316982779144 #25C1AAD04D2C86CD
-4G-default-cost dml-off-16k: 24/24 head=True experts=cached (677 slots) est=48.050316982779144 #25C1AAD04D2C86CD
-4G-default-cost stream-on: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #41E4A825E7AB0C4B
-4G-default-cost stream-on-half: 12/24 head=False experts=cached (896 slots) est=24.663170096978586 #115E89B8ADABDEB5
-4G-default-cost stream-off: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #41E4A825E7AB0C4B
-4G-default-cost arena-2g: 24/24 head=True experts=cached (680 slots) est=19.352168234584646 #4A7505FD1E378CD6
-4G-default-cost source-mmap: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #41E4A825E7AB0C4B
-4G-default-cost prefill-miss-cpu: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #41E4A825E7AB0C4B
-4G-default-cost experts-cpu-miss-cpu: 24/24 head=True experts=on CPU est=30.34373434982887 #9A2930E45130080B
-4G-default-cost decode-miss-upload: 24/24 head=True experts=cached (680 slots) est=33.73592780279911 #8CC5DD078AB2911B
-4G-default-cost speculate-auto: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #00CA5767A63824B0
-4G-default-cost speculate-on-mtp: 24/24 head=True experts=cached (680 slots) est=58.53991718869722 #718E687126E31BAB
-4G-default-cost mtp-dml-on-16k: 24/24 head=True experts=cached (477 slots) est=50.07827417396792 #836FCCC5E20A9C25
-4G-default-cost vision: 24/24 head=True experts=cached (547 slots) est=52.80479429971436 #23999B220ADCAACB
-4G-default-cost vision-mtp: 24/24 head=True experts=cached (547 slots) est=52.80479429971436 #23999B220ADCAACB
+4G-default-cost dml-on-16k: 24/24 head=True experts=cached (477 slots) est=46.54885318175181 #1BB37E1DEF99AB9D
+4G-default-cost dml-auto-16k: 24/24 head=True experts=cached (677 slots) est=44.70521091968261 #7DC1342932C1A189
+4G-default-cost dml-off-16k: 24/24 head=True experts=cached (677 slots) est=44.70521091968261 #7DC1342932C1A189
+4G-default-cost stream-on: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #9A792F006B0E8787
+4G-default-cost stream-on-half: 12/24 head=False experts=cached (896 slots) est=24.086875627749016 #1C0C352A79B3B4D6
+4G-default-cost stream-off: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #9A792F006B0E8787
+4G-default-cost arena-2g: 24/24 head=True experts=cached (680 slots) est=18.85565541263967 #60E802EE363A94E1
+4G-default-cost source-mmap: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #9A792F006B0E8787
+4G-default-cost prefill-miss-cpu: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #9A792F006B0E8787
+4G-default-cost experts-cpu-miss-cpu: 24/24 head=True experts=on CPU est=28.8719169620069 #9B1AC414966F5D50
+4G-default-cost decode-miss-upload: 24/24 head=True experts=cached (680 slots) est=33.73592780279911 #409DA2E7CA115676
+4G-default-cost speculate-auto: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #520FF2609DA95EE4
+4G-default-cost speculate-on-mtp: 24/24 head=True experts=cached (680 slots) est=54.220963576365115 #FD6AFD99EDEA65C3
+4G-default-cost mtp-dml-on-16k: 24/24 head=True experts=cached (477 slots) est=46.54885318175181 #1BB37E1DEF99AB9D
+4G-default-cost vision: 24/24 head=True experts=cached (547 slots) est=48.91927378143878 #FCE07C6676FC9AAB
+4G-default-cost vision-mtp: 24/24 head=True experts=cached (547 slots) est=48.91927378143878 #FCE07C6676FC9AAB
 4G-default-cost batch: 512
-4G-default-cost context: 16384 (auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 58.5 tok/s at 4096, 59.4 empty and 45.5 (78%) with 16384 full; 40.3 (69%) with 32768 full)
-4G-default-cost context-batch: 16384 batch 2048 (auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 58.5 tok/s at 4096, 59.4 empty and 45.5 (78%) with 16384 full; 40.3 (69%) with 32768 full)
-4G-default-cost agent: 32768 Ok mtp=False 24/24 head=True experts=cached (674 slots) est=44.369952280902304 #E7C643370EE6BCC7 (auto:64K: the model's trained length)
+4G-default-cost context: 16384 (auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 54.2 tok/s at 4096, 55.0 empty and 42.5 (78%) with 16384 full; 37.9 (70%) with 32768 full)
+4G-default-cost context-batch: 16384 batch 2048 (auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 54.2 tok/s at 4096, 55.0 empty and 42.5 (78%) with 16384 full; 37.9 (70%) with 32768 full)
+4G-default-cost agent: 32768 Ok mtp=False 24/24 head=True experts=cached (674 slots) est=41.461096639455704 #238FA165F3C73D58 (auto:64K: the model's trained length)
 10G-sata ctx4k: 24/24 head=True experts=cached (2519 slots) est=137.81931230022835 #FD72FBDE155E24FA
 10G-sata mtp: 24/24 head=True experts=cached (2519 slots) est=137.81931230022835 #FD72FBDE155E24FA
 10G-sata ctx32k-b512: 24/24 head=True experts=cached (2495 slots) est=107.6136450162604 #386654ED26F7AC8D

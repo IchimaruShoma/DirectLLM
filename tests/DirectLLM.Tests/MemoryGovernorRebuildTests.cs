@@ -45,6 +45,8 @@ public class MemoryGovernorRebuildTests
         // More layers: the plan that leaves the dead band free must add layers too, and nothing may be demoted.
         Assert.Null(p.RebuildRefusal(true, Plan(30, 0), Plan(48, 70), Plan(40, 60), 40, Idle));
         Assert.Contains("no more than 30", p.RebuildRefusal(true, Plan(30, 0), Plan(36, 45), Plan(30, 40), 40, Idle));
+        // The same layers with more rows behind a sliding window are no more layers.
+        Assert.Contains("no more than 30", p.RebuildRefusal(true, Plan(30, 0), Plan(30, 45), Plan(30, 45) with { KvFullBytes = GiB }, 40, Idle));
         Assert.Contains("demoted", p.RebuildRefusal(true, Plan(30, 0), Plan(48, 70), Plan(40, 60), 40, pressure));
         Assert.Contains("does not beat", p.RebuildRefusal(true, Plan(30, 0), Plan(48, 39), Plan(40, 38), 40, Idle));
     }

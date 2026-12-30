@@ -401,37 +401,37 @@ cpu agent: 32768 Slow mtp=False 0/32 head=False experts=on CPU est=5.47166467933
 14G-dml-wins context: 32768 (auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 69.1 tok/s at 4096, 69.9 empty and 59.0 (85%) with 32768 full; 51.0 (74%) with 65536 full)
 14G-dml-wins context-batch: 32768 batch 512 (auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 69.1 tok/s at 4096, 69.9 empty and 59.0 (85%) with 32768 full; 51.0 (74%) with 65536 full)
 14G-dml-wins agent: 65536 Ok mtp=False 32/32 head=True experts=on CPU est=58.99895984105421 #3CF60EC31E77C6CD (auto:64K: the target)
-4G-default-cost ctx4k: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost mtp: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost ctx32k-b512: 15/32 head=True experts=on CPU est=8.120492020221723 #3DBDDE79463DDE5F
-4G-default-cost sessions3: 19/32 head=False experts=on CPU est=8.892155785850733 #0C8F8F9523463653
-4G-default-cost half-layers: 16/32 head=True experts=on CPU est=10.349660402448167 #8268C434782E0B41
+4G-default-cost ctx4k: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost mtp: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost ctx32k-b512: 15/32 head=True experts=on CPU est=7.928940986737185 #9392A5331FDDF2D4
+4G-default-cost sessions3: 19/32 head=False experts=on CPU est=8.715837407185132 #6CB2EA204200F335
+4G-default-cost half-layers: 16/32 head=True experts=on CPU est=10.058183799981563 #183D114E4249251F
 4G-default-cost all-layers: throws OutOfVideoMemoryException: 32 GPU layers need 5569 MiB of video memory, 3584 MiB are available; at most 24 layers fit (gpu-layers=24)
-4G-default-cost experts-cache: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost experts-cpu: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost experts-resident: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost slots64: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost slots3: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost dml-on-16k: 22/32 head=False experts=on CPU est=9.703017397820245 #4496E7CA6F47091F
-4G-default-cost dml-auto-16k: 22/32 head=False experts=on CPU est=9.703017397820245 #4496E7CA6F47091F
-4G-default-cost dml-off-16k: 22/32 head=False experts=on CPU est=9.703017397820245 #4496E7CA6F47091F
-4G-default-cost stream-on: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost stream-on-half: 16/32 head=True experts=on CPU est=10.349660402448167 #8268C434782E0B41
-4G-default-cost stream-off: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost arena-2g: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost source-mmap: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost prefill-miss-cpu: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost experts-cpu-miss-cpu: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost decode-miss-upload: 24/32 head=False experts=on CPU est=11.407300963600655 #31BC104940784D5E
-4G-default-cost speculate-auto: 24/32 head=False experts=on CPU est=11.407300963600655 #F76435235ECEB58D
-4G-default-cost speculate-on-mtp: 24/32 head=False experts=on CPU est=11.407300963600655 #D7FFE71FE52CDFB3
-4G-default-cost mtp-dml-on-16k: 22/32 head=False experts=on CPU est=9.703017397820245 #4496E7CA6F47091F
-4G-default-cost vision: 24/32 head=False experts=on CPU est=11.407300963600655 #10B5E900DA1E16CC
-4G-default-cost vision-mtp: 24/32 head=False experts=on CPU est=11.407300963600655 #10B5E900DA1E16CC
+4G-default-cost experts-cache: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost experts-cpu: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost experts-resident: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost slots64: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost slots3: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost dml-on-16k: 22/32 head=False experts=on CPU est=9.54100839945804 #9EC91BA6AB7F583E
+4G-default-cost dml-auto-16k: 22/32 head=False experts=on CPU est=9.54100839945804 #9EC91BA6AB7F583E
+4G-default-cost dml-off-16k: 22/32 head=False experts=on CPU est=9.54100839945804 #9EC91BA6AB7F583E
+4G-default-cost stream-on: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost stream-on-half: 16/32 head=True experts=on CPU est=10.058183799981563 #183D114E4249251F
+4G-default-cost stream-off: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost arena-2g: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost source-mmap: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost prefill-miss-cpu: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost experts-cpu-miss-cpu: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost decode-miss-upload: 24/32 head=False experts=on CPU est=11.227987517639681 #E8C5C15B10253C5C
+4G-default-cost speculate-auto: 24/32 head=False experts=on CPU est=11.227987517639681 #D401B6E3C5EC919C
+4G-default-cost speculate-on-mtp: 24/32 head=False experts=on CPU est=11.227987517639681 #DE21A88A5807BFB3
+4G-default-cost mtp-dml-on-16k: 22/32 head=False experts=on CPU est=9.54100839945804 #9EC91BA6AB7F583E
+4G-default-cost vision: 24/32 head=False experts=on CPU est=11.227987517639681 #D6F18F212722CBCB
+4G-default-cost vision-mtp: 24/32 head=False experts=on CPU est=11.227987517639681 #D6F18F212722CBCB
 4G-default-cost batch: 256
-4G-default-cost context: 4096 (auto: est. decode 11.4 tok/s at 4096; 8192 would cost GPU layers (23/32, head on CPU))
-4G-default-cost context-batch: 4096 batch 256 (auto: est. decode 11.4 tok/s at 4096; 8192 would cost GPU layers (23/32, head on CPU))
-4G-default-cost agent: 32768 Slow mtp=False 20/32 head=False experts=on CPU est=8.286197006515325 #6EFBEF37C0C2FCFE (auto:64K: 32768 for agents, paid up front (8192 would cost GPU layers (23/32, head on CPU)))
+4G-default-cost context: 4096 (auto: est. decode 11.2 tok/s at 4096; 8192 would cost GPU layers (23/32, head on CPU))
+4G-default-cost context-batch: 4096 batch 256 (auto: est. decode 11.2 tok/s at 4096; 8192 would cost GPU layers (23/32, head on CPU))
+4G-default-cost agent: 32768 Slow mtp=False 20/32 head=False experts=on CPU est=8.144474887310494 #B89D13C704FB4E81 (auto:64K: 32768 for agents, paid up front (8192 would cost GPU layers (23/32, head on CPU)))
 10G-sata ctx4k: 32/32 head=True experts=on CPU est=69.13746508976254 #B86E6F177BE38545
 10G-sata mtp: 32/32 head=True experts=on CPU est=69.13746508976254 #B86E6F177BE38545
 10G-sata ctx32k-b512: 32/32 head=True experts=on CPU est=64.0047346385132 #A6BBFC4CB52713DB

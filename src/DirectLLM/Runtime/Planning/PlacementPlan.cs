@@ -444,6 +444,11 @@ internal sealed record PlacementPlan
         WeightBytes + ExpertVramBytes + KvBytes + ScratchBytes + DmlAttentionBytes + StreamBytes + MtpBytes +
         VisionVramBytes + LoraVramBytes;
 
+    /// <summary>The window of the sliding-window layers (0: none), and the positions behind it they keep: how far a
+    /// conversation can go back without being read again (<see cref="Model.KvWindow"/>).</summary>
+    public int Window { get; init; }
+    public int WindowReserve { get; init; }
+
     /// <summary>What the layers and the output head on the GPU take: their weights, and their KV with the context
     /// full. It orders two placements of a model by size where the head makes the layer count alone wrong (4 layers and
     /// the head may take more than 9 layers without it).</summary>
@@ -497,6 +502,11 @@ internal sealed record PlacementPlan
                   $"slots at the start, {ExpertSlotsFull} with the context full (est. decode hit rate " +
                   $"{EstimatedFullHitRate:P0} full)"
                 : "; the plan keeps the VRAM of the full context free for it"));
+        }
+        if (Window > 0 && Model.KvWindow.RowsFor(ContextSize, Window, WindowReserve) is int rows && rows < ContextSize)
+        {
+            s.AppendLine($"  sliding-window layers keep the last {rows} tokens (window {Window}): a conversation goes back up " +
+                         $"to {WindowReserve} tokens at once, and further by reading the prompt again");
         }
         s.AppendLine(SuperBatchTokens > 0
             ? $"Prefill batch: {MaxBatch} tokens per pass, layer by layer over super-batches of {SuperBatchTokens}"
