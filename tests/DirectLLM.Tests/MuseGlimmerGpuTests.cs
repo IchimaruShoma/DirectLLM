@@ -238,8 +238,9 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
         get
         {
             var data = new TheoryData<string, int, int, string>();
-            foreach ((string quantized, int layers) in new[] { ("muse-glimmer", 8), ("muse-glimmer-grouped", 4) })
+            foreach (string quantized in new[] { "muse-glimmer", "muse-glimmer-grouped" })
             {
+                int layers = SyntheticModels.MuseLayers(quantized);
                 string model = quantized + "-f32";
                 foreach (int batch in new[] { 1, 7, 64, 256 })
                 {
@@ -339,10 +340,11 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
     /// <summary>The CPU layers' cache holds the rows the stream computed: a prompt in streamed batches, one token on the CPU,
     /// then streamed batches again, which read their window back from the cache, against every layer on the GPU.</summary>
     [SkippableTheory]
-    [InlineData("muse-glimmer-f32", 8)]
-    [InlineData("muse-glimmer-grouped-f32", 4)]
-    public void StreamedBatchesAndCpuStepsShareTheCache(string model, int layers)
+    [InlineData("muse-glimmer-f32")]
+    [InlineData("muse-glimmer-grouped-f32")]
+    public void StreamedBatchesAndCpuStepsShareTheCache(string model)
     {
+        int layers = SyntheticModels.MuseLayers(model);
         var rng = new Random(6);
         int[] tokens = Enumerable.Range(0, 200).Select(_ => rng.Next(256)).ToArray();
         float[] Logits(int gpuLayers, string path)
@@ -358,13 +360,14 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
     }
 
     /// <summary>A conversation three windows long, rewound to half a window and continued, gives the bits of one that
-    /// never went further: the window is a view of the cache, which keeps every row.</summary>
+    /// never went further: the default reserve keeps every row of a context this short.</summary>
     [SkippableTheory]
-    [InlineData("muse-glimmer", SyntheticModels.MuseWindow)]
-    [InlineData("muse-glimmer-grouped", SyntheticModels.MuseGroupedWindow)]
-    public void RewindsBehindTheWindow(string model, int window)
+    [InlineData("muse-glimmer")]
+    [InlineData("muse-glimmer-grouped")]
+    public void RewindsBehindTheWindow(string model)
     {
         using Engine engine = Load(model, 64);
+        int window = engine.Config.SlidingWindow;
         var rng = new Random(5);
         int[] tokens = Enumerable.Range(0, 3 * window).Select(_ => rng.Next(256)).ToArray();
         int[] other = Enumerable.Range(0, 2 * window).Select(_ => rng.Next(256)).ToArray();

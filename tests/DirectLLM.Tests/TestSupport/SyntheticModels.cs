@@ -91,6 +91,9 @@ internal static class SyntheticModels
     public const int MuseWindow = 16;
     public const int MuseGroupedWindow = 48;
 
+    /// <summary>Layers of one of the four Muse Glimmer models, by its name in <see cref="All"/>.</summary>
+    public static int MuseLayers(string model) => model.StartsWith("muse-glimmer-grouped", StringComparison.Ordinal) ? 4 : 8;
+
     public const int MoeLayers = 8;
     public const int MoeExperts = 64;
 

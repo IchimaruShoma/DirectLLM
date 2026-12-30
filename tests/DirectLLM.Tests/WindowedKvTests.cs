@@ -14,15 +14,8 @@ public class KvWindowTests
 
     private static KvWindow Create(int capacity = 1000)
     {
-        KvWindow.ForTest.Value = (Reserve, Gap);
-        try
-        {
-            return new KvWindow(capacity, Window);
-        }
-        finally
-        {
-            KvWindow.ForTest.Value = null;
-        }
+        using var rows = new WindowRows(Reserve, Gap);
+        return new KvWindow(capacity, Window);
     }
 
     /// <summary>For every batch size that is allowed, a session keeps its window, its reserve and room for the batch.</summary>
@@ -110,9 +103,6 @@ public abstract class WindowedKvChecks(ITestOutputHelper output)
         Debug = new DebugOptions { PrefillBatch = batch },
     };
 
-    private static int WindowOf(string model) =>
-        model == "muse-glimmer-grouped" ? SyntheticModels.MuseGroupedWindow : SyntheticModels.MuseWindow;
-
     protected static int[] Tokens(int n, int seed)
     {
         var rng = new Random(seed);
@@ -122,15 +112,8 @@ public abstract class WindowedKvChecks(ITestOutputHelper output)
     /// <summary>A session that keeps <paramref name="reserve"/> tokens behind the window, or every row (null).</summary>
     protected static Session Create(Engine engine, int? reserve = Reserve)
     {
-        KvWindow.ForTest.Value = reserve is { } r ? (r, Gap) : null;
-        try
-        {
-            return engine.CreateSession();
-        }
-        finally
-        {
-            KvWindow.ForTest.Value = null;
-        }
+        using var rows = new WindowRows(reserve, Gap);
+        return engine.CreateSession();
     }
 
     protected void Same(Engine engine, float[] expected, float[] actual, string what, double maxError = 0)
@@ -196,7 +179,7 @@ public abstract class WindowedKvChecks(ITestOutputHelper output)
             Decode(rewound, tokens.AsSpan(200));
         }
         Fill();
-        int shortest = rewound.Kv.Origin + WindowOf(model) - 1;
+        int shortest = rewound.Kv.Origin + engine.Config.SlidingWindow - 1;
         Assert.InRange(shortest, 1, tokens.Length - Reserve);
         rewound.Kv.Truncate(shortest);
         Assert.Equal(shortest, rewound.Kv.Length);
@@ -229,7 +212,7 @@ public abstract class WindowedKvChecks(ITestOutputHelper output)
             Assert.Equal(s.Kv.SaveBytes(s.Kv.Length), state.Bytes);
             var snapshot = new SessionSnapshot(state, null);
             Assert.Equal(saved is null, snapshot.FromStart);
-            int shortest = s.Kv.Origin == 0 ? 0 : s.Kv.Origin + WindowOf(model) - 1;
+            int shortest = s.Kv.Origin == 0 ? 0 : s.Kv.Origin + engine.Config.SlidingWindow - 1;
             Assert.Equal((shortest, tokens.Length), (snapshot.SettledLength(shortest), snapshot.SettledLength(tokens.Length)));
             Assert.Equal(saved is null ? 5 : 0, snapshot.SettledLength(saved is null ? 5 : shortest - 1));
             expected ??= Continue(s);
@@ -343,7 +326,7 @@ public abstract class WindowedKvGpuChecks(DeviceFixture fixture, ITestOutputHelp
     {
         fixture.Require();
         EngineOptions o = Options(batch);
-        int layers = model.StartsWith("muse-glimmer-grouped", StringComparison.Ordinal) ? 4 : 8;
+        int layers = SyntheticModels.MuseLayers(model);
         Engine engine = Engine.Load(SyntheticModels.All[model](), o with
         {
             Device = ComputeDevice.Gpu,
@@ -473,9 +456,7 @@ public abstract class WindowedKvGpuChecks(DeviceFixture fixture, ITestOutputHelp
         {
             RunsLong("muse-glimmer", All, 7);
             using Engine engine = Load("muse-glimmer", All, 7);
-            KvWindow.ForTest.Value = (Reserve, Gap);
-            using Session s = engine.CreateSession();
-            KvWindow.ForTest.Value = null;
+            using Session s = Create(engine);
             long start = s.Kv[0].Bytes;
             s.Eval(Enumerable.Range(0, 300).ToArray().Select(i => i % 256).ToArray());
             long full = s.Kv[0].Bytes;
