@@ -17,6 +17,12 @@ internal static partial class PlacementSolver
 
     public const ulong ReserveBytes = 512UL << 20;
 
+    /// <summary>A session takes its whole KV at the start where the plan leaves less usable VRAM than this
+    /// (<see cref="PlacementPlan.KvHeldFromStart"/>). With more to spare, other programs must take over 1 GiB after the
+    /// load before the budget refuses a growth (256 MiB did it in a full card), and a short chat should not hold gigabytes
+    /// they could use.</summary>
+    public const ulong KvHoldSpareBytes = 1UL << 30;
+
     /// <summary>VRAM left free on top of <see cref="ReserveBytes"/> when sizing the expert cache (at most 1/8 of the
     /// usable VRAM). The cache can fill
     /// the budget to the last slot, and with less than about 1 GiB of headroom Windows started demoting the dense

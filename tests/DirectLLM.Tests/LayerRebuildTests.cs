@@ -143,31 +143,51 @@ public class LayerRebuildTests(GpuFixture gpu, ITestOutputHelper output)
     }
 
     /// <summary>No more KV is granted once the session exists (as when other programs lower the budget): the conversation
-    /// still reaches the planned context, on a dense model and with an MTP layer. A second session, which the plan has no
-    /// room for, starts small and is refused.</summary>
+    /// still reaches the planned context, on a dense model, with an MTP layer, and in each of two planned sessions. One more
+    /// session, which the plan has no room for, starts small and is refused. With VRAM to spare every session starts
+    /// small.</summary>
     [SkippableTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheSessionReachesThePlannedContextWithoutMoreVram(bool mtp)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public void TheSessionReachesThePlannedContextWithoutMoreVram(bool mtp, int sessions)
     {
         gpu.Require();
         string path = TestModels.Require(mtp ? TestModels.Qwen35_08B : TestModels.Qwen3_06B);
         const int context = 6144;
-        using Engine engine = FixedVram.Load(path, Options() with { Context = context });
+        EngineOptions options = Options() with { Context = context, Sessions = sessions };
+        ulong need;
+        using (Engine roomy = FixedVram.Load(path, options))
+        {
+            need = roomy.Placement!.TotalBytes;
+            Assert.False(roomy.Placement.KvHeldFromStart);
+            using Session small = roomy.CreateSession();
+            Assert.Equal(KvCache.InitialPositions, small.Kv.Allocated);
+        }
+        using Engine engine = FixedVram.Load(path, options with { VramLimit = (long)need + (64 << 20) });
+        Assert.Equal((need, true), (engine.Placement!.TotalBytes, engine.Placement.KvHeldFromStart));
         GpuBackend backend = engine.Model.Owned.OfType<GpuBackend>().Single();
-        using Session s = engine.CreateSession();
+        Session[] planned = Enumerable.Range(0, sessions).Select(_ => engine.CreateSession()).ToArray();
         backend.KvShareBytes = backend.KvHeldBytes;
         int[] tokens = Enumerable.Range(0, context - 8).Select(i => 100 + i % 1000).ToArray();
-        s.Sync(tokens, out _);
-        Assert.Equal(tokens.Length, s.Kv.Length);
-        s.Kv.Clear();
-        Assert.Equal(context, s.Kv.Allocated);
+        foreach (Session s in planned)
+        {
+            s.Sync(tokens, out _);
+            Assert.Equal(tokens.Length, s.Kv.Length);
+            s.Kv.Clear();
+            Assert.Equal(context, s.Kv.Allocated);
+        }
 
         backend.KvShareBytes = 0;
         using Session second = engine.CreateSession();
         Assert.Equal(KvCache.InitialPositions, second.Kv.Allocated);
         backend.KvShareBytes = backend.KvHeldBytes;
         Assert.Throws<ContextOverflowException>(() => second.Sync(tokens, out int _));
+        foreach (Session s in planned)
+        {
+            s.Dispose();
+        }
     }
 
     /// <summary>High-priority buffers in system memory after a load at 95% of the budget: one more build at 92%, which

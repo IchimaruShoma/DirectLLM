@@ -259,15 +259,16 @@ internal sealed class KvCache : IDisposable
 
     /// <summary>Grows a new cache to its whole <see cref="Capacity"/> when the plan set that VRAM aside
     /// (<paramref name="planned"/>, given the bytes missing), and keeps it for the cache's life: a growth later could be
-    /// refused because other programs took VRAM meanwhile. When it does not fit now the layers give it back
-    /// (<see cref="ShrinkToFit"/>) and grow as the context fills.</summary>
+    /// refused because other programs took VRAM meanwhile. When it does not fit now the layers go back to
+    /// where they started and grow as the context fills.</summary>
     internal void HoldCapacity(Func<ulong, bool> planned)
     {
         long missing = _layers.Sum(l => l.BytesAt(Capacity) - l.Bytes);
-        if (_held || Length > 0 || StepForTest > 0 || missing <= 0 || !planned((ulong)missing))
+        if (_held || Length > 0 || missing <= 0 || !planned((ulong)missing))
         {
             return;
         }
+        int[] start = _layers.Select(l => l.Allocated).ToArray();
         try
         {
             foreach (IKvLayer l in _layers)
@@ -278,7 +279,18 @@ internal sealed class KvCache : IDisposable
         }
         catch (Gpu.OutOfVideoMemoryException)
         {
-            ShrinkToFit();
+            // Back to the start by hand: ShrinkToFit leaves small growths and reports to an expert cache that lent nothing.
+            for (int i = 0; i < _layers.Length; i++)
+            {
+                try
+                {
+                    _layers[i].Resize(start[i], 0);
+                }
+                catch (Exception e) when (e is Gpu.OutOfVideoMemoryException or Gpu.DeviceRemovedException)
+                {
+                    break; // it keeps the larger storage
+                }
+            }
         }
     }
 

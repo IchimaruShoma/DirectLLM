@@ -344,8 +344,8 @@ internal readonly unsafe record struct GpuWeight(string Name, GgmlType Type, int
 /// <summary>KV storage of one layer in VRAM: K and V as fp16, [allocated x n_kv_head x head_dim] each, the rows of every
 /// position or, with a sliding window, of the last ones (<see cref="KvWindow"/>). It starts with
 /// <see cref="KvCache.InitialPositions"/> (or the capacity when that is smaller) and grows as the context fills
-/// (<see cref="Resize"/>), so where an expert cache uses the VRAM meanwhile a long context
-/// costs it only once a conversation needs it (elsewhere <see cref="KvCache.HoldCapacity"/> grows it at once). Where the device has
+/// (<see cref="Resize"/>), so a long context costs its VRAM only once a conversation
+/// needs it (in a full card <see cref="KvCache.HoldCapacity"/> grows it at once). Where the device has
 /// tiled buffers (<see cref="GpuDevice.TiledBuffers"/>) K and V reserve the capacity and map heaps of at most 64 MiB as
 /// they grow, in place; elsewhere a resize makes new buffers, copies the valid rows on the GPU and releases the old
 /// ones after the GPU is done with them.</summary>

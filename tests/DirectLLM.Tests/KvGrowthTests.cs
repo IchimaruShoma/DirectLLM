@@ -90,16 +90,28 @@ public class KvGrowthTests
         kv.HoldCapacity(_ => false);
         Assert.Equal(step, layer.Allocated);
 
-        // The second layer has no room: the first goes back too.
-        var first = new FakeLayer(8 * step, step);
-        var second = new FakeLayer(8 * step, step) { Room = 2 * step };
-        kv = new KvCache([new FakeBlock(first), new FakeBlock(second)], 8 * step);
+    }
+
+    /// <summary>The second layer has no room: the first goes back too, also from a growth that <see cref="KvCache.Clear"/>
+    /// would keep, nothing is reported as returned to the expert cache, and the cache grows and shrinks as before.</summary>
+    [Theory]
+    [InlineData(8 * KvCache.InitialPositions)]
+    [InlineData(KvCache.InitialPositions + 2048)]
+    public void AFailedHoldGoesBackToTheStart(int capacity)
+    {
+        const int step = KvCache.InitialPositions;
+        var first = new FakeLayer(capacity, step);
+        var second = new FakeLayer(capacity, step) { Room = capacity - 1 };
+        var reclaim = new FakeReclaim(second);
+        var kv = new KvCache([new FakeBlock(first), new FakeBlock(second)], capacity) { Reclaim = reclaim };
         kv.HoldCapacity(_ => true);
-        Assert.Equal((step, step), (first.Allocated, second.Allocated));
+        Assert.Equal((step, step, 0UL), (first.Allocated, second.Allocated, reclaim.ReturnedBytes));
+        second.Room = capacity;
         kv.Reserve(step + 1);
-        Assert.Equal((2 * step, 2 * step), (first.Allocated, second.Allocated));
+        int grown = Math.Min(capacity, 2 * step);
+        Assert.Equal((grown, grown), (first.Allocated, second.Allocated));
         kv.Clear();
-        Assert.Equal((step, step), (first.Allocated, second.Allocated));
+        Assert.Equal(grown >= 2 * step ? step : grown, first.Allocated);
     }
 
     [Fact]

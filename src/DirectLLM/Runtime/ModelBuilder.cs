@@ -595,12 +595,12 @@ internal static partial class ModelBuilder
             }
         }
 
-        /// <summary>Whether KV fits what the plan holds free for it (<see cref="Transformer.KvPlanned"/>); null when an
-        /// expert cache has that VRAM until the context fills. Sessions past the planned ones grow on demand.</summary>
+        /// <summary>Whether KV fits what the plan holds free for it (<see cref="Transformer.KvPlanned"/>); null when the
+        /// caches grow on demand (<see cref="PlacementPlan.KvHeldFromStart"/>). Sessions past the planned ones grow on demand.</summary>
         public Func<ulong, bool>? PlannedKv(PlanReport report, int sessions)
         {
             PlacementPlan placement = report.Plan;
-            if (placement.KvLendsToCache)
+            if (!placement.KvHeldFromStart)
             {
                 return null;
             }

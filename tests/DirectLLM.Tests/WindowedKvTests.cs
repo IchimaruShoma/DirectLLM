@@ -446,6 +446,35 @@ public abstract class WindowedKvGpuChecks(DeviceFixture fixture, ITestOutputHelp
     [InlineData("muse-glimmer", Stream)]
     public void LargeBatches(string model, string where) => CutsLargeBatches(model, where);
 
+    /// <summary>A session that takes its planned KV at once (<see cref="KvCache.HoldCapacity"/>) asks for the window's rows
+    /// only, keeps them through a clear, and gives the logits of one that grows.</summary>
+    [SkippableFact]
+    public void TheWindowIsHeldFromTheStart()
+    {
+        KvCache.StepForTest = 16;
+        try
+        {
+            using Engine engine = Load("muse-glimmer", All, 7);
+            using Session grows = Create(engine);
+            long start = grows.Kv.Bytes;
+            ulong asked = 0;
+            engine.Model.KvPlanned = bytes => (asked += bytes) > 0;
+            using Session held = Create(engine);
+            long full = held.Kv.Bytes;
+            Assert.Equal((ulong)(full - start), asked);
+            Assert.Equal((SyntheticModels.MuseWindow + Reserve + Gap) / 16 * grows.Kv[0].Bytes, held.Kv[0].Bytes);
+            int[] tokens = Tokens(300, 5);
+            Assert.Equal(grows.Eval(tokens), held.Eval(tokens));
+            Assert.Equal(full, held.Kv.Bytes);
+            held.Kv.Clear();
+            Assert.Equal(full, held.Kv.Bytes);
+        }
+        finally
+        {
+            KvCache.StepForTest = 0;
+        }
+    }
+
     /// <summary>The rows grow with the session like every layer's (here in steps of 16), and give their VRAM back to a short
     /// one.</summary>
     [SkippableFact]
