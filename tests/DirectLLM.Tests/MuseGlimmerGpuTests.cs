@@ -201,7 +201,7 @@ public class WindowedAttentionWarpTests(WarpFixture fixture, ITestOutputHelper o
 /// <summary>The synthetic Muse Glimmer models with layers on the GPU, in each attention path, against llama.cpp.</summary>
 public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHelper output)
 {
-    private const string Auto = "auto", Tiled = "tiled", PerHead = "per-head", Dml = "dml",
+    private const string Auto = "auto", Tiled = "tiled", Grouped = "grouped", PerHead = "per-head", Dml = "dml",
         Stream = "stream", StreamTiles = "stream-tiles";
 
     private Engine Load(string model, int batch, int gpuLayers = -1, string path = Auto)
@@ -221,7 +221,8 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
                 TiledAttention = path switch
                 {
                     Tiled => TiledAttentionMode.On,
-                    PerHead => TiledAttentionMode.Off,
+                    Grouped => TiledAttentionMode.Off,
+                    PerHead => TiledAttentionMode.PerHead,
                     _ => TiledAttentionMode.Auto,
                 },
                 DmlAttentionMinKeys = path == Dml ? 1 : null,
@@ -247,6 +248,11 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
                     data.Add(model, batch, layers / 2, Auto);
                     data.Add(model, batch, -1, Tiled);
                     data.Add(model, batch, -1, PerHead);
+                    if (quantized == "muse-glimmer-grouped" && batch >= 64)
+                    {
+                        // Auto takes the grouped kernel below 16 rows and tiles these.
+                        data.Add(model, batch, -1, Grouped);
+                    }
                 }
                 data.Add(model, 64, 0, Auto);
                 foreach (int batch in new[] { 7, 64, 256 })
@@ -288,6 +294,18 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
     {
         using Engine engine = path == StreamTiles ? LoadTiled(model, batch, gpuLayers) : Load(model, batch, gpuLayers, path);
         Assert.Equal(gpuLayers < 0 ? engine.Config.LayerCount : gpuLayers, engine.Placement?.GpuLayers ?? 0);
+        if (path is Tiled or Grouped or PerHead)
+        {
+            Model.ModelConfig c = engine.Config;
+            Assert.Equal(path switch
+                {
+                    Tiled => PrefillAttentionKernel.Tiled,
+                    Grouped => PrefillAttentionKernel.Grouped,
+                    _ => PrefillAttentionKernel.PerHead,
+                },
+                PrefillAttention.KernelFor(c.HeadCount, c.HeadCountKv, c.HeadDim, batch, 256,
+                    engine.Model.Owned.OfType<GpuBackend>().Single().Kernels.Paths));
+        }
         DmlAttention? dml = path == Dml ? engine.Model.Owned.OfType<GpuBackend>().Single().Kernels.DmlAttention : null;
         if (path == Dml)
         {
