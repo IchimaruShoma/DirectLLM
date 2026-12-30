@@ -3,8 +3,8 @@ using DirectLLM.Tokenizer;
 
 namespace DirectLLM.Hosting.Chat;
 
-/// <summary>How the hosts read a reply of one <see cref="ReplyFraming"/>: the parser of its text and the point where a
-/// forced tool call goes. <see cref="ChatRunner"/> and <see cref="OutputFilter"/> work on these and do not know the
+/// <summary>How the hosts read a reply of one <see cref="ReplyFraming"/>: the parser of its text and how a
+/// forced call picks its tool. <see cref="ChatRunner"/> and <see cref="OutputFilter"/> work on these and do not know the
 /// framing.</summary>
 internal abstract class ReplyFormat
 {
@@ -19,9 +19,6 @@ internal abstract class ReplyFormat
 
     /// <summary>The parser of a reply that continues <paramref name="generationPrompt"/>.</summary>
     public abstract ReplyReader Reader(string generationPrompt, ToolCallParser? tools);
-
-    /// <summary>Finds where to force a call in a reply that may reason first.</summary>
-    public abstract ForcedCallGate Gate(string generationPrompt, BpeTokenizer tok);
 
     /// <summary>How the model picks one of several forced openings of a call (each names its tool).</summary>
     public virtual CallPick Pick(IReadOnlyList<List<ChatSegment>> openings, BpeTokenizer tok) =>
@@ -70,50 +67,60 @@ internal enum GateStep
     ForceAfter,
 }
 
-/// <summary>Watches the first step of a forced call: the reply up to the end of its reasoning.</summary>
-internal abstract class ForcedCallGate
+/// <summary>Watches the first step of a forced call: the reply after <paramref name="prompt"/> up to the end of its
+/// reasoning, as the framing follows it (<see cref="ReplyFraming.Track"/>).</summary>
+internal sealed class ForcedCallGate(ReplyFraming framing, BpeTokenizer tok, IReadOnlyList<int> prompt)
 {
-    public abstract GateStep Next(TokenPiece piece);
+    private readonly ReplyState _at = framing.Track(tok, prompt);
+    private readonly int _call = Find(tok, framing.CallInReasoning);
+    private bool _calling;
+
+    public GateStep Next(TokenPiece piece)
+    {
+        if (_calling)
+        {
+            return GateStep.Take;
+        }
+        bool reasoning = _at.InReasoning;
+        if (piece.Token < 0)
+        {
+            return reasoning ? GateStep.Take : GateStep.Hold;
+        }
+        _at.Push(piece.Token);
+        if (_at.InReasoning)
+        {
+            // A call that the model starts by itself is left to it.
+            _calling = piece.Token == _call;
+            return GateStep.Take;
+        }
+        return reasoning ? GateStep.ForceAfter : _at.InAnswer ? GateStep.Replace : GateStep.Hold;
+    }
 
     /// <summary>The model ended the reply without a call: where the call can still go (<see cref="GateStep.Take"/>:
     /// nowhere, the reply stays as it is), after the tokens <paramref name="close"/>.</summary>
-    public virtual GateStep End(out IReadOnlyList<int> close)
+    public GateStep End(out IReadOnlyList<int> close)
     {
         close = [];
-        return GateStep.Take;
+        if (_calling || framing.ReasoningEnd is not { } end)
+        {
+            return GateStep.Take;
+        }
+        if (!_at.InReasoning)
+        {
+            return GateStep.Replace;
+        }
+        close = Find(tok, end) is >= 0 and int id ? [id] : [];
+        return GateStep.ForceAfter;
     }
+
+    private static int Find(BpeTokenizer tok, string? tag) => tag is null ? -1 : tok.Find(tag) ?? -1;
 }
 
-/// <summary>A leading think block (<see cref="ThinkParser"/>), then text with marked calls. A call that the model starts
-/// by itself is left to it.</summary>
+/// <summary>A leading think block (<see cref="ThinkParser"/>), then text with marked calls.</summary>
 internal sealed class ThinkTagFormat(ThinkTagFraming? tags) : ReplyFormat
 {
     public override ReplyReader Reader(string generationPrompt, ToolCallParser? tools) =>
         new ThinkTagReader(tags is not null, tags?.OpenAfter(generationPrompt) == true, tools);
-
-    public override ForcedCallGate Gate(string generationPrompt, BpeTokenizer tok) => tags is null
-        ? throw new InvalidOperationException("Plain text has no forced calls")
-        : new ThinkTagGate(tok.Find(tags.Open) ?? -1, tok.Find(tags.Close) ?? -1, tok.Find(ToolCallParser.OpenTag) ?? -1, tags.OpenAfter(generationPrompt));
-
-    private sealed class ThinkTagGate(int open, int close, int call, bool started) : ForcedCallGate
-    {
-        private bool _started = started, _calling;
-
-        public override GateStep Next(TokenPiece piece)
-        {
-            if (_calling || piece.Token < 0)
-            {
-                return GateStep.Take;
-            }
-            if (!_started && piece.Token != open)
-            {
-                return GateStep.Replace; // Qwen3 thinks only if it opens the block
-            }
-            _started = true;
-            _calling = piece.Token == call;
-            return piece.Token == close ? GateStep.ForceAfter : GateStep.Take;
-        }
-    }
 }
 
 /// <summary>Reads a leading think block, then the calls in the rest.</summary>

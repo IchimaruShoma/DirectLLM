@@ -43,8 +43,7 @@ internal static class ChatTurnBuilder
             tools = [];
         }
         template ??= engine.Template;
-        // A call of such a tool could not be told from a message.
-        if (template.ReplyFraming is ChannelFraming channels && tools.Select(ToolName).FirstOrDefault(channels.Recipients.ContainsKey) is { } reserved)
+        if (tools.Select(ToolName).FirstOrDefault(template.ReplyFraming.ReservedToolNames.Contains) is { } reserved)
         {
             throw new ChatTurnException($"A tool cannot be named '{reserved}': this model addresses its own messages to that name", "tools");
         }

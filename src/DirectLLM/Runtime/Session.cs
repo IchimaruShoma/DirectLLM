@@ -17,7 +17,7 @@ public enum FinishReason
 }
 
 /// <summary>One generated token and the text it completed (may be empty mid-character).
-/// <see cref="IsReasoning"/> marks text inside &lt;think&gt;...&lt;/think&gt;.</summary>
+/// <see cref="IsReasoning"/> marks the reasoning, its think tags included.</summary>
 public readonly record struct TokenPiece(int Token, string Text, bool IsReasoning);
 
 public sealed record GenerationOptions

@@ -28,8 +28,8 @@ internal sealed class ReplyTracker
             Constraint = new TokenConstraint(choice.Grammar, tok) { EndToken = choice.EndToken };
             return;
         }
-        // A grammar constrains the answer, not the reasoning or the message headers. A reply that may still open its
-        // think block (the prompt neither opened nor closed one) may start with <think>.
+        // A grammar constrains the answer, not the reasoning or the message headers. A reply that may still reason first
+        // may start with the token that opens its reasoning.
         if (options.Grammar is { } grammar)
         {
             Constraint = new TokenConstraint(grammar, tok)
@@ -46,7 +46,7 @@ internal sealed class ReplyTracker
 
     /// <summary>The next generated token (not an end-of-generation one): advances the constraint (which rests
     /// outside the answer), renders the token's text and cuts it at a stop string, which ends the reply
-    /// (<paramref name="stop"/>). Think tags and the text between them are reasoning.</summary>
+    /// (<paramref name="stop"/>).</summary>
     public TokenPiece Push(int token, out bool stop)
     {
         ReplyPart part = _state.Push(token);

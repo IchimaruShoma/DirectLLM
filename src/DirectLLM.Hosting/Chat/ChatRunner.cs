@@ -114,10 +114,10 @@ internal static class ChatRunner
             {
                 // A forced call goes after the reasoning: without thinking that is right away.
                 List<int> between = [];
-                if (req.Thinking)
+                if (req.Thinking && req.Framing is { } framing)
                 {
                     // Until the reasoning ends (or the model starts a call by itself, or ends).
-                    ForcedCallGate gate = format.Gate(req.GenerationPrompt, tok);
+                    var gate = new ForcedCallGate(framing, tok, prompt);
                     var generated = new List<int>();
                     var held = new List<TokenPiece>();
                     GateStep step = GateStep.Take;

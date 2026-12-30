@@ -15,6 +15,17 @@ internal abstract record ReplyFraming
     /// <summary>A call is addressed to its tool before it starts, so a forced one must name the tool: an opening that
     /// left the name to the model could as well open an answer.</summary>
     public virtual bool AddressesCalls => false;
+
+    /// <summary>Names that a tool of the turn cannot have: a call of it could not be told from a message.</summary>
+    public virtual IReadOnlyCollection<string> ReservedToolNames => [];
+
+    /// <summary>The special token of a call that the model may start inside its reasoning, which ends the reasoning; null
+    /// for none.</summary>
+    public virtual string? CallInReasoning => null;
+
+    /// <summary>The special token after which a forced call can follow a reply that ended inside its reasoning; null: such
+    /// a reply, and an empty one, stay without a call.</summary>
+    public virtual string? ReasoningEnd => null;
 }
 
 /// <summary>What a generated token belongs to.</summary>
@@ -58,6 +69,8 @@ internal sealed record ThinkTagFraming(string Open, string Close) : ReplyFraming
         int open = generationPrompt.LastIndexOf(Open, StringComparison.Ordinal);
         return open >= 0 && open > generationPrompt.LastIndexOf(Close, StringComparison.Ordinal);
     }
+
+    public override string? CallInReasoning => ChatTemplateBase.ToolCallOpen;
 
     public override ReplyState Track(BpeTokenizer tok, IReadOnlyList<int> prompt) => new State(tok.Find(Open) ?? -1, tok.Find(Close) ?? -1, prompt);
 
@@ -143,6 +156,8 @@ internal sealed record ChannelFraming : ReplyFraming
     public required IReadOnlyDictionary<string, ReplyChannel> Recipients { get; init; }
 
     public override bool AddressesCalls => true;
+    public override IReadOnlyCollection<string> ReservedToolNames => [.. Recipients.Keys];
+    public override string? ReasoningEnd => MessageEnds.First(e => e != TurnEnd);
 
     /// <summary>What a message to <paramref name="recipient"/> is: any name not in <see cref="Recipients"/> is a tool;
     /// a header without a recipient addresses the user.</summary>
