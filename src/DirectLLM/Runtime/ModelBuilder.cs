@@ -377,7 +377,7 @@ internal static partial class ModelBuilder
                 _gpu.Kernels.DmlAttention = _createDml();
             }
             log($"GPU: prefill attention: {placement.DmlAttentionText}");
-            if (Enumerable.Range(0, placement.GpuLayers).Any(l => config.WindowOf(l) > 0))
+            if (config.SlidingLayers is not null)
             {
                 _gpu.Kernels.PrepareWindowedAttention(config.HeadCount, config.HeadCountKv, config.HeadDim);
             }
