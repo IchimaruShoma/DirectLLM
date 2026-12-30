@@ -49,6 +49,10 @@ internal static partial class PlacementSolver
         (a.GpuLayers, a.HeadOnGpu) != (b.GpuLayers, b.HeadOnGpu) && a.WeightBytes > b.WeightBytes &&
         DecodeGain(a, b) >= SmallReserveGain;
 
+    /// <summary>Decode speed (<see cref="DecodeGain"/>) within which two places of the head count as equal: the faster short
+    /// turn then decides, since most chats fill little of a long context.</summary>
+    internal const double NearTie = 0.005;
+
     /// <summary>How much faster <paramref name="a"/> decodes than <paramref name="b"/> (0.05: 5%): the mean ratio of their
     /// speeds, geometric so that it reads the same from either side, with a short chat (<see cref="TypicalPromptTokens"/>
     /// keys) in the cache, with the context half full and with it full. A CPU layer reads its KV from RAM too, so which plan
@@ -97,8 +101,7 @@ internal static partial class PlacementSolver
             {
                 continue;
             }
-            // A CPU layer reads its KV from RAM too, so what a short turn gains can be lost as the context fills.
-            if (other.EstimatedTokensPerSecond >= plan.EstimatedTokensPerSecond &&
+            if (DecodeGain(other, plan) >= -NearTie &&
                 ReferenceTurnSeconds(other, TypicalPromptTokens) < ReferenceTurnSeconds(plan, TypicalPromptTokens))
             {
                 plan = other;

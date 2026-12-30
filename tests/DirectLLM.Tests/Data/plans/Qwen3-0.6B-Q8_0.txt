@@ -59,10 +59,10 @@ cpu agent: 16384 Short mtp=False 0/28 head=False experts=on CPU est=13.977851794
 1G batch: 256
 1G context: 4096 (auto: est. decode 43.8 tok/s at 4096; 8192 would cost GPU layers (8/28, head on CPU))
 1G context-batch: 4096 batch 256 (auto: est. decode 43.8 tok/s at 4096; 8192 would cost GPU layers (8/28, head on CPU))
-1G agent: 16384 Short mtp=False 2/28 head=True experts=on CPU est=15.881610736904449 #8F25F5B1584381FA (auto:64K: 32768 for agents is not reachable at a usable speed: best 3/28 layers, head on CPU, est. 5.1 tok/s full, prefill 160 tok/s)
+1G agent: 16384 Short mtp=False 2/28 head=True experts=on CPU est=15.881610736904449 #8F25F5B1584381FA (auto:64K: 32768 for agents is not reachable at a usable speed: best 1/28 layers, est. 4.9 tok/s full, prefill 149 tok/s)
 2G ctx4k: 28/28 head=True experts=on CPU est=253.79208742595742 #1763D259C198533D
 2G mtp: 28/28 head=True experts=on CPU est=253.79208742595742 #1763D259C198533D
-2G ctx32k-b512: 10/28 head=False experts=on CPU est=12.045629069657114 #21E9CBF5A1B416E3
+2G ctx32k-b512: 8/28 head=True experts=on CPU est=11.623789204492653 #0264DD659D3CDDE9
 2G sessions3: 19/28 head=True experts=on CPU est=78.90432106081644 #0412EE7B9C5A345C
 2G half-layers: 14/28 head=True experts=on CPU est=57.18500550689858 #9EFC106A7E2C2104
 2G all-layers: 28/28 head=True experts=on CPU est=253.79208742595742 #1763D259C198533D
@@ -90,7 +90,7 @@ cpu agent: 16384 Short mtp=False 0/28 head=False experts=on CPU est=13.977851794
 2G batch: 512
 2G context: 4096 (auto: est. decode 253.8 tok/s at 4096; 8192 would cost GPU layers (27/28))
 2G context-batch: 4096 batch 512 (auto: est. decode 253.8 tok/s at 4096; 8192 would cost GPU layers (27/28))
-2G agent: 32768 Slow mtp=False 10/28 head=False experts=on CPU est=12.045629069657114 #5EADC3EA58890AEE (auto:64K: 32768 for agents, paid up front (8192 would cost GPU layers (27/28)))
+2G agent: 32768 Slow mtp=False 8/28 head=True experts=on CPU est=11.623789204492653 #9FE19A0BD9C2948E (auto:64K: 32768 for agents, paid up front (8192 would cost GPU layers (27/28)))
 4G ctx4k: 28/28 head=True experts=on CPU est=253.79208742595742 #8E5D442CCF46F134
 4G mtp: 28/28 head=True experts=on CPU est=253.79208742595742 #8E5D442CCF46F134
 4G ctx32k-b512: 23/28 head=True experts=on CPU est=32.675414556355 #F769F1A788B76561

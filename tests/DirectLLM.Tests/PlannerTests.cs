@@ -126,8 +126,8 @@ public class PlannerTests
         Assert.Equal(0UL, single.StreamBytes);
     }
 
-    /// <summary>The output head takes the place of GPU layers only where that decodes no slower with the context half full, and
-    /// where not every layer fits both placements win somewhere.</summary>
+    /// <summary>The output head takes the place of GPU layers only where a short turn is faster and decode is not slower over
+    /// the context, and where not every layer fits both placements win somewhere.</summary>
     [Fact]
     public void TheHeadTakesTheLayersPlaceOnlyWhereItDecodesFaster()
     {
@@ -151,10 +151,32 @@ public class PlannerTests
             }
             head++;
             Assert.True(plan.GpuLayers < withLayers.GpuLayers);
-            Assert.True(plan.EstimatedTokensPerSecond >= withLayers.EstimatedTokensPerSecond,
-                $"{gib} GiB: {plan.EstimatedTokensPerSecond} against {withLayers.EstimatedTokensPerSecond}");
+            double gain = PlacementSolver.DecodeGain(plan, withLayers);
+            Assert.True(gain >= -PlacementSolver.NearTie, $"{gib} GiB: {gain:P1}");
+            Assert.True(PlacementSolver.ReferenceTurnSeconds(plan, 512) < PlacementSolver.ReferenceTurnSeconds(withLayers, 512));
         }
         Assert.True(head > 0 && layers > 0, $"{head} with the head, {layers} without");
+    }
+
+    /// <summary>At 32K the head wins a short chat by more than the layers win a full context (measured on Qwen3-8B,
+    /// docs/decisions.md): neither end decides alone.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void AShortChatCountsInALongContext(double vram)
+    {
+        ModelInventory inv = Dense8B();
+        HardwareInfo hw = Machine(vram, cost: Measured);
+        PlanOptions o = Ctx4K with { ContextSize = 32768 };
+        PlacementPlan plan = PlacementSolver.Solve(inv, hw, o);
+        PlacementPlan layers = PlacementSolver.Solve(inv, hw, o with { Debug = o.Debug with { HeadOnGpu = false } });
+        Assert.True(plan.HeadOnGpu);
+        Assert.True(plan.GpuLayers < layers.GpuLayers);
+        Assert.True(plan.Estimator!.At(512) > layers.Estimator!.At(512));
+        Assert.True(plan.EstimatedFullTokensPerSecond < layers.EstimatedFullTokensPerSecond);
+        // The same difference seen from the other side.
+        Assert.Equal(1, (1 + PlacementSolver.DecodeGain(plan, layers)) * (1 + PlacementSolver.DecodeGain(layers, plan)), 9);
     }
 
     /// <summary>The reservation rule: free when it fits next to the layers; when it costs GPU layers, only if a

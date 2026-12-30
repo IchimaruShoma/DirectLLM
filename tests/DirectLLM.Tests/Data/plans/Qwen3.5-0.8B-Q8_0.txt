@@ -31,7 +31,7 @@ cpu context-batch: 16384 batch 512 (auto: the largest that keeps 75% of the deco
 cpu agent: 65536 Ok mtp=False 0/24 head=False experts=on CPU est=20.754641094240156 #601156091AC7F374 (auto:64K: the target)
 1G ctx4k: 13/24 head=False experts=on CPU est=52.80623753481055 #8497E13F9622DA85
 1G mtp: 13/24 head=False experts=on CPU est=52.80623753481055 #1A23BA59CCB2C4FA
-1G ctx32k-b512: 8/24 head=False experts=on CPU est=34.58919604260561 #CE81F1EE48F43041
+1G ctx32k-b512: 2/24 head=True experts=on CPU est=34.22484925521735 #4DB1B0BEA47547AC
 1G sessions3: 2/24 head=True experts=on CPU est=49.62425029416081 #5BB187170C709DCB
 1G half-layers: 12/24 head=False experts=on CPU est=50.8367406092028 #D81853689AC855B2
 1G all-layers: throws OutOfVideoMemoryException: 24 GPU layers need 1102 MiB of video memory, 512 MiB are available; at most 13 layers fit (gpu-layers=13)
@@ -59,7 +59,7 @@ cpu agent: 65536 Ok mtp=False 0/24 head=False experts=on CPU est=20.754641094240
 1G batch: 128
 1G context: 4096 (auto: est. decode 52.8 tok/s at 4096; 8192 would cost GPU layers (12/24, head on CPU))
 1G context-batch: 4096 batch 128 (auto: est. decode 52.8 tok/s at 4096; 8192 would cost GPU layers (12/24, head on CPU))
-1G agent: 32768 Slow mtp=False 9/24 head=False experts=on CPU est=35.48980543201812 #793118C3481EA078 (auto:64K: 32768 for agents, paid up front (8192 would cost GPU layers (12/24, head on CPU)))
+1G agent: 32768 Slow mtp=False 3/24 head=True experts=on CPU est=35.106343593483984 #BB6127CDDDA08204 (auto:64K: 32768 for agents, paid up front (8192 would cost GPU layers (12/24, head on CPU)))
 2G ctx4k: 24/24 head=True experts=on CPU est=307.8458365211213 #717954E88C15E526
 2G mtp: 24/24 head=True experts=on CPU est=307.8458365211213 #7634F14ED59A8AC7
 2G ctx32k-b512: 24/24 head=True experts=on CPU est=271.49242499130855 #912F1581F1C2559B
