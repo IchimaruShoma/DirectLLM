@@ -65,7 +65,9 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
     W32 w0 = load_w32(W, wrow, min(lane, nb - 1u), lr);
     uint a = ((t * HC + s) * n_embd + d) * 4u;
     // Every lane of a row loads the same values (no divergence; one of them uses them).
-    float r = asfloat(R.Load(a));
+    // precise, here and in the product below: otherwise the compiler folds the pending combine into the mix, whose last
+    // bits then differ from those over a residual that hc_combine.hlsl stored.
+    precise float r = asfloat(R.Load(a));
     float sc = asfloat(SCALE.Load((t * HC + s) * 4u));
     float gm = asfloat(Gm.Load((s * n_embd + d) * 4u));
 #if PENDING
@@ -101,7 +103,8 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
 #if PENDING
         R.Store(a, asuint(r));
 #endif
-        mixed[row] = r * sc * gm / (1.0 + exp(-g));
+        precise float xn = r * sc * gm;
+        mixed[row] = xn / (1.0 + exp(-g));
     }
     GroupMemoryBarrierWithGroupSync();
     if (gi < DPG)

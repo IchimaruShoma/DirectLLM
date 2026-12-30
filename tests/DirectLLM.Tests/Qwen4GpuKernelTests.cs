@@ -212,6 +212,52 @@ public abstract unsafe class Qwen4KernelChecks(DeviceFixture fixture, ITestOutpu
         Check("residual", Read(gpu, rb, n * hcDim), wantR, 1e-6);
     }
 
+    /// <summary>A pending combine gives the same bits whether the fused mixer applies it on the way or hc_combine.hlsl
+    /// runs it first: which of the two runs depends on what is recorded between the blocks (a super-batch's
+    /// route-ahead, a hidden-state download), and the logits must not.</summary>
+    [SkippableTheory]
+    [InlineData(1, GgmlType.F32, 32, 0)]
+    [InlineData(3, GgmlType.Q8_0, 256, 0)]
+    [InlineData(3, GgmlType.Q8_0, 256, 32)]
+    [InlineData(3, GgmlType.Q8_0, 256, 64)]
+    public void PendingCombineMatchesTheCombineOnItsOwn(int n, Enum typeArg, int lr, int wave)
+    {
+        GgmlType type = (GgmlType)typeArg;
+        GpuDevice gpu = fixture.Require();
+        const int hc = 4, nEmbd = 2048, hcDim = hc * nEmbd;
+        int rows = lr + hc;
+        GpuKernels kernels = Kernels(gpu, wave);
+        var rng = new Random(n * 31 + lr);
+        using GpuBuffer gb = Buffer<float>(gpu, Floats(hcDim, rng, 0.2f, 1f), "gamma");
+        using GpuBuffer db = Buffer<byte>(gpu, QuantRandom.Weights(type, hcDim, rows, rng), "down");
+        using GpuBuffer ub = Buffer<byte>(gpu, QuantRandom.Weights(type, lr, hcDim, rng), "up");
+        using GpuBuffer yb = Buffer<float>(gpu, Floats(n * nEmbd, rng), "y");
+        using GpuBuffer ib = Buffer<float>(gpu, Floats(n * rows, rng, 3f), "inj");
+        float[] r = Floats(n * hcDim, rng, 2f);
+        float[][] Run(bool pending)
+        {
+            using GpuBuffer rb = Buffer<float>(gpu, r, "r");
+            using GpuBuffer d = Empty(gpu, n * rows, "d");
+            using GpuBuffer scale = Empty(gpu, n * hc, "scale");
+            using GpuBuffer m = Empty(gpu, n * nEmbd, "m");
+            HcPendingCombine? p = pending ? new HcPendingCombine(yb, ib, rows, lr, 0, n) : null;
+            if (!pending)
+            {
+                kernels.HcCombine(yb, ib, rows, lr, rb, n, nEmbd, hc);
+            }
+            kernels.HcPre(rb, gb, type, db, rows, d, scale, n, nEmbd, hc, Eps, p);
+            kernels.HcMixFused(d, rows, type, ub, gb, scale, m, rb, n, nEmbd, hc, lr, p);
+            return [Read(gpu, rb, n * hcDim), Read(gpu, scale, n * hc), Read(gpu, d, n * rows), Read(gpu, m, n * nEmbd)];
+        }
+        float[][] alone = Run(false), fused = Run(true);
+        foreach ((int i, string what) in new[] { "residual", "scale", "down rows", "mixed" }.Index())
+        {
+            int differ = alone[i].Zip(fused[i]).Count(v => v.First != v.Second);
+            output.WriteLine($"{what}: {differ} of {alone[i].Length} differ");
+            Assert.True(differ == 0, $"{what}: {differ} of {alone[i].Length} differ");
+        }
+    }
+
     /// <summary>The routed experts' combine with the hyper-connection combine fused in (moe_combine.hlsl HC): skipped
     /// (CPU) pairs, the CPU experts' sum and the shared expert's Y, added into every stream with the inject
     /// weights.</summary>

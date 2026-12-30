@@ -102,7 +102,8 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
             [unroll]
             for (uint j = 0; j < 8; j++)
             {
-                float4 v = asfloat(R.Load4((t * width + col + 4u * j) * 4u));
+                // precise: with PENDING the bits hc_combine.hlsl stores.
+                precise float4 v = asfloat(R.Load4((t * width + col + 4u * j) * 4u));
 #if PENDING
                 v += asfloat(Y.Load4((t * n_embd + e + 4u * j) * 4u)) * w;
 #endif

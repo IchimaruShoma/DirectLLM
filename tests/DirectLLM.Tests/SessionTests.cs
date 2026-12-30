@@ -268,7 +268,8 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
     /// <summary>A prompt of six batches keeps only the newest checkpoints: a rewind into the first batches goes back to
     /// the oldest one left at or before the common prefix, or to 0. That is a batch end, so a fresh evaluation runs the
     /// same batches and gives the same bits. In super-batches it may group those batches otherwise, which changes the
-    /// order of the layers but no batch's rows or kernels (<see cref="SuperBatchGpuTests"/>).</summary>
+    /// order of the layers but no batch's rows or results (<see cref="SuperBatchGpuTests"/>; on Qwen4 it changes which
+    /// kernel applies a short batch's pending combine, <see cref="Qwen4KernelChecks"/>).</summary>
     [SkippableFact]
     public void RewindPastEvictedCheckpointsFallsBack()
     {

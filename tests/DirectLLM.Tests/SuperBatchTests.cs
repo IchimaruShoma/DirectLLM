@@ -328,10 +328,14 @@ public class SuperBatchGpuTests(GpuFixture fixture, ITestOutputHelper output)
     /// <summary>Route-ahead on Qwen4 without a shared expert: the routed body writes the hyper-connection block's FFN
     /// output itself (no shared expert adds into it first), so its zeroing must come after the later sub-batches'
     /// token mixers, which write the same scratch. Bit for bit against route-ahead off, through a small expert cache
-    /// with the uploads on the copy queue.</summary>
-    [SkippableFact]
+    /// with the uploads on the copy queue. 643 tokens end in a sub-batch of 3, whose mixers are fused: route-ahead
+    /// records its token mixer's combine on its own (<see cref="GpuBackend.RunAside"/>), otherwise the FFN mixer
+    /// applies it.</summary>
+    [SkippableTheory]
+    [InlineData(1100)]
+    [InlineData(643)]
     [Trait("Category", "Model")]
-    public void RouteAheadMatchesWithoutASharedExpert()
+    public void RouteAheadMatchesWithoutASharedExpert(int count)
     {
         fixture.Require();
         string wide = TestModels.Require(TestModels.Qwen4Wide);
@@ -356,7 +360,7 @@ public class SuperBatchGpuTests(GpuFixture fixture, ITestOutputHelper output)
         });
         using Engine on = Load(true), off = Load(false);
         Assert.False(on.Config.HasSharedExpert);
-        int[] tokens = LongPrompts.Random(on, 23, 1100);
+        int[] tokens = LongPrompts.Random(on, 23, count);
         using Session a = off.CreateSession(), b = on.CreateSession();
         float[] expected = a.EvalAll(tokens), actual = b.EvalAll(tokens);
         var d = new LogitsDiff(on.Config.VocabSize).AddAll(expected, actual);

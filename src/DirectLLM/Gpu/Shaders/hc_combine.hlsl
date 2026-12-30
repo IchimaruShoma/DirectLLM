@@ -33,6 +33,8 @@ void main(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
         float v = asfloat(INJ.Load((t * inj_stride + inj_offset + s) * 4u)) * asfloat(inv_hc_bits);
         float w = 2.0 / (1.0 + exp(-v));
         uint a = ((t * hc + s) * n_embd + i) * 4u;
-        R.Store4(a, asuint(asfloat(R.Load4(a)) + y * w));
+        // precise: hc_pre.hlsl and hc_mixf.hlsl compute the same bits when they apply this combine themselves.
+        precise float4 r = asfloat(R.Load4(a)) + y * w;
+        R.Store4(a, asuint(r));
     }
 }
