@@ -641,6 +641,9 @@ internal sealed unsafe class GpuBackend : IHiddenStateDevice, ISuperBatchDevice,
 
     private long _kvHeld;
 
+    /// <summary>Positions behind the window that a sliding-window layer keeps (<see cref="KvWindow"/>).</summary>
+    public int WindowReserve { get; init; } = KvWindow.DefaultReserve;
+
     /// <summary>When the expert cache lends the KV its VRAM: the VRAM the growable KV layers and the cache share (the
     /// plan's KV at the start, its spare and the cache); 0 = no share, only the DXGI budget. A KV layer that would
     /// cross it first takes pages from the cache (<see cref="Model.KvCache.Reserve"/>), and the cache grows back only

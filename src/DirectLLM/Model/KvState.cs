@@ -11,7 +11,15 @@ internal sealed class KvLayerState
     /// <summary>Valid positions: rows of K and V, or the tokens a recurrent state has consumed.</summary>
     public required int Length { get; init; }
 
-    /// <summary>K and V rows [Length x kvDim], fp16 (null for a recurrent layer).</summary>
+    /// <summary>The position of the first row of K and V: above 0 when a sliding-window layer dropped older ones
+    /// (<see cref="KvWindow"/>).</summary>
+    public int Start { get; init; }
+
+    /// <summary>The shortest length above 0 the rows can be cut to: with dropped rows, one whose next token's window is
+    /// there.</summary>
+    public int MinLength { get; init; }
+
+    /// <summary>K and V rows [(Length - Start) x kvDim], fp16 (null for a recurrent layer).</summary>
     public byte[]? K { get; init; }
     public byte[]? V { get; init; }
 

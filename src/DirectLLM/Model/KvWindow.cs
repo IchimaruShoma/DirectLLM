@@ -1,0 +1,138 @@
+namespace DirectLLM.Model;
+
+/// <summary>Which positions a KV layer keeps rows for. A layer with a sliding window reads only the last window of keys,
+/// so its storage holds the positions [<see cref="Origin"/>, Origin + <see cref="Rows"/>): slot = position - Origin. When a
+/// batch would run past the storage (<see cref="Next"/>), the layer moves its newest rows to slot 0 and Origin goes up.
+/// The rows it keeps behind the window (the reserve) let a session go back that far (a chat template that renders the last
+/// reply differently); further back the layer can only return to 0. The gap spreads the cost: a move every gap tokens. A
+/// layer without a window keeps every position (Origin 0).</summary>
+internal sealed class KvWindow
+{
+    /// <summary>Positions behind the window a session can go back to, at least, once the layer has dropped rows; the planner
+    /// takes <see cref="SmallReserve"/> before it takes a layer off the GPU.</summary>
+    public const int DefaultReserve = 4096, SmallReserve = 1024;
+
+    /// <summary>Rows free after a move.</summary>
+    public static int Gap => ForTest.Value?.Gap ?? 1024;
+
+    /// <summary>Origin and the storage are multiples of this: DirectML's cache range starts at one, so a trimmed layer
+    /// gives it the ranges an untrimmed one does.</summary>
+    public const int Step = 4;
+
+    /// <summary>Tests: the reserve and gap of layers created in this async flow, so small models drop rows.</summary>
+    internal static readonly AsyncLocal<(int Reserve, int Gap)?> ForTest = new();
+
+    private readonly int _capacity, _gap;
+
+    /// <summary>The keys a query reads, its own included; 0: all.</summary>
+    public int Window { get; }
+
+    /// <summary>Rows the storage holds at most.</summary>
+    public int Rows { get; }
+
+    /// <summary>The position in slot 0.</summary>
+    public int Origin { get; private set; }
+
+    public KvWindow(int capacity, int window, int reserve = DefaultReserve)
+    {
+        _capacity = capacity;
+        _gap = Gap;
+        Window = window;
+        Rows = RowsFor(capacity, window, reserve);
+    }
+
+    /// <summary>Rows of a layer in a session of <paramref name="capacity"/> positions.</summary>
+    public static int RowsFor(int capacity, int window, int reserve) =>
+        window > 0
+            ? (int)Math.Min(capacity, ((long)window + (ForTest.Value?.Reserve ?? reserve) + Gap + Step - 1) / Step * Step)
+            : capacity;
+
+    /// <summary>The largest batch that always fits beside the window of its first token.</summary>
+    public int MaxBatch => Rows == _capacity ? int.MaxValue : Rows - (Window - 1) - (Step - 1);
+
+    /// <summary>The Origin a batch of <paramref name="n"/> tokens at <paramref name="pos0"/> needs: the current one while
+    /// the batch fits, else one that leaves the gap free after it, but never past the first key it reads.</summary>
+    public int Next(int pos0, int n)
+    {
+        if (pos0 + n - Origin <= Rows)
+        {
+            return Origin;
+        }
+        int next = Math.Min(pos0 + n - Rows + _gap, pos0 - (Window - 1));
+        next -= next % Step;
+        if (next <= Origin || pos0 + n - next > Rows)
+        {
+            throw new InvalidOperationException(
+                $"{n} tokens at {pos0} do not fit {Rows} rows from {Origin} with a window of {Window}");
+        }
+        return next;
+    }
+
+    /// <summary>The shortest length above 0 the layer can go back to (0: any).</summary>
+    public int MinLength => Origin == 0 ? 0 : Origin + Window - 1;
+
+    /// <summary>The rows of <paramref name="state"/> this layer takes over, K and V: all of them, or the newest that fit it
+    /// (a state saved with a longer reserve, or a whole prefix from disk). Slot 0 is theirs from here on.</summary>
+    public (ReadOnlyMemory<byte> K, ReadOnlyMemory<byte> V) Load(KvLayerState state, int capacity, int rowBytes)
+    {
+        if (state.K is not { } k || state.V is not { } v || state.Length > capacity || (state.Start > 0 && Window == 0))
+        {
+            throw new InvalidOperationException("Not the state of a KV layer of this capacity and window");
+        }
+        KvLayerState.Check("K", k.Length, (long)(state.Length - state.Start) * rowBytes);
+        KvLayerState.Check("V", v.Length, (long)(state.Length - state.Start) * rowBytes);
+        Origin = LoadOrigin(state.Start, state.Length);
+        int skip = (Origin - state.Start) * rowBytes;
+        return (k.AsMemory(skip), v.AsMemory(skip));
+    }
+
+    /// <summary>The Origin of a layer that takes over rows [<paramref name="start"/>, <paramref name="length"/>) of a saved
+    /// state: <paramref name="start"/> when they fit, else the newest that leave the gap free.</summary>
+    private int LoadOrigin(int start, int length)
+    {
+        if (length - start <= Rows)
+        {
+            return start;
+        }
+        int next = Math.Min(length - Rows + _gap, length - (Window - 1));
+        return next - next % Step;
+    }
+
+    /// <summary>The caller's storage now starts at <paramref name="origin"/>.</summary>
+    public void MoveTo(int origin) => Origin = origin;
+
+    /// <summary>The longest length not above <paramref name="length"/> the layer can go back to: the next token's window must
+    /// be there.</summary>
+    public int RestorableLength(int length) => Holds(length) ? length : 0;
+
+    private bool Holds(int length) => Origin <= Math.Max(0, length - (Window - 1));
+
+    /// <summary>Drops the positions from <paramref name="length"/> on.</summary>
+    public void Truncate(int length)
+    {
+        if (length == 0)
+        {
+            Origin = 0;
+        }
+        else if (!Holds(length))
+        {
+            throw new InvalidOperationException($"length {length} needs rows before {Origin}, which the layer dropped");
+        }
+    }
+
+    /// <summary>The slot of <paramref name="pos0"/> for a batch of <paramref name="n"/> tokens there; throws unless the rows
+    /// it reads and writes are in the storage of <paramref name="rows"/> rows.</summary>
+    public int Slot(int pos0, int n, int rows)
+    {
+        if (!Holds(pos0))
+        {
+            throw new InvalidOperationException($"a batch at {pos0} reads rows before {Origin}, which the layer dropped");
+        }
+        if (pos0 + n - Origin > rows)
+        {
+            throw new InvalidOperationException(
+                $"KV cache overflow: positions [{pos0}, {pos0 + n}) exceed the {rows} rows from {Origin} (KvCache.Stage makes room)");
+        }
+        return pos0 - Origin;
+    }
+}

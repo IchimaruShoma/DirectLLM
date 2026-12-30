@@ -6,36 +6,71 @@ using DirectLLM.Quant;
 
 namespace DirectLLM.Cpu;
 
-/// <summary>KV storage of one layer in host memory: K and V as fp16, [capacity x n_kv_head x head_dim] each.</summary>
+/// <summary>KV storage of one layer in host memory: K and V as fp16, [rows x n_kv_head x head_dim] each, the rows of
+/// every position or, with a sliding window, of the last ones (<see cref="KvWindow"/>).</summary>
 internal sealed unsafe class CpuKvLayer : IKvLayer
 {
     private readonly NativeBuffer _k;
     private readonly NativeBuffer _v;
+    private readonly KvWindow _window;
 
     public int Capacity { get; }
     public int KvDim { get; }
     public string Device => "cpu";
     public long Bytes => _k.Bytes + _v.Bytes;
 
-    public CpuKvLayer(int capacity, int kvDim)
+    public CpuKvLayer(int capacity, int kvDim, KvWindow? window = null)
     {
         Capacity = capacity;
         KvDim = kvDim;
-        _k = new NativeBuffer((long)capacity * kvDim * 2);
-        _v = new NativeBuffer((long)capacity * kvDim * 2);
+        _window = window ?? new KvWindow(capacity, 0);
+        _k = new NativeBuffer(Rows * RowBytes);
+        _v = new NativeBuffer(Rows * RowBytes);
     }
 
     public ushort* K => (ushort*)_k.Pointer;
     public ushort* V => (ushort*)_v.Pointer;
 
+    /// <summary>Rows K and V hold.</summary>
+    public int Rows => _window.Rows;
+
+    public int Origin => _window.Origin;
+    public int MaxBatch => _window.MaxBatch;
+
+    private long RowBytes => (long)KvDim * 2;
+
     public KvRowLayout Layout => new(KvLayerKind.Kv, KvDim * 2, KvDim * 2);
+
+    /// <summary>The slot of <paramref name="pos0"/> for a batch of <paramref name="n"/> tokens (<see cref="KvWindow.Slot"/>).</summary>
+    public int Slot(int pos0, int n) => _window.Slot(pos0, n, Rows);
+
+    public void MakeRoom(int pos0, int n)
+    {
+        int next = _window.Next(pos0, n);
+        if (next == Origin)
+        {
+            return;
+        }
+        long from = (next - Origin) * RowBytes, bytes = (pos0 - next) * RowBytes;
+        Buffer.MemoryCopy((byte*)K + from, K, bytes, bytes); // overlapping ranges are fine
+        Buffer.MemoryCopy((byte*)V + from, V, bytes, bytes);
+        _window.MoveTo(next);
+    }
+
+    public int RestorableLength(int length) => _window.RestorableLength(length);
+
+    public void Truncate(int length) => _window.Truncate(length);
+
+    public long SaveBytes(int length) => 2 * (length - Origin) * RowBytes;
 
     public KvLayerState Save(int length)
     {
-        int bytes = checked(length * KvDim * 2);
+        int bytes = checked((int)((length - Origin) * RowBytes));
         return new KvLayerState
         {
             Length = length,
+            Start = Origin,
+            MinLength = _window.MinLength,
             K = new ReadOnlySpan<byte>(_k.Pointer, bytes).ToArray(),
             V = new ReadOnlySpan<byte>(_v.Pointer, bytes).ToArray(),
         };
@@ -43,14 +78,9 @@ internal sealed unsafe class CpuKvLayer : IKvLayer
 
     public void Load(KvLayerState state)
     {
-        if (state.K is not { } k || state.V is not { } v || state.Length > Capacity)
-        {
-            throw new InvalidOperationException("Not the state of a KV layer of this capacity");
-        }
-        KvLayerState.Check("K", k.Length, (long)state.Length * KvDim * 2);
-        KvLayerState.Check("V", v.Length, (long)state.Length * KvDim * 2);
-        k.CopyTo(new Span<byte>(_k.Pointer, k.Length));
-        v.CopyTo(new Span<byte>(_v.Pointer, v.Length));
+        (ReadOnlyMemory<byte> k, ReadOnlyMemory<byte> v) = _window.Load(state, Capacity, KvDim * 2);
+        k.Span.CopyTo(new Span<byte>(_k.Pointer, k.Length));
+        v.Span.CopyTo(new Span<byte>(_v.Pointer, v.Length));
     }
 
     public void Dispose()
@@ -63,26 +93,26 @@ internal sealed unsafe class CpuKvLayer : IKvLayer
 /// <summary>Causal grouped-query attention over an fp16 KV cache.</summary>
 internal static unsafe class CpuAttention
 {
-    /// <summary>q: [n x nHead x hd] (rotated), out: [n x nHead x hd]. Token t sits at position pos0 + t and attends
-    /// to cache slots [0, pos0 + t], or with a <paramref name="window"/> (0: none) to the last window of them, its own
+    /// <summary>q: [n x nHead x hd] (rotated), out: [n x nHead x hd]. Token t sits in cache slot slot0 + t and attends
+    /// to slots [0, slot0 + t], or with a <paramref name="window"/> (0: none) to the last window of them, its own
     /// included. <paramref name="scores"/> is [workers x <see cref="ScratchPerWorker"/>] scratch.
     /// <paramref name="groupedDecode"/>: one-token attention at head_dim 128 takes the grouped path: each K and V row is
     /// converted from fp16 once per group of heads instead of once per head, with the same arithmetic per head (false:
     /// per head, for comparison).</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public static void Run(CpuThreadPool pool, CpuKvLayer kv, float* q, float* output, int n, int pos0, int window,
+    public static void Run(CpuThreadPool pool, CpuKvLayer kv, float* q, float* output, int n, int slot0, int window,
         int nHead, int nHeadKv, int hd, float* scores, bool groupedDecode)
     {
         int group = nHead / nHeadKv;
         int kvDim = nHeadKv * hd;
         int qDim = nHead * hd;
-        int capacity = kv.Capacity;
+        int rows = kv.Rows;
         float scale = 1.0f / MathF.Sqrt(hd);
         ushort* kCache = kv.K;
         ushort* vCache = kv.V;
         if (n == 1 && hd == 128 && groupedDecode)
         {
-            RunDecodeGrouped(pool, kv, q, output, pos0, window, nHead, nHeadKv, scores);
+            RunDecodeGrouped(pool, kv, q, output, slot0, window, nHead, nHeadKv, scores);
             return;
         }
         pool.ForDynamic(n * nHead, n == 1 ? 1 : 4, (item, worker) =>
@@ -90,10 +120,10 @@ internal static unsafe class CpuAttention
             int t = item / nHead;
             int h = item % nHead;
             int kvh = h / group;
-            int len = pos0 + t + 1;
+            int len = slot0 + t + 1;
             int lo = FirstKey(len, window);
             float* qh = q + (long)t * qDim + h * hd;
-            float* sc = scores + (long)worker * capacity;
+            float* sc = scores + (long)worker * rows;
             ushort* kb = kCache + kvh * hd;
             for (int j = lo; j < len; j++)
             {
@@ -105,7 +135,7 @@ internal static unsafe class CpuAttention
         });
     }
 
-    /// <summary>The first of <paramref name="len"/> keys that a query at position len - 1 attends to.</summary>
+    /// <summary>The first of <paramref name="len"/> keys that a query in slot len - 1 attends to.</summary>
     private static int FirstKey(int len, int window) => window > 0 && len > window ? len - window : 0;
 
     /// <summary>Scratch floats per worker that <see cref="Run"/> needs for <paramref name="capacity"/> cache slots.</summary>
@@ -122,13 +152,13 @@ internal static unsafe class CpuAttention
     /// converted from fp16 once per group of heads instead of once per head. The arithmetic per head is the same as
     /// the per-head path.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static void RunDecodeGrouped(CpuThreadPool pool, CpuKvLayer kv, float* q, float* output, int pos0, int window,
+    private static void RunDecodeGrouped(CpuThreadPool pool, CpuKvLayer kv, float* q, float* output, int slot0, int window,
         int nHead, int nHeadKv, float* scores)
     {
         const int hd = 128;
         int group = nHead / nHeadKv;
         int kvDim = nHeadKv * hd;
-        int capacity = kv.Capacity;
+        int rows = kv.Rows;
         float scale = 1.0f / MathF.Sqrt(hd);
         ushort* kCache = kv.K;
         ushort* vCache = kv.V;
@@ -139,15 +169,15 @@ internal static unsafe class CpuAttention
             split *= 2;
         }
         int m = group / split;
-        int len = pos0 + 1;
+        int len = slot0 + 1;
         int lo = FirstKey(len, window);
-        long perWorker = ScratchPerWorker(capacity, nHead, nHeadKv);
+        long perWorker = ScratchPerWorker(rows, nHead, nHeadKv);
         pool.ForDynamic(nHeadKv * split, 1, (item, worker) =>
         {
             int kvh = item / split;
             int h0 = kvh * group + item % split * m;
             float* sc = scores + worker * perWorker;
-            float* tile = sc + (long)capacity * group;
+            float* tile = sc + (long)rows * group;
             ushort* kb = kCache + kvh * hd;
             ushort* vb = vCache + kvh * hd;
 
@@ -162,7 +192,7 @@ internal static unsafe class CpuAttention
                 for (int i = 0; i < m; i++)
                 {
                     float* qh = q + (h0 + i) * hd;
-                    float* si = sc + (long)i * capacity;
+                    float* si = sc + (long)i * rows;
                     for (int j = j0; j < j1; j++)
                     {
                         float* kr = tile + (j - j0) * hd;
@@ -178,7 +208,7 @@ internal static unsafe class CpuAttention
             }
             for (int i = 0; i < m; i++)
             {
-                CpuOps.Softmax(sc + (long)i * capacity + lo, len - lo);
+                CpuOps.Softmax(sc + (long)i * rows + lo, len - lo);
                 new Span<float>(output + (h0 + i) * hd, hd).Clear();
             }
 
@@ -192,7 +222,7 @@ internal static unsafe class CpuAttention
                 }
                 for (int i = 0; i < m; i++)
                 {
-                    float* w = sc + (long)i * capacity;
+                    float* w = sc + (long)i * rows;
                     float* o = output + (h0 + i) * hd;
                     for (int half = 0; half < hd; half += 64)
                     {
@@ -292,16 +322,16 @@ internal static unsafe class CpuAttention
         }
     }
 
-    /// <summary>Stores rows of K and V (fp32, [n x kvDim]) into cache slots [pos0, pos0 + n).</summary>
+    /// <summary>Stores rows of K and V (fp32, [n x kvDim]) into cache slots [slot0, slot0 + n).</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public static void Store(CpuKvLayer kv, float* k, float* v, int n, int pos0)
+    public static void Store(CpuKvLayer kv, float* k, float* v, int n, int slot0)
     {
         int kvDim = kv.KvDim;
-        if (pos0 < 0 || pos0 + n > kv.Capacity)
+        if (slot0 < 0 || slot0 + n > kv.Rows)
         {
-            throw new InvalidOperationException($"KV cache overflow: positions [{pos0}, {pos0 + n}) exceed capacity {kv.Capacity}");
+            throw new InvalidOperationException($"KV cache overflow: slots [{slot0}, {slot0 + n}) exceed {kv.Rows} rows");
         }
-        Fp16.FromFloat(k, kv.K + (long)pos0 * kvDim, n * kvDim);
-        Fp16.FromFloat(v, kv.V + (long)pos0 * kvDim, n * kvDim);
+        Fp16.FromFloat(k, kv.K + (long)slot0 * kvDim, n * kvDim);
+        Fp16.FromFloat(v, kv.V + (long)slot0 * kvDim, n * kvDim);
     }
 }

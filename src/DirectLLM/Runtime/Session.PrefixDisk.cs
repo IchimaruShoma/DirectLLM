@@ -201,9 +201,9 @@ public sealed partial class Session
     }
 
     /// <summary>Whether the live cache can supply prefix [0, <paramref name="p"/>): it holds it, and on a hybrid model
-    /// an anchor sits exactly there.</summary>
+    /// an anchor sits exactly there. Not once a sliding-window layer dropped rows: a file's blocks start at 0.</summary>
     private bool Writable(int p) =>
-        _kv.Length >= p && (!_kv.IsRecurrent || _anchors.Any(a => a.Position == p && a.IsAlive));
+        _kv.Length >= p && _kv.Origin == 0 && (!_kv.IsRecurrent || _anchors.Any(a => a.Position == p && a.IsAlive));
 
     private bool OnDisk(DiskPrefixStore disk, PromptChain prompt, int p) =>
         disk.Has(DiskNodeKind.Extent, prompt.HashAt(p)) &&
@@ -244,11 +244,11 @@ public sealed partial class Session
     /// <summary>A job for a parked state (T3 to T5): its rows up to the restore point where the next prompt of the
     /// conversation likely diverges (the checkpoint before the generation prompt), its anchors, and on a hybrid model
     /// the states at that point as a tail anchor. Null when it holds no restore point of
-    /// <see cref="DiskTierOptions.MinDiskTokens"/> or more.</summary>
+    /// <see cref="DiskTierOptions.MinDiskTokens"/> or more, or dropped the first rows of a sliding-window layer.</summary>
     internal static DiskWriteJob? JobFor(SessionSnapshot s, DiskPrefixStore disk, DiskTriggers trigger, double prefillRate,
         DateTimeOffset notBefore)
     {
-        if (s.Layouts is not { } layouts || s.NoDisk)
+        if (s.Layouts is not { } layouts || s.NoDisk || !s.FromStart)
         {
             return null;
         }

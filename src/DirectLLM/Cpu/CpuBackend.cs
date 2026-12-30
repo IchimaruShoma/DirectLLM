@@ -54,6 +54,9 @@ internal sealed unsafe class CpuBackend : IDisposable
         init => MatMul.Lora = value;
     }
 
+    /// <summary>Positions behind the window that a sliding-window layer keeps (<see cref="KvWindow"/>).</summary>
+    public int WindowReserve { get; init; } = KvWindow.DefaultReserve;
+
     /// <summary>The routing trace the MoE layers write to (debug key route-trace; null: none). The engine owns it.</summary>
     public RouteTraceWriter? RouteTrace { get; init; }
 

@@ -1,8 +1,8 @@
 namespace DirectLLM.Model;
 
 /// <summary>The KV cache of one session: one <see cref="IKvLayer"/> per layer, each created by (and living on the device of)
-/// that layer's attention block, and the token log. Slot i holds position i; <see cref="Length"/> counts valid
-/// positions.
+/// that layer's attention block, and the token log. <see cref="Length"/> counts valid positions; a sliding-window layer may
+/// hold only the last of them (<see cref="KvWindow"/>).
 ///
 /// The token log is the one record of which token sits at each position: <see cref="Tokens"/> is the session's
 /// history, and blocks that look back at earlier tokens (Qwen4's n-gram embedding) read <see cref="History"/>
@@ -34,9 +34,38 @@ internal sealed class KvCache : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(tokens), $"{Length} + {tokens.Length} exceeds the capacity {Capacity}");
         }
+        MakeRoom(tokens.Length);
         Reserve(Length + tokens.Length);
         tokens.CopyTo(_log.AsSpan(Length));
         return _log.AsMemory(Length, tokens.Length);
+    }
+
+    /// <summary>The largest batch every layer always has room for (<see cref="IKvLayer.MaxBatch"/>).</summary>
+    public int MaxBatch => _layers.Length == 0 ? int.MaxValue : _layers.Min(l => l.MaxBatch);
+
+    /// <summary>The first position every layer holds: above 0 once a sliding-window layer dropped rows.</summary>
+    public int Origin => _layers.Length == 0 ? 0 : _layers.Max(l => l.Origin);
+
+    /// <summary>Lets the sliding-window layers drop rows for the next <paramref name="n"/> positions. What they moved is
+    /// submitted at once, also when a later layer fails: a pass whose work cannot be submitted discards it, and the rows of
+    /// a layer whose origin moved would be lost with it.</summary>
+    private void MakeRoom(int n)
+    {
+        int moved = 0;
+        try
+        {
+            for (; moved < _layers.Length; moved++)
+            {
+                _layers[moved].MakeRoom(Length, n);
+            }
+        }
+        finally
+        {
+            for (int i = 0; i < Math.Min(moved + 1, _layers.Length); i++)
+            {
+                _layers[i].CommitRoom();
+            }
+        }
     }
 
     /// <summary>Marks <paramref name="n"/> more positions valid (after a forward batch wrote them), with the ids
@@ -237,7 +266,7 @@ internal sealed class KvCache : IDisposable
         bool resized = false;
         foreach (IKvLayer l in _layers)
         {
-            if (l.Allocated >= 2 * target)
+            if (l.Bytes >= 2 * l.BytesAt(target))
             {
                 try
                 {
@@ -264,7 +293,7 @@ internal sealed class KvCache : IDisposable
     /// that many positions, and per recurrent layer its live state and checkpoints.</summary>
     public long SaveBytes(int length) => _layers.Sum(l => l.IsRecurrent
         ? l.Bytes * (1 + CheckpointRing<object>.MaxCheckpoints) / CheckpointRing<object>.StateCopies
-        : l.Bytes * length / Math.Max(1, l.Allocated));
+        : l.SaveBytes(length));
 
     /// <summary>True when some layer keeps a recurrent state (see <see cref="Truncate"/>).</summary>
     public bool IsRecurrent => _layers.Any(l => l?.IsRecurrent == true);
@@ -276,7 +305,7 @@ internal sealed class KvCache : IDisposable
     /// <summary>Drops positions from <paramref name="length"/> on. A recurrent layer (Qwen3.5's Gated DeltaNet) can
     /// only return to positions it holds a state for, so the cache may keep fewer: <see cref="Length"/> afterwards is
     /// the longest length not above <paramref name="length"/> that every layer can restore (callers re-evaluate the
-    /// tokens from there). Truncating to the current length also rolls recurrent layers back to it after a forward
+    /// tokens from there). So can a sliding-window layer that dropped the rows a shorter length needs. Truncating to the current length also rolls recurrent layers back to it after a forward
     /// pass that failed part-way (it may have advanced some of them past <see cref="Length"/>).</summary>
     public void Truncate(int length)
     {
@@ -377,8 +406,12 @@ internal sealed class KvCache : IDisposable
                 $"fit one of {_layers.Length} layers from {FirstLayer}, {Capacity} positions");
         }
         // Not Clear(): a GPU layer would record the zeroing of its state in the open list, before which no upload may
-        // run. Each layer's Load replaces its whole state.
+        // run. Each layer's Load replaces its whole state; the others drop their rows, so Reserve counts from 0.
         Length = 0;
+        foreach (IKvLayer l in _layers.Where(l => l.Origin > 0))
+        {
+            l.Truncate(0);
+        }
         Reserve(state.Length);
         for (int i = 0; i < _layers.Length; i++)
         {

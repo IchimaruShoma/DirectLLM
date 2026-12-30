@@ -166,20 +166,20 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
         }
     }
 
-    public IKvLayer CreateKvLayer(int capacity) => new CpuKvLayer(capacity, _b.Config.KvDim);
+    public IKvLayer CreateKvLayer(int capacity) => 
+        new CpuKvLayer(capacity, _b.Config.KvDim, new KvWindow(capacity, _b.Config.WindowOf(Layer), _b.WindowReserve));
 
     public void Forward(float* input, int n, float* output, bool accumulate, float* residual, in BlockContext ctx)
     {
         ModelConfig c = _b.Config;
-        CpuKvLayer kv = KvFor(ctx, n);
-        int pos0 = ctx.Pos0;
+        (CpuKvLayer kv, int slot0) = KvFor(ctx, n);
         int hd = c.HeadDim, nHead = c.HeadCount, nKv = c.HeadCountKv;
         CpuThreadPool pool = _b.Pool;
         float* q = _b.Scratch("q", (long)n * c.QDim);
         float* k = _b.Scratch("k", (long)n * c.KvDim);
         float* v = _b.Scratch("v", (long)n * c.KvDim);
         float* att = _b.Scratch("att", (long)n * c.QDim);
-        float* scores = _b.Scratch("scores", CpuAttention.ScratchFloats(pool.Threads, kv.Capacity, nHead, nKv));
+        float* scores = _b.Scratch("scores", CpuAttention.ScratchFloats(pool.Threads, kv.Rows, nHead, nKv));
         float* rope = c.HasRope(Layer) ? _b.RopeTable(ctx, n) : null;
         float* gate = null;
 
@@ -197,10 +197,10 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
         CpuProfiler.Stop("attn.qkv", t0);
         t0 = CpuProfiler.Start();
         PrepareHeads(q, k, v, n, rope);
-        CpuAttention.Store(kv, k, v, n, pos0);
+        CpuAttention.Store(kv, k, v, n, slot0);
         CpuProfiler.Stop("attn.rope", t0);
         t0 = CpuProfiler.Start();
-        CpuAttention.Run(pool, kv, q, att, n, pos0, c.WindowOf(Layer), nHead, nKv, hd, scores, groupedDecode: true);
+        CpuAttention.Run(pool, kv, q, att, n, slot0, c.WindowOf(Layer), nHead, nKv, hd, scores, groupedDecode: true);
         CpuProfiler.Stop("attn.core", t0);
         t0 = CpuProfiler.Start();
         if (n == 1)
@@ -221,25 +221,22 @@ internal sealed unsafe class CpuDenseAttention : ICpuKvFillBody
     public void FillKv(float* input, int n, in BlockContext ctx)
     {
         ModelConfig c = _b.Config;
-        CpuKvLayer kv = KvFor(ctx, n);
+        (CpuKvLayer kv, int slot0) = KvFor(ctx, n);
         float* k = _b.Scratch("k", (long)n * c.KvDim);
         float* v = _b.Scratch("v", (long)n * c.KvDim);
         float* rope = c.HasRope(Layer) ? _b.RopeTable(ctx, n) : null;
         long t0 = CpuProfiler.Start();
         CpuBlockUtil.MatMulShared(_b.MatMul, input, n, (_wk, (IntPtr)k), (_wv, (IntPtr)v));
         PrepareHeads(null, k, v, n, rope);
-        CpuAttention.Store(kv, k, v, n, ctx.Pos0);
+        CpuAttention.Store(kv, k, v, n, slot0);
         CpuProfiler.Stop("attn.kv-fill", t0);
     }
 
-    private CpuKvLayer KvFor(in BlockContext ctx, int n)
+    /// <summary>The layer's cache and the batch's first slot in it.</summary>
+    private (CpuKvLayer Kv, int Slot0) KvFor(in BlockContext ctx, int n)
     {
         var kv = (CpuKvLayer)ctx.Kv[Layer];
-        if (ctx.Pos0 + n > kv.Capacity)
-        {
-            throw new InvalidOperationException($"Context overflow: {ctx.Pos0 + n} > {kv.Capacity}");
-        }
-        return kv;
+        return (kv, kv.Slot(ctx.Pos0, n));
     }
 
     /// <summary>The projections' way into the attention, in place: biases, QK norm and RoPE, and the query scale.

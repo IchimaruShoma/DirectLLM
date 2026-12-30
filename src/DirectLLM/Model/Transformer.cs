@@ -142,7 +142,7 @@ internal sealed class Transformer : IDisposable
         {
             throw new ArgumentException("Logits buffer too small", nameof(logits));
         }
-        int done = 0;
+        int done = 0, maxBatch = Math.Min(MaxBatch, kv.MaxBatch);
         using Cpu.CpuThreadPool.CallerPin pin = _cpuPool?.PinCaller() ?? default;
         try
         {
@@ -151,7 +151,7 @@ internal sealed class Transformer : IDisposable
                 ct.ThrowIfCancellationRequested();
                 int left = tokens.Length - done;
                 int subBatches = SubBatchesFor(left, kv, decode, media);
-                int n = subBatches > 1 ? Math.Min(left, subBatches * MaxBatch) : Math.Min(MaxBatch, left);
+                int n = subBatches > 1 ? Math.Min(left, subBatches * MaxBatch) : Math.Min(maxBatch, left);
                 ReadOnlySpan<int> step = tokens.Slice(done, n);
                 int next = Math.Min(MaxBatch, left - n);
                 if (_nextTokens.Length < next)
@@ -259,11 +259,11 @@ internal sealed class Transformer : IDisposable
     /// <summary>Sub-batches the next step of a call with <paramref name="left"/> tokens to go runs layer by layer
     /// (1: one batch, batch-major). Decode steps, caches and prompts with images (the GPU's M-RoPE table is kept per
     /// batch) and calls that fit one batch run batch-major, as does everything when a device cannot hold the
-    /// sub-batches' hidden states.</summary>
+    /// sub-batches' hidden states or the cache their rows (<see cref="KvCache.MaxBatch"/>).</summary>
     private int SubBatchesFor(int left, KvCache kv, bool decode, PromptMedia? media)
     {
         int count = Math.Min(SuperBatchTokens / MaxBatch, (left + MaxBatch - 1) / MaxBatch);
-        if (decode || media is not null || kv.HasMedia || count < 2)
+        if (decode || media is not null || kv.HasMedia || count < 2 || (long)count * MaxBatch > kv.MaxBatch)
         {
             return 1;
         }

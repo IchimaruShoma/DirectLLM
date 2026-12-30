@@ -11,6 +11,9 @@ internal sealed class SessionSnapshot
 {
     private PrefixBlock[]? _blocks;
 
+    /// <summary>The shortest length above 0 every layer can be cut to (<see cref="KvLayerState.MinLength"/>).</summary>
+    private readonly int _minLength;
+
     public SessionSnapshot(KvCacheState main, KvCacheState? draft, int promptLength = 0,
         IReadOnlyList<PrefixAnchor>? anchors = null, KvRowLayout[]? layouts = null)
     {
@@ -22,6 +25,7 @@ internal sealed class SessionSnapshot
         Anchors = anchors?.Where(a => a.Position > 0 && a.Position <= main.Length).OrderBy(a => a.Position).ToArray() ?? [];
         Layouts = layouts;
         RestorePoints = RestorePointsOf(main);
+        _minLength = main.Layers.Length == 0 ? 0 : main.Layers.Max(l => l.MinLength);
     }
 
     /// <summary>The state's prefixes by chained hash (<see cref="PrefixBlocks"/>, with <see cref="Chain"/>): every 256
@@ -78,10 +82,14 @@ internal sealed class SessionSnapshot
     public ulong MediaKey(int slot) => Main.Keys is { } keys ? keys[slot] : 0;
 
     /// <summary>The longest length not above <paramref name="length"/> the state can resume at: a checkpoint, its live
-    /// position, or a live anchor.</summary>
+    /// position, or a live anchor; 0 below what sliding-window layers kept rows for.</summary>
     public int SettledLength(int length)
     {
         length = Math.Clamp(length, 0, Length);
+        if (length < _minLength)
+        {
+            return 0;
+        }
         if (RestorePoints is not { } points)
         {
             return length;
@@ -96,6 +104,9 @@ internal sealed class SessionSnapshot
         }
         return Math.Max(best, AnchorAt(length)?.Position ?? 0);
     }
+
+    /// <summary>Whether every layer has its rows from position 0 on, as the disk tier's blocks need.</summary>
+    public bool FromStart => Main.Layers.All(l => l.Start == 0);
 
     /// <summary>The live anchor at the highest position not above <paramref name="length"/>, or null.</summary>
     public PrefixAnchor? AnchorAt(int length)

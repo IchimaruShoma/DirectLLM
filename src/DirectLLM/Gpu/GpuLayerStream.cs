@@ -301,6 +301,7 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
     {
         var kv = (CpuKvLayer)ctx.Kv[layer];
         int n = hidden.NTokens, pos0 = ctx.Pos0;
+        kv.Slot(pos0, n); // throws unless the host cache holds what the batch reads and has room for its rows
         LoadKv(kv, layer, pos0);
         _blocks[layer].Attention.Run(hidden, ctx with { LayerKv = Kv });
         ulong rows = (ulong)n * _kvRowBytes, from = (ulong)pos0 * _kvRowBytes;
@@ -352,14 +353,16 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
         {
             return;
         }
+        // The host cache may start at a later position (KvWindow); the VRAM one holds every position.
         ulong at = (ulong)from * _kvRowBytes, bytes = (ulong)(pos0 - from) * _kvRowBytes;
-        Stage((nint)kv.K + (nint)at, (long)bytes, (long)bytes, (long)bytes, Kv.K.Slice(at, bytes));
-        Stage((nint)kv.V + (nint)at, (long)bytes, (long)bytes, (long)bytes, Kv.V.Slice(at, bytes));
+        nint host = (nint)(from - kv.Origin) * (nint)_kvRowBytes;
+        Stage((nint)kv.K + host, (long)bytes, (long)bytes, (long)bytes, Kv.K.Slice(at, bytes));
+        Stage((nint)kv.V + host, (long)bytes, (long)bytes, (long)bytes, Kv.V.Slice(at, bytes));
         FlushChunk();
     }
 
     /// <summary>DirectML's cache range starts at a multiple of this many rows.</summary>
-    private const int KvRowStep = 4;
+    private const int KvRowStep = KvWindow.Step;
 
     /// <summary>Queues <paramref name="bytes"/> of host memory, in rows of <paramref name="rowBytes"/> every
     /// <paramref name="stride"/> bytes, for <paramref name="destination"/>, where they are packed, filling the current
@@ -452,7 +455,7 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
         byte* src = KvOut.MappedPointer;
         foreach ((CpuKvLayer kv, int pos0, int n, ulong off) in _pending)
         {
-            ulong rows = (ulong)n * _kvRowBytes, at = (ulong)pos0 * _kvRowBytes;
+            ulong rows = (ulong)n * _kvRowBytes, at = (ulong)kv.Slot(pos0, n) * _kvRowBytes;
             Buffer.MemoryCopy(src + off, (byte*)kv.K + at, (long)rows, (long)rows);
             Buffer.MemoryCopy(src + off + rows, (byte*)kv.V + at, (long)rows, (long)rows);
         }

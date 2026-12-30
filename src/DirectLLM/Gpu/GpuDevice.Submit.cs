@@ -30,6 +30,9 @@ internal sealed unsafe partial class GpuDevice
     /// (uploads, readbacks, isolated lists) also advance the fence but are not counted here.</summary>
     public ulong SubmissionCount => _submissions;
 
+    /// <summary>Tests: whether the submission of this name fails, with the device intact.</summary>
+    internal Predicate<string>? FailSubmitForTest { get; set; }
+
     /// <summary>Whether anything has been recorded into the open list.</summary>
     public bool HasPendingWork => _recorded || _nextQuery > 0;
 
@@ -67,6 +70,10 @@ internal sealed unsafe partial class GpuDevice
             {
                 _list.ResolveQueryData(_queryHeap, QueryType.Timestamp, (uint)frame.QueryBase, (uint)queries,
                     _queryReadback.Resource, (ulong)frame.QueryBase * 8);
+            }
+            if (FailSubmitForTest?.Invoke(what) == true)
+            {
+                throw new SharpGenException(Result.Fail);
             }
             _list.Close();
             Execute(_list, what, ref _openStamp, waited);

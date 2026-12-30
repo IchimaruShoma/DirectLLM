@@ -193,8 +193,8 @@ internal interface IKvFillBlock : IAttentionBlock
     void FillKv(HiddenState hidden, in BlockContext ctx);
 }
 
-/// <summary>KV storage of one layer, owned by the device the layer runs on. Slot i holds position i; the valid
-/// length is kept by <see cref="KvCache"/>, so storage needs no bookkeeping by default.</summary>
+/// <summary>KV storage of one layer, owned by the device the layer runs on. Slot i holds position <see cref="Origin"/>
+/// + i; the valid length is kept by <see cref="KvCache"/>, so storage needs no bookkeeping by default.</summary>
 internal interface IKvLayer : IDisposable
 {
     int Capacity { get; }
@@ -217,8 +217,31 @@ internal interface IKvLayer : IDisposable
     {
     }
 
+    /// <summary>The largest batch the storage always has room for beside what the batch reads (<see cref="KvWindow"/>).</summary>
+    int MaxBatch => int.MaxValue;
+
+    /// <summary>Host bytes <see cref="Save"/> takes for <paramref name="length"/> positions.</summary>
+    long SaveBytes(int length) => Bytes * length / Math.Max(1, Allocated);
+
+    /// <summary>The first position the storage holds: above 0 when a sliding-window layer dropped older rows.</summary>
+    int Origin => 0;
+
+    /// <summary>Makes room for a batch of <paramref name="n"/> tokens at <paramref name="pos0"/>, the length: a
+    /// sliding-window layer drops rows no query reads any more (<see cref="KvWindow"/>). A GPU layer records the move;
+    /// <see cref="CommitRoom"/> submits it. Default: nothing to do.</summary>
+    void MakeRoom(int pos0, int n)
+    {
+    }
+
+    /// <summary>Submits what <see cref="MakeRoom"/> recorded, before anything can discard the open list: the layer already
+    /// reads its rows where the move puts them. When the submission fails, every layer whose move was in it reads them where
+    /// they still are.</summary>
+    void CommitRoom()
+    {
+    }
+
     /// <summary>The longest length not above <paramref name="length"/> this layer can be truncated to. A KV layer can
-    /// return to any length (the default); a recurrent layer only to the positions it holds a state for (its current
+    /// return to any length (the default), one with a sliding window to those whose window it holds; a recurrent layer only to the positions it holds a state for (its current
     /// one, its checkpoints and 0). <see cref="KvCache.Truncate"/> settles on a length every layer can restore.</summary>
     int RestorableLength(int length) => length;
 
