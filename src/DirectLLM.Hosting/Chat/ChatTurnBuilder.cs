@@ -43,9 +43,12 @@ internal static class ChatTurnBuilder
             tools = [];
         }
         template ??= engine.Template;
-        if (tools.Select(ToolName).FirstOrDefault(template.ReplyFraming.ReservedToolNames.Contains) is { } reserved)
+        foreach (string name in tools.Select(ToolName))
         {
-            throw new ChatTurnException($"A tool cannot be named '{reserved}': this model addresses its own messages to that name", "tools");
+            if (template.ReplyFraming.RefuseToolName(name) is { } reason)
+            {
+                throw new ChatTurnException($"A tool cannot be named '{name}': {reason}", "tools");
+            }
         }
 
         long bytes = messages.Sum(m => (long)Encoding.UTF8.GetByteCount(m.Content) + m.Role.Length + 16 +

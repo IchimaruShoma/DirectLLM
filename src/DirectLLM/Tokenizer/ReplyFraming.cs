@@ -16,8 +16,9 @@ internal abstract record ReplyFraming
     /// left the name to the model could as well open an answer.</summary>
     public virtual bool AddressesCalls => false;
 
-    /// <summary>Names that a tool of the turn cannot have: a call of it could not be told from a message.</summary>
-    public virtual IReadOnlyCollection<string> ReservedToolNames => [];
+    /// <summary>Why a tool of the turn cannot be named <paramref name="name"/> (its calls could not be read), or
+    /// null.</summary>
+    public virtual string? RefuseToolName(string name) => null;
 
     /// <summary>The special token of a call that the model may start inside its reasoning, which ends the reasoning; null
     /// for none.</summary>
@@ -156,7 +157,18 @@ internal sealed record ChannelFraming : ReplyFraming
     public required IReadOnlyDictionary<string, ReplyChannel> Recipients { get; init; }
 
     public override bool AddressesCalls => true;
-    public override IReadOnlyCollection<string> ReservedToolNames => [.. Recipients.Keys];
+
+    /// <summary>A longer recipient is not one.</summary>
+    private const int MaxRecipient = 256;
+
+    /// <summary>True if <paramref name="text"/> can be a recipient, or the start of one.</summary>
+    public static bool IsRecipient(ReadOnlySpan<char> text) => text.Length <= MaxRecipient && !text.ContainsAny('\r', '\n', '<');
+
+    public override string? RefuseToolName(string name) =>
+        Recipients.ContainsKey(name) ? "this model addresses its own messages to that name"
+        : string.IsNullOrWhiteSpace(name) || !IsRecipient(name) ? $"this model addresses a tool by a name of one line, without '<', of at most {MaxRecipient} characters"
+        : null;
+
     public override string? ReasoningEnd => MessageEnds.First(e => e != TurnEnd);
 
     /// <summary>What a message to <paramref name="recipient"/> is: any name not in <see cref="Recipients"/> is a tool;
@@ -243,9 +255,6 @@ internal sealed class ChannelCursor(ChannelFraming framing)
         Ended,
     }
 
-    /// <summary>A longer recipient is not one.</summary>
-    private const int MaxRecipient = 256;
-
     private readonly StringBuilder _pending = new();
     private Place _place = Place.Body;
 
@@ -330,6 +339,5 @@ internal sealed class ChannelCursor(ChannelFraming framing)
     /// <summary>True if <paramref name="text"/> is a recipient, or may be the start of one.</summary>
     private bool IsRecipient(string text) =>
         framing.RecipientPrefix.StartsWith(text, StringComparison.Ordinal) ||
-        (text.StartsWith(framing.RecipientPrefix, StringComparison.Ordinal) && text.Length <= framing.RecipientPrefix.Length + MaxRecipient &&
-         !text.AsSpan().ContainsAny('\n', '<'));
+        (text.StartsWith(framing.RecipientPrefix, StringComparison.Ordinal) && ChannelFraming.IsRecipient(text.AsSpan(framing.RecipientPrefix.Length)));
 }

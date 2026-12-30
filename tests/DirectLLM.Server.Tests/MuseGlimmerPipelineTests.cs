@@ -97,12 +97,15 @@ public class MuseGlimmerPipelineTests
             Engine.Tokenizer.Decode(next));
     }
 
-    /// <summary>A message to <c>user</c> is an answer, so no tool can have that name. Tools the model is not told about do
-    /// not matter, nor do other families.</summary>
+    /// <summary>A message to <c>user</c> is an answer, so no tool can have that name, nor one that no header can hold.
+    /// Tools the model is not told about do not matter, nor do other families.</summary>
     [Theory]
     [InlineData("user")]
     [InlineData("self")]
     [InlineData("commentary")]
+    [InlineData("a<b")]
+    [InlineData("a\nb")]
+    [InlineData(" ")]
     public void ToolsCannotTakeTheModelsRecipients(string name)
     {
         JsonNode tool = new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = name } };
@@ -112,6 +115,20 @@ public class MuseGlimmerPipelineTests
         Assert.Contains($"'{name}'", e.Message);
         Build(turn with { Choice = new ToolChoice(ToolChoiceMode.None) });
         ChatTurnBuilder.Build(turn, TinyModel.Qwen3, template: ChatTemplate.For(ChatTemplateKind.Qwen3));
+    }
+
+    /// <summary>The longest name a tool can have is still read as one.</summary>
+    [Fact]
+    public async Task TheLongestToolName()
+    {
+        ChatTurn Turn(string name) => new()
+        {
+            Messages = [Question], Tools = [new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = name } }],
+        };
+        string longest = new('x', 256);
+        (ChatReply reply, _) = await Run(Turn(longest), $" to={longest}<|message|><atem:function_calls>\n<atem:invoke name=\"{longest}\">\n</atem:invoke>\n</atem:function_calls>");
+        Assert.Equal(longest, Assert.Single(reply.ToolCalls).Name);
+        Assert.Equal("tools", Assert.Throws<ChatTurnException>(() => Build(Turn(longest + "x"))).Field);
     }
 
     /// <summary>A named call is written after the reasoning, or in place of the header of an answer.</summary>
