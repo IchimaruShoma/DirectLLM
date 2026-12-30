@@ -53,7 +53,7 @@ Entries keep the option names of their time where they quote a measurement.
 - [Predication cannot pay for the decode route wait](#predication-cannot-pay-for-the-decode-route-wait)
 - [Decode readback: no copies beats fewer copies](#decode-readback-no-copies-beats-fewer-copies)
 - [KV cache grows on demand](#kv-cache-grows-on-demand)
-- [A dense plan takes its KV at once](#a-dense-plan-takes-its-kv-at-once)
+- [A full card takes its KV at once](#a-full-card-takes-its-kv-at-once)
 - [Qwen4 decode past 2K follows the expert cache](#qwen4-decode-past-2k-follows-the-expert-cache)
 - [Long prefill of Qwen4](#long-prefill-of-qwen4)
 - [Dropped for Qwen3.5 and Qwen4: chunked DeltaNet, tiered KV, fused prefill mixers](#dropped-for-qwen35-and-qwen4-chunked-deltanet-tiered-kv-fused-prefill-mixers)
@@ -82,7 +82,9 @@ Entries keep the option names of their time where they quote a measurement.
 - [Weights in buffers of 64 MiB, the largest first](#weights-in-buffers-of-64-mib-the-largest-first)
 - [Muse Glimmer 30B on a 16 GB card](#muse-glimmer-30b-on-a-16-gb-card)
 - [Output head beside CPU layers: the estimates decide](#output-head-beside-cpu-layers-the-estimates-decide)
+- [The budget share is 95%](#the-budget-share-is-95)
 - [A load that runs out of VRAM is planned smaller](#a-load-that-runs-out-of-vram-is-planned-smaller)
+- [No output head split between GPU and CPU](#no-output-head-split-between-gpu-and-cpu)
 - [Attention queries stay in fp32](#attention-queries-stay-in-fp32)
 - [Prefill stream: the family's own blocks, in parts of 16 MiB](#prefill-stream-the-familys-own-blocks-in-parts-of-16-mib)
 - [Sliding-window KV: only the window's rows](#sliding-window-kv-only-the-windows-rows)
@@ -1178,7 +1180,7 @@ dotnet run -c Release --project tools/GpuBench -- readback --json readback.json 
 ```
 
 ## KV cache grows on demand
-**Decision (2026-12-12).** A GPU KV layer starts with 4096 positions and grows before the forward pass that needs it, in steps of 4096, one layer at a time, waiting until each layer's old buffers are gone (since 2026-12-22 in place, in tiled buffers: [KV cache in tiled buffers](#kv-cache-in-tiled-buffers); since 2026-12-31 only where an expert cache uses the room meanwhile: [A dense plan takes its KV at once](#a-dense-plan-takes-its-kv-at-once)). The plan decides everything with the full context's KV and lends a slot cache the VRAM in between; a growing KV takes cache pages back through the memory governor and a shrinking one returns them ([design.md](design.md#planner-and-calibration)).
+**Decision (2026-12-12).** A GPU KV layer starts with 4096 positions and grows before the forward pass that needs it, in steps of 4096, one layer at a time, waiting until each layer's old buffers are gone (since 2026-12-22 in place, in tiled buffers: [KV cache in tiled buffers](#kv-cache-in-tiled-buffers); since 2026-12-31 not in a full card: [A full card takes its KV at once](#a-full-card-takes-its-kv-at-once)). The plan decides everything with the full context's KV and lends a slot cache the VRAM in between; a growing KV takes cache pages back through the memory governor and a shrinking one returns them ([design.md](design.md#planner-and-calibration)).
 
 **Why.** With KV allocated for the whole context, Qwen4-35B-A3B's 128K context cost about 1000 expert slots from the first token, and a short chat was estimated 17% slower than at 4096 (42.1 → 35.0 tok/s).
 
@@ -1192,12 +1194,14 @@ Reserved tiled buffers or pages bound as separate buffers were weighed; whole bu
 
 **What would change it.** Growth stalls visible in decode, or a model whose KV is large against the card.
 
-## A dense plan takes its KV at once
-**Decision (2026-12-31).** Where no expert cache borrows the KV's VRAM (`PlacementPlan.KvLendsToCache` is false), a new session's KV cache, and its MTP layer's, take the whole planned context when the session is created (`KvCache.HoldCapacity`) and keep it when the conversation is cleared. It applies to as many sessions as the plan counts. Another session, or one whose full KV does not fit at that moment, starts at 4096 positions and grows as before. The budget check of a growth (`GpuBackend.CheckKvBudget`) is as strict as it was.
+## A full card takes its KV at once
+**Decision (2026-12-31).** Where no expert cache borrows the KV's VRAM and the plan leaves less than 1 GiB of the usable VRAM (`PlacementPlan.KvHeldFromStart`, `PlacementSolver.KvHoldSpareBytes`), a new session's KV cache, and its MTP layer's, take the whole planned context when the session is created (`KvCache.HoldCapacity`) and keep it when the conversation is cleared. It applies to as many sessions as the plan counts. Another session, or one whose full KV does not fit at that moment, starts at 4096 positions and grows as before, and so does every session of a plan with more to spare. The budget check of a growth (`GpuBackend.CheckKvBudget`) is as strict as it was.
 
-**Why.** The plan sets this VRAM aside and nothing else uses it, so growing saved nothing. But the DXGI budget falls when other programs take VRAM, and a growth past it is refused: a conversation the plan had room for ended with an error at 4096 tokens ([The budget share is 95%](#the-budget-share-is-95)).
+**Why.** The DXGI budget falls when other programs take VRAM, and a growth past it is refused: in a full card a conversation the plan had room for ended with an error at 4096 tokens once another program took 256 MiB ([The budget share is 95%](#the-budget-share-is-95)). Growing does have a use there without an expert cache: the VRAM is free for other programs until the conversation needs it. In a full card that is a few hundred MiB which they could not keep without ending the reply. With room to spare it is gigabytes, and the risk is small: Qwen3-8B at `-c 32768` has 576 MiB of KV at the start and 4608 with the context full, with 5.4 GiB of usable VRAM left beside that.
 
-**What would change it.** Another user of that VRAM in dense plans, which would have to give it back like the expert cache.
+**Evidence** (RX 6800, `ctxbench`): in a full card, the runs beside 256 and 512 MiB in the section on the budget share. With speculation on and the draft head on the GPU, only Qwen3.5-0.8B could be measured (`-c 32768`, 13.4 GiB taken at 3K tokens, 1 run each): held at `--vram-limit 1900M`, usage stayed at 1.6 GiB from the start; growing, it went from 1.2 to 1.6 GiB; decode 305-346 and 303-349 tok/s. The budget of so small a process stayed at 13 GiB, so the growing run was not refused: the pair shows what the draft head's KV reserves, not that it needs to.
+
+**What would change it.** A growth refused in a plan with more than 1 GiB to spare.
 
 ## Qwen4 decode past 2K follows the expert cache
 **Decision (2026-12-10).** Qwen4's decode at long context is a matter for the expert cache, not for attention: QSA reads at most 2051 rows per layer.
@@ -1884,9 +1888,9 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 **What would change it.** An estimate of a speculative step for partial offloads, which would let the choice count the drafts.
 
 ## The budget share is 95%
-**Decision (2026-12-31).** A plan fills up to 95% of the free DXGI budget where the physically free VRAM bounds it too and demoted memory can be read after the load, else 92% as before. A load above 92% whose weights land in system memory is planned once more at 92%. The debug key `vram-budget-share` sets another share.
+**Decision (2026-12-31).** A plan fills up to 95% of the free DXGI budget where the physically free VRAM bounds it too and demoted memory can be read after the load, else 92% as before. A load above 92% whose weights land in system memory is planned once more at 92%, and the engine keeps that share for its later builds (layer rebuild, device loss). `dllm recommend` plans with the same share. The debug key `vram-budget-share` sets another one.
 
-**Why.** On an idle RX 6800 the physically free bound then rules (14,736 MiB usable instead of 14,311) and Muse Glimmer Q4_K fits whole, 47% faster at 8K and 23% at 4K. A first round the same day kept 92%: the KV cache started at 4096 tokens, and at 95% a program that took 256 MiB before the conversation passed them lowered the budget below what the growth needed, which ended the reply with an error. Since then [a dense plan takes its KV at once](#a-dense-plan-takes-its-kv-at-once).
+**Why.** On an idle RX 6800 the physically free bound then rules (14,736 MiB usable instead of 14,311) and Muse Glimmer Q4_K fits whole at 4K and 8K, 23% and 47% faster, and at 16K by under 42 MiB. Longer contexts keep more layers or the head on the GPU. A first round the same day kept 92%: the KV cache started at 4096 tokens, and at 95% a program that took 256 MiB before the conversation passed them lowered the budget below what the growth needed, which ended the reply with an error. Since then [a full card takes its KV at once](#a-full-card-takes-its-kv-at-once).
 
 **Evidence** (`ctxbench`, 200 tokens per point, `--speculative off`, system otherwise idle; a second process takes VRAM in 64 MiB buffers at 3K tokens and holds it):
 
@@ -1896,21 +1900,32 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 | 8K: layers; at 128 / 7800 keys, nothing taken (3 loads) | 50; 18.7 / 17.7 | 52; 27.5 / 26.1 |
 | 8K, 256 MiB taken, 3400-7800 keys (3 loads) | | 25.9-26.0 |
 | 8K, 512 MiB taken (1 load) | 17.7-18.0 | 25.9-26.1 |
+| 8K, 768 MiB taken, 4K-5K keys (1 load) | 17.8 | 19.1, 189 MiB demoted |
 | 8K, 1 GiB taken (1 load at 92%, 2 at 95%) | 17.7-18.0 | **12.0-14.1**, 429-475 MiB demoted |
 | 16K, 512 MiB taken, 3400-14K keys, whole model (1 load) | | 25.7-26.0 |
 | 16K, the same, 51 layers (3 loads) | | 20.1-21.2 |
+| 32K, at 128 / 2K keys (2 loads) | 17.2 / 16.8 | 21.7 / 21.3 |
+| 64K, at 128 / 2K keys (1 load) | 15.0 / 14.7 | 17.2 / 16.8 |
 
-- Except beside 1 GiB nothing was demoted at any sample, also with our usage 461 MiB over the budget. Beside 1 GiB the 92% plan had 166 MiB physically free: that is where the larger share costs speed. Once the other program gave the memory back, nothing was demoted at the next point and decode was at 25.9 tok/s again after one more.
+- Up to 512 MiB taken nothing was demoted at any sample, also with our usage 461 MiB over the budget. Beside 768 MiB the 95% plan had weights demoted and was still the faster one; beside 1 GiB it was the slower one, while the 92% plan had 166 MiB physically free. So the larger share starts to cost speed between 768 MiB and 1 GiB. Once the other program gave the memory back, nothing was demoted at the next point and decode was at 25.9 tok/s again after one more.
 - At 16K the whole model fits by less than 42 MiB: when the desktop held 815 MiB instead of 773 the plan had 51 layers.
+- The rows at 768 MiB, 32K and 64K are of commit 3c26ab91.
 - Five more loads at 8K: whole each time, 27.2-27.4 tok/s, nothing demoted.
 - `bench.ps1`, 3 runs alternating, 95% against 92%: Qwen3-8B decode -0.2%, prefill +0.2%; Qwen3-30B-A3B +3.9% and 0.0% (4201 expert slots instead of 4056 at 16K); Qwen4-35B-A3B -0.3% and +0.3% (3346 instead of 3202). The MoE models grew past 4096 tokens beside 512 MiB with nothing demoted (1 load each). Qwen4's greedy text differs between the shares, since other experts miss and run on the CPU; with `decode-miss=upload` it is the same.
 
 **What would change it.** Programs that commonly take 1 GiB or more after the load, or a card where the weights are demoted with the physical margin kept.
 
 ## A load that runs out of VRAM is planned smaller
-**Decision (2026-12-30).** After a load runs out of video memory, every retry must plan fewer bytes than the build that failed (`ModelBuilder.PlanBelow`); steps that do not are skipped without building. A retry with fewer layers keeps a head that was on the CPU there. The layer rebuild compares placements by their bytes (`PlacementPlan.PlacedBytes`), not by their layer count.
+**Decision (2026-12-30).** After a load runs out of video memory, every retry must plan fewer bytes than the build that failed (`ModelBuilder.PlanBelow`); steps that do not are skipped without building. The exception is the retry of a demoted load at [the smaller budget share](#the-budget-share-is-95): when more VRAM is free by then, it may hold as much again (2026-12-31). A retry with fewer layers keeps a head that was on the CPU there. The layer rebuild compares placements by their bytes (`PlacementPlan.PlacedBytes`), not by their layer count.
 
 **Why.** What one step gives up can make room for something else: fewer layers for the head, or for the prefill stream. Such a plan asks for as much as the one that failed. And since the head can replace layers, 4 layers with it may take more than 9 without.
+
+## No output head split between GPU and CPU
+**Decision (2026-12-31).** The output head stays on one device. A head split by rows between the GPU and the CPU was built behind a debug key (branch `split-output-head`, 4608f757, not merged) and dropped before any run on a GPU.
+
+**Why.** It was meant for Muse Glimmer Q4_K, whose head the 92% plan put on the CPU at 32K. At [95%](#the-budget-share-is-95) the head is on the GPU up to 48K and on the CPU at 64K. What is left is an estimated 6-9% of a token at 32K and above, and only with a smaller KV reserve. None of it was measured.
+
+**What would change it.** A model that people run with its head on the CPU, where the split's rows fit in the VRAM the layers leave.
 
 ## Attention queries stay in fp32
 **Decision (2026-12-30).** Q is no longer rounded to fp16 for small batches, on either device and in every family. Only DirectML's attention takes it in fp16.
@@ -1987,9 +2002,9 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 ## Muse Glimmer in the catalog: ranked below Qwen4
 **Decision (2026-12-30).** The catalog has the publisher's Q4_K (14.6 GiB, rank 95) and a Q8_0 (27.6 GiB, rank 94), below the Qwen4-35B-A3B files and above Qwen3.5-35B-A3B.
 
-**Why.** It is a dense 30B: every token reads all the weights, so it is only fast where it fits in VRAM, while Qwen4-35B-A3B reads its few active experts. `dllm recommend` on the RX 6800 with 32 GB RAM estimates 25 tok/s for the Q4_K (22 measured with one layer on the CPU at a 4K context) and 2.2 for the Q8_0, against 44 for Qwen4-35B-A3B Q4_K_M, which it picks.
+**Why.** It is a dense 30B: every token reads all the weights, so it is only fast where it fits in VRAM, while Qwen4-35B-A3B reads its few active experts. `dllm recommend` on the RX 6800 with 32 GB RAM estimates 25 tok/s for the Q4_K (26-27 measured at a 4K context, whole on the GPU) and 2.2 for the Q8_0, against 45 for Qwen4-35B-A3B Q4_K_M, which it picks.
 
-**Evidence.** Plans for 19 combinations of VRAM and RAM never pick Muse Glimmer. The Q4_K's estimates: 1.6 tok/s on the CPU, 3.2 on an 8 GB card, 5.8 on 12 GB, 22-23 from 16 GB; the first two are below the 5 tok/s floor (`RecommenderTests`). For agents it is slow or unfit: `--context auto:64K` on the RX 6800 gives 32K at about 10 tok/s, with 4 layers on the CPU.
+**Evidence.** Plans for 19 combinations of VRAM and RAM never pick Muse Glimmer. The Q4_K's estimates: 1.6 tok/s on the CPU, 3.2 on an 8 GB card, 5.8 on 12 GB, 22-23 from 16 GB; the first two are below the 5 tok/s floor (`RecommenderTests`). For agents it is slow or unfit: `--context auto:64K` on the RX 6800 gives 32K at about 21 tok/s, with one layer on the CPU.
 
 **What would change it.** Measured quality against Qwen4, or a faster plan at long context.
 
