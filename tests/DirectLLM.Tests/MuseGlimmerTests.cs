@@ -215,8 +215,8 @@ public class MuseGlimmerTests(ITestOutputHelper output)
     }
 
     /// <summary>llama.cpp's log-probs for 8 chunks of 256 tokens.</summary>
-    internal static LlamaLogitsFile Reference(string model) => new(ParityTests.ReferenceFile(SyntheticModels.All[model](), 256, 8,
-        directory: SyntheticModels.Directory));
+    internal static LlamaLogitsFile Reference(string model) =>
+        new(ParityTests.ReferenceFile(SyntheticModels.All[model](), 256, 8, byContent: true));
 
     /// <summary>The bounds follow llama.cpp against itself (flash attention off, batches of 1 and 7). With Q4_K weights
     /// both engines round the activations to int8, and it is at a mean KL of 6e-4 to 9e-4, a

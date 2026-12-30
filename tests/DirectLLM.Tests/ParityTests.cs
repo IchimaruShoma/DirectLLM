@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using DirectLLM.Runtime;
 using Xunit.Abstractions;
 
@@ -15,40 +16,43 @@ public class ParityTests(ITestOutputHelper output)
 
     /// <summary>Serialized: CPU and GPU parity tests may ask for the same file concurrently. <paramref name="lora"/>:
     /// llama.cpp's <c>--lora-scaled</c> adapters (run from the adapter's folder, as llama.cpp splits FILE:SCALE at
-    /// every colon and a drive letter would break it). <paramref name="directory"/>: where the file goes instead of the
-    /// cache (a synthetic model's own folder, which the test process deletes).</summary>
+    /// every colon and a drive letter would break it). <paramref name="byContent"/>: for a synthetic model, which every
+    /// test process writes anew: the file is found by the bytes of the model and the text and by llama.cpp's build.</summary>
     internal static string ReferenceFile(string model, int ctx, int chunks, string? corpus = null,
-        IReadOnlyList<(string Path, float Scale)>? lora = null, string? directory = null)
+        IReadOnlyList<(string Path, float Scale)>? lora = null, bool byContent = false)
     {
         lock (ReferenceLock)
         {
-            return ReferenceFileLocked(model, ctx, chunks, corpus, lora ?? [], directory);
+            return ReferenceFileLocked(model, ctx, chunks, corpus, lora ?? [], byContent);
         }
     }
 
     private static string ReferenceFileLocked(string model, int ctx, int chunks, string? corpus,
-        IReadOnlyList<(string Path, float Scale)> lora, string? directory)
+        IReadOnlyList<(string Path, float Scale)> lora, bool byContent)
     {
         string perplexity = TestModels.RequireTool("llama-perplexity.exe");
         corpus ??= TestModels.DataFile("parity_corpus.txt"); // excerpt of the llama.cpp README
-        string dir = directory ?? Environment.GetEnvironmentVariable("DLLM_PARITY_DIR") ??
+        string dir = Environment.GetEnvironmentVariable("DLLM_PARITY_DIR") ??
             Path.Combine(Path.GetTempPath(), "dllm-parity");
         Directory.CreateDirectory(dir);
         // The model's size and write time in the key: a regenerated model (tools\gen-test-models.ps1) gets new references.
         var m = new FileInfo(model);
         string adapters = string.Concat(lora.Select(l =>
             $"-lora-{Path.GetFileNameWithoutExtension(l.Path)}-{new FileInfo(l.Path).Length:x}-{l.Scale.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
-        string file = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(model)}-{m.Length:x}-{m.LastWriteTimeUtc.Ticks:x}" +
+        string version = byContent ? $"{ContentHash(model, corpus)}-{LlamaBuild(perplexity)}" : $"{m.Length:x}-{m.LastWriteTimeUtc.Ticks:x}";
+        string file = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(model)}-{version}" +
             $"-c{ctx}-n{chunks}-{new FileInfo(corpus).Length}{adapters}.bin");
         if (!File.Exists(file))
         {
+            // Two test processes may write a synthetic model's file at once.
+            string temp = byContent ? $"{file}.{Environment.ProcessId}.tmp" : file + ".tmp";
             var psi = new ProcessStartInfo(perplexity)
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
             };
-            foreach (string a in new[] { "-m", model, "-f", corpus, "-c", ctx.ToString(), "-b", ctx.ToString(), "--chunks", chunks.ToString(), "--kl-divergence-base", file + ".tmp" })
+            foreach (string a in new[] { "-m", model, "-f", corpus, "-c", ctx.ToString(), "-b", ctx.ToString(), "--chunks", chunks.ToString(), "--kl-divergence-base", temp })
             {
                 psi.ArgumentList.Add(a);
             }
@@ -67,11 +71,29 @@ public class ParityTests(ITestOutputHelper output)
             p.WaitForExit();
             Assert.True(p.ExitCode == 0, $"llama-perplexity failed: {err.Result}");
             // Too short a text: it writes the header, logs an error and still exits with 0.
-            Assert.True(new FileInfo(file + ".tmp").Length > 16, $"llama-perplexity wrote no logits: {err.Result}");
-            File.Move(file + ".tmp", file, overwrite: true);
+            Assert.True(new FileInfo(temp).Length > 16, $"llama-perplexity wrote no logits: {err.Result}");
+            try
+            {
+                File.Move(temp, file, overwrite: !byContent);
+            }
+            catch (IOException) when (byContent && File.Exists(file))
+            {
+                File.Delete(temp); // the other process was faster
+            }
         }
         return file;
     }
+
+    private static string ContentHash(params string[] paths) =>
+        string.Join("-", paths.Select(path =>
+        {
+            using FileStream f = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(f))[..16];
+        }));
+
+    /// <summary>When the newest of llama.cpp's binaries was written: a new build gets new references.</summary>
+    private static string LlamaBuild(string tool) => Directory.EnumerateFiles(Path.GetDirectoryName(tool)!)
+        .Where(f => Path.GetExtension(f) is ".dll" or ".exe").Max(File.GetLastWriteTimeUtc).Ticks.ToString("x");
 
     internal static ParityReport Run(ITestOutputHelper output, string model, int ctx, int chunks,
         ComputeDevice backend = ComputeDevice.Cpu, int gpuLayers = -1, Func<EngineOptions, EngineOptions>? configure = null,
