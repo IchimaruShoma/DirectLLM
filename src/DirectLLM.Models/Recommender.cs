@@ -72,7 +72,7 @@ internal sealed record MachineSurvey
                     device = null; // plan for the CPU
                 }
             }
-            HardwareInfo hw = HardwareInfo.Probe(device, threads, folder, kmt: false);
+            HardwareInfo hw = HardwareInfo.Probe(device, threads, folder);
             return new MachineSurvey
             {
                 Hardware = Recommender.Steady(hw),
