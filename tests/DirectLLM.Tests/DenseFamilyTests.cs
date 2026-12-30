@@ -49,11 +49,15 @@ public class DenseFamilyTests(ITestOutputHelper output)
     /// although the int8 GEMMs bring its mean KL against llama.cpp from 9e-3 to 6e-3.</summary>
     private static float MaxGap(string model) => model == "granite42" ? 2f : 0.75f;
 
+    /// <summary>Tokens Granite must share with llama.cpp on the GPU before it may leave the text at more than a near-tie:
+    /// it leaves at token 28, with a gap of 1.2 to 1.6, and was seen to leave at 11 before.</summary>
+    private const int GraniteGpuMinSame = 11;
+
     /// <summary>Greedy generation against llama-simple's text. Its tokens must be our top tokens or within
     /// <see cref="MaxGap"/> of them, both in one prompt batch and in decode steps; generation must give the top tokens of
     /// the decode steps, and the first one that is not llama.cpp's must be a near-tie (<see cref="Tie"/>) in the logits it
     /// was picked from. Granite's distance from llama.cpp on the GPU leaves no smaller bound there than its
-    /// <see cref="MaxGap"/>.</summary>
+    /// <see cref="MaxGap"/>, but only from token <see cref="GraniteGpuMinSame"/> on.</summary>
     internal static void CheckGreedy(ITestOutputHelper output, string model, ComputeDevice device)
     {
         using Engine engine = Engine.Load(TestModels.Require(Path(model)),
@@ -64,13 +68,14 @@ public class DenseFamilyTests(ITestOutputHelper output)
         List<int> prompt = tok.Encode(Prompt, addBos: tok.AddBos);
         List<int> reference = tok.Encode(Prompt + LlamaSimpleReference(model), addBos: tok.AddBos);
         CheckGreedy(output, engine, prompt, reference, MaxGap(model),
-            model == "granite42" && device == ComputeDevice.Gpu ? MaxGap(model) : Tie);
+            model == "granite42" && device == ComputeDevice.Gpu ? GraniteGpuMinSame : int.MaxValue);
     }
 
     /// <summary>The check on token ids: <paramref name="reference"/> is <paramref name="prompt"/> and llama.cpp's greedy
-    /// continuation.</summary>
+    /// continuation. Generation may leave it at a near-tie, or from token <paramref name="minSame"/> on within
+    /// <paramref name="maxGap"/>.</summary>
     internal static void CheckGreedy(ITestOutputHelper output, Engine engine, List<int> prompt, List<int> reference,
-        float maxGap, float maxDivergence = Tie)
+        float maxGap, int minSame = int.MaxValue)
     {
         BpeTokenizer tok = engine.Tokenizer;
         Assert.Equal(prompt, reference.Take(prompt.Count));
@@ -108,7 +113,7 @@ public class DenseFamilyTests(ITestOutputHelper output)
         int same = tops.Select((t, i) => t.Top == reference[prompt.Count + i]).TakeWhile(s => s).Count();
         output.WriteLine($"decode: largest gap {tops.Max(t => t.Gap):F2}; {same} of {count} tokens as llama-simple" +
             (same < count ? $", then a gap of {tops[same].Gap:F2}" : ""));
-        Assert.True(same == count || tops[same].Gap < maxDivergence,
+        Assert.True(same == count || tops[same].Gap < Tie || same >= minSame, // Against held the gap to maxGap
             $"diverges from llama-simple at token {same}, where its token is {(same < count ? tops[same].Gap : 0):F2} below ours");
 
         // Up to there generation has read the same tokens, so it picks the same ones.

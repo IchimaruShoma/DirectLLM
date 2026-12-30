@@ -49,6 +49,14 @@ public class MuseGlimmerTests(ITestOutputHelper output)
         Assert.Equal(new AttentionStyle(QkNorm: true, Bias: false, Interleaved: true, SeparateGate: true), c.Attention);
     }
 
+    /// <summary>The window the tests of the grouped model read from its config.</summary>
+    [Fact]
+    public void ReadsTheGroupedModelsWindow()
+    {
+        using GgufFile f = GgufFile.Open(SyntheticModels.All["muse-glimmer-grouped"]());
+        Assert.Equal(48, ModelArchitectures.ReadConfig(f).SlidingWindow);
+    }
+
     /// <summary>The sliding layers are the only ones that rotate, so rope.freq_base_swa wins over rope.freq_base.</summary>
     [Fact]
     public void TakesTheSlidingLayersRopeBase()

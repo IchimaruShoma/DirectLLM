@@ -321,8 +321,16 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
         ParityReport r = LogitsParity.Compare(engine, expected, chunks);
         output.WriteLine($"{model}, batches of {batch}, {engine.DeviceSummary}, {path}: {r}");
         // DirectML computes the attention in fp16.
-        (path == Dml ? new ParityBounds(MinTop1: 0.995, MaxMeanKl: 4e-5, MaxMedianKl: 5e-6) : MuseGlimmerTests.Bounds(reference))
-            .Check(r);
+        ParityBounds bounds = path == Dml
+            ? new ParityBounds(MinTop1: 0.995, MaxMeanKl: 4e-5, MaxMedianKl: 5e-6)
+            : MuseGlimmerTests.Bounds(reference);
+        if (path == StreamTiles)
+        {
+            // Two chunks score 254 positions, so 0.999 would allow no flipped near-tie: allow two. The KL limits stay
+            // and find the faults: a query scale off by 0.3% gives a mean KL of 7e-6 there and flips nothing.
+            bounds = bounds with { MinTop1 = Math.Min(bounds.MinTop1, 0.992) };
+        }
+        bounds.Check(r);
         if (path is Stream or StreamTiles)
         {
             // Every batch but one of a single token (256 = 36 x 7 + 4 has none).

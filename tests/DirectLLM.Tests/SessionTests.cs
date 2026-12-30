@@ -110,7 +110,8 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
         Assert.True(d.MaxAbs < Fixture.Tolerance, $"{what} {d} (tolerance {Fixture.Tolerance})");
     }
 
-    /// <summary>Bit for bit: for two sessions that evaluated the same tokens in the same kinds of batches.</summary>
+    /// <summary>Bit for bit: for two sessions that evaluated the same tokens in the same kinds of batches. The logits
+    /// must be finite: two sessions that both give NaN compare equal.</summary>
     private static void AssertSame(float[] expected, float[] actual, string what)
     {
         if (!expected.AsSpan().SequenceEqual(actual))
@@ -119,6 +120,7 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
             d.Add(expected, actual);
             Assert.Fail($"{what} differs: {d}");
         }
+        Assert.True(Array.TrueForAll(actual, float.IsFinite), $"{what}: the logits are not finite");
     }
 
     /// <summary>Evaluates a prompt and then <paramref name="reply"/> one decode step at a time, which gives the bits of
@@ -265,7 +267,8 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
 
     /// <summary>A prompt of six batches keeps only the newest checkpoints: a rewind into the first batches goes back to
     /// the oldest one left at or before the common prefix, or to 0. That is a batch end, so a fresh evaluation runs the
-    /// same batches and gives the same bits.</summary>
+    /// same batches and gives the same bits. In super-batches it may group those batches otherwise, which changes the
+    /// order of the layers but no batch's rows or kernels (<see cref="SuperBatchGpuTests"/>).</summary>
     [SkippableFact]
     public void RewindPastEvictedCheckpointsFallsBack()
     {
