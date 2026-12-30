@@ -463,6 +463,38 @@ The larger mean of `lanes8` after " and" came back on 48 other prompts (0.194 ag
 
 The tests now compare a continued session bit for bit with a replay of the same tokens. A stale state in a single layer fails them; it moves the logits by a KL of only 5.4e-2, less than rounding can.
 
+### Resumed prompts against fresh ones on Qwen4-35B
+
+`SyncResumesFromACheckpoint` compared one position of a resumed prompt with a fresh one (limit: KL 0.05). It failed with 0.0531 once queries stayed in fp32 at every batch size (0.0187 before). There was no fault: that commit made resumed prompts agree better, and this position is one of the 4% above 0.05 (2026-12-30).
+
+256 prompts (8 texts: English, Chinese and Japanese prose, C#, Python; resumed at 24, 50, 94 and 160 tokens, 5 to 80 tokens evaluated after that; half of them end in an out-of-place token), the shared test engine in batches of 64. "Before" rounded the queries of batches under 64 tokens to fp16:
+
+| KL | Queries | Mean | Median | p95 | p99 | Over 0.05 | Top-1 |
+|---|---|---|---|---|---|---|---|
+| resumed against fresh | before | 1.51e-2 | 8.2e-4 | 6.8e-2 | 0.15 | 7.8% | 94.5% |
+| | fp32 | 8.3e-3 | 1.9e-4 | 4.9e-2 | 0.13 | 4.3% | 97.7% |
+| fresh against fp32 GEMMs | before | 4.15e-2 | 1.7e-2 | 0.16 | 0.35 | 27.3% | 92.6% |
+| | fp32 | 4.68e-2 | 1.5e-2 | 0.17 | 0.52 | 23.4% | 90.6% |
+| resumed against fp32 GEMMs | before | 4.43e-2 | 1.6e-2 | 0.18 | 0.40 | 29.3% | 94.5% |
+| | fp32 | 4.53e-2 | 1.6e-2 | 0.20 | 0.54 | 24.6% | 89.5% |
+| llama.cpp, c3072 in batches of 48 (1535 positions) | before | 2.32e-2 | 1.5e-5 | 0.13 | 0.46 | 9.3% | 96.8% |
+| | fp32 | 2.28e-2 | 1.1e-5 | 0.12 | 0.40 | 9.9% | 96.9% |
+
+- Paired, fp32 queries change the KL between resumed and fresh by -6.8e-3 (standard error 3.3e-3; smaller in 135 prompts, larger in 57), the KL from fp32 GEMMs by +5.3e-3 (4.6e-3) for fresh and +1.0e-3 (4.0e-3) for resumed prompts, and from llama.cpp by -4e-4 (2.4e-3). On the prompts without the out-of-place token top-1 against fp32 GEMMs stays at 94.5% (fresh) and goes from 94.5% to 93.8% (resumed).
+- What is left between resumed and fresh is the int8 GEMMs' rounding. With `gemm-*:fp32` the two agree to a KL of 2.6e-10 (64 prompts, largest 1.8e-9), and to 1.8e-9 when each prefix is itself pieced together from earlier resumes. So every attention path there takes the query alike. With the old rounding the largest was 4.4e-4, where the fresh prompt had a full batch of 64 and the resumed one did not.
+- The kernels, by reading: `gated_qk_norm_rope` writes fp32 queries for decode and every batch, and the per-head, grouped, sparse and tiled kernels and the QSA indexer read them as such (the tiled kernel's packed dot products split them into two fp16 parts, a relative error of about 1e-6). Only DirectML takes them in fp16. For Qwen4 that is a batch of 64 rows or more between its smallest key count and the end of the dense window, where the `attn-prefill` path chose DirectML.
+
+The test therefore compares 32 prompts (`ResumedPromptsMatchFreshOnes`: 4 windows of text, 4 resume points, 5 and 12 tokens after them) and bounds their mean KL by 0.02. Resampled from 64 such prompts, 99.9% of the means of right resumes are under 1.6e-2. Those 64 prompts resumed from wrong states:
+
+| Recurrent states at the resume point | Mean KL | 99.9% of means over | Single positions over 0.05 |
+|---|---|---|---|
+| right | 6.1e-3 | (99.9% under 1.6e-2) | 1.6% |
+| of one token earlier | 0.19 | 4.9e-2 | 45% |
+| of one token later | 8.2e-2 | 2.4e-2 | 34% |
+| of one token earlier, one layer only | 5.7e-2 | 8.1e-3 | 19% |
+
+A single position under the old limit passed more than half of the wrong states. Every run of the test repeats the second row (0.16 on its 32 prompts) and fails if it passes the limit; Qwen3.5-35B-A3B gives 8.7e-4 for right states and 8.2e-2 for old ones.
+
 ## Int8 prefill GEMM: 64-row tiles, activations rounded as llama.cpp does
 **Decision (2026-12-12).** Prefill GEMMs quantize a matrix's input rows once to int8, unpack the weight blocks to int8 in groupshared memory and accumulate `dot4add_i8packed` sums per block. Tiles hold at most 64 rows, and the activations are rounded as llama.cpp rounds them for the weight's type. The fp32 kernels stay for devices below shader model 6.4 and as candidates of the kernel paths.
 

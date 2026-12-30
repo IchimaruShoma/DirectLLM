@@ -178,7 +178,7 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
         Assert.Equal(b.Count, s.Kv.Length);
 
         using Session fresh = engine.CreateSession();
-        AssertClose(fresh.Sync(b, out _), incremental);
+        AssertResumed(fresh.Sync(b, out _), incremental);
 
         // The same prompt again: nothing to evaluate. Its last token again (lcp = count - 1): back to the
         // checkpoint 4 tokens before the end.
@@ -189,8 +189,87 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
         float[] changedLast = s.Sync(c, out reused);
         Assert.Equal(b.Count - Session.RecurrentCheckpointTail, reused);
         using Session fresh2 = engine.CreateSession();
-        AssertClose(fresh2.Sync(c, out _), changedLast);
+        AssertResumed(fresh2.Sync(c, out _), changedLast);
+
+        // On the models compared by KL one position says little (4% of the right ones are over 0.05, over half of those
+        // resumed from a wrong state under it): ResumedPromptsMatchFreshOnes compares many.
+        void AssertResumed(float[] expected, float[] actual)
+        {
+            if (Fixture.MaxKl is null)
+            {
+                AssertClose(expected, actual);
+            }
+        }
     }
+
+    /// <summary>The models compared by KL: 32 prompts of real text, resumed from a checkpoint 5 or 12 tokens before
+    /// their end, against fresh evaluations. The same prompts resumed from recurrent states one token too old must fail
+    /// the limit, so the test shows on every run that it can tell. The limit is on the mean: over 32 positions of
+    /// Qwen4-35B it is 6e-3 (99.9% of the resampled means under 1.6e-2), and 0.19 (99.9% over 4.9e-2) from the old
+    /// states (docs/decisions.md, "Resumed prompts against fresh ones on Qwen4-35B").</summary>
+    [SkippableFact]
+    public void ResumedPromptsMatchFreshOnes()
+    {
+        const double maxMeanKl = 0.02;
+        const int windows = 4, stride = 300;
+        Engine engine = Fixture.Require();
+        Skip.If(Fixture.MaxKl is null, "compared within a tolerance (SyncResumesFromACheckpoint)");
+        int[] text = [.. engine.Tokenizer.Encode(File.ReadAllText(TestModels.DataFile("parity_corpus_long.txt")))];
+        LogitsDiff right = new(engine.Config.VocabSize), wrong = new(engine.Config.VocabSize);
+        using Session resumed = engine.CreateSession(), old = engine.CreateSession(), fresh = engine.CreateSession();
+        for (int w = 0; w < windows; w++)
+        {
+            int[] t = text[(w * stride)..((w + 1) * stride)];
+            foreach (int at in new[] { 24, 50, 94, 150 })
+            {
+                // A cache whose prompt shares t[..position], which leaves a checkpoint there, and then differs.
+                void Leave(Session session, int position) => session.Sync([.. t[..position],
+                    .. Enumerable.Repeat(t[position] == 11 ? 12 : 11, Session.RecurrentCheckpointTail)], out _);
+                // From an empty cache: a prefix pieced together by earlier resumes rounds differently in every batch.
+                KvCacheState Saved(Session session, int position)
+                {
+                    session.Clear();
+                    Leave(session, position);
+                    engine.Model.FlushDevices();
+                    return session.Kv.Save();
+                }
+                KvCacheState stale = WithRecurrentStates(Saved(resumed, at), at, Saved(old, at - 1), at - 1);
+                foreach (int tail in new[] { 5, 12 })
+                {
+                    int[] prompt = t[..(at + tail)];
+                    fresh.Clear();
+                    float[] expected = fresh.Sync(prompt, out _);
+                    Leave(resumed, at);
+                    right.Add(expected, resumed.Sync(prompt, out int reused));
+                    Assert.Equal(at, reused);
+                    old.Kv.Restore(stale);
+                    wrong.Add(expected, old.Sync(prompt, out reused));
+                    Assert.Equal(at, reused);
+                }
+            }
+        }
+        Output.WriteLine($"resumed: {right}");
+        Output.WriteLine($"from recurrent states one token too old: {wrong}");
+        Assert.True(right.MeanKl < maxMeanKl, $"resumed: {right} (mean KL limit {maxMeanKl})");
+        Assert.True(wrong.MeanKl > maxMeanKl, $"wrong states pass: {wrong} (mean KL limit {maxMeanKl})");
+    }
+
+    /// <summary><paramref name="state"/> with the recurrent layers' checkpoints at <paramref name="position"/> replaced
+    /// by those of <paramref name="other"/> at <paramref name="otherPosition"/>.</summary>
+    private static KvCacheState WithRecurrentStates(KvCacheState state, int position, KvCacheState other, int otherPosition) => new()
+    {
+        Length = state.Length,
+        Capacity = state.Capacity,
+        FirstLayer = state.FirstLayer,
+        Log = state.Log,
+        Layers = [.. state.Layers.Select((l, i) => l.State is null ? l : new KvLayerState
+        {
+            Length = l.Length,
+            State = l.State,
+            Checkpoints = [.. l.Checkpoints.Select(c => c.Position != position ? c
+                : (position, other.Layers[i].Checkpoints.Single(o => o.Position == otherPosition).State))],
+        })],
+    };
 
     /// <summary>A prompt of six batches keeps only the newest checkpoints: a rewind into the first batches goes back to
     /// the oldest one left at or before the common prefix, or to 0.</summary>
