@@ -93,7 +93,7 @@ internal sealed class ForcedCallGate(ReplyFraming framing, BpeTokenizer tok, IRe
             _calling = piece.Token == _call;
             return GateStep.Take;
         }
-        return reasoning ? GateStep.ForceAfter : _at.InAnswer ? GateStep.Replace : GateStep.Hold;
+        return reasoning ? GateStep.ForceAfter : _at.InAnswer || _at.Ended ? GateStep.Replace : GateStep.Hold;
     }
 
     /// <summary>The model ended the reply without a call: where the call can still go (<see cref="GateStep.Take"/>:

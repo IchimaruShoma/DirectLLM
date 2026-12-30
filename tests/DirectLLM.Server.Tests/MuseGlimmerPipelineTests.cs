@@ -105,7 +105,10 @@ public class MuseGlimmerPipelineTests
     [InlineData("commentary")]
     [InlineData("a<b")]
     [InlineData("a\nb")]
+    [InlineData("a\rb")]
     [InlineData(" ")]
+    [InlineData(" user")]
+    [InlineData("self ")]
     public void ToolsCannotTakeTheModelsRecipients(string name)
     {
         JsonNode tool = new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = name } };
@@ -136,6 +139,7 @@ public class MuseGlimmerPipelineTests
     [InlineData(Reasoning + " to=user<|message|>No.", "I should look. ", Reasoning)]
     [InlineData(" to=user<|message|>No.", "", "")]
     [InlineData("<|message|>No.", "", "")]
+    [InlineData(" to=self<|message|>Hm.<|start|>assistant to=user<|message|>No.", "Hm.", " to=self<|message|>Hm.<|start|>assistant")]
     public async Task ANamedCallIsForcedAfterTheReasoning(string first, string reasoning, string kept)
     {
         var generator = new ScriptedGenerator(Engine.Tokenizer);
@@ -146,6 +150,23 @@ public class MuseGlimmerPipelineTests
         Assert.Equal((reasoning, "", "get_weather{\"city\": \"Paris\"}", "tool_calls"), (reply.Reasoning, reply.Content, CallText(reply), reply.FinishReason));
         Assert.Equal(2, generator.Calls.Count);
         Assert.Equal([.. req.Prompt, .. Engine.Tokenizer.Encode(kept + Opening)], generator.Calls.Last().Prompt);
+    }
+
+    /// <summary>A reply that opens as another role's message gives way to the call at once, not when its tokens run
+    /// out.</summary>
+    [Fact]
+    public async Task AnotherRolesHeaderGivesWayToTheCall()
+    {
+        var generator = new ScriptedGenerator(Engine.Tokenizer);
+        generator.Reply = c => generator.Calls.Count == 1 ? "<|start|>user<|message|>" + new string('x', 500) : Call;
+        GenerationRequest req = Build(new ChatTurn
+        {
+            Messages = [Question], Tools = [Weather], Choice = new ToolChoice(ToolChoiceMode.Named, "get_weather"),
+            Knobs = new GenerationKnobs { MaxTokens = 200 },
+        });
+        ChatReply reply = await ChatRunner.RunAsync(generator, req, _ => ValueTask.CompletedTask, CancellationToken.None);
+        Assert.Equal(("", "", "get_weather{\"city\": \"Paris\"}", "tool_calls"), (reply.Reasoning, reply.Content, CallText(reply), reply.FinishReason));
+        Assert.Equal([.. req.Prompt, .. Engine.Tokenizer.Encode(Opening)], generator.Calls.Last().Prompt);
     }
 
     /// <summary>The replies of a model that would not call by itself.</summary>

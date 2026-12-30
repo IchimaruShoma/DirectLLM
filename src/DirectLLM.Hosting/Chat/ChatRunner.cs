@@ -156,7 +156,9 @@ internal static class ChatRunner
                         await Take(held, generated).ConfigureAwait(false);
                         return await Finish(filter, Deliver, content, reasoning, first, null, req, format).ConfigureAwait(false);
                     }
-                    between = step == GateStep.ForceAfter ? [.. close, .. tools.AfterThink] : [];
+                    // The model may have ended its reasoning with the token that opens what comes after it.
+                    bool opened = close.Count == 0 && generated.Count > 0 && tools.AfterThink.Count > 0 && generated[^1] == tools.AfterThink[0];
+                    between = step == GateStep.ForceAfter ? [.. close, .. tools.AfterThink.Skip(opened ? 1 : 0)] : [];
                     prompt = [.. prompt, .. generated, .. between];
                     used = generated.Count;
                 }

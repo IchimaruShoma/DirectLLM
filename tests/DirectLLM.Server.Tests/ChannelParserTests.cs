@@ -93,6 +93,9 @@ public class ChannelParserTests
     public void CallFirst() => Check(" to=special_function<|message|>" + Call, calls: "special_function{\"arg1\": 1}");
 
     [Fact]
+    public void ACarriageReturnMayEndTheHeader() => Check(" to=special_function\r<|message|>" + Call, calls: "special_function{\"arg1\": 1}");
+
+    [Fact]
     public void ParallelCalls() => Check(
         " to=special_function<|message|>" + Call + Next + " to=special_function_with_opt<|message|>" +
         Markup("special_function_with_opt", ("arg1", "1"), ("arg2", "2")),

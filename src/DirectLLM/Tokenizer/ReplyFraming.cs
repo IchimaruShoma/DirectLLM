@@ -50,6 +50,9 @@ internal abstract class ReplyState
     /// <summary>The next token is part of the answer, so a grammar applies to it.</summary>
     public abstract bool InAnswer { get; }
 
+    /// <summary>The reply's own marks ended it: nothing that follows is part of it.</summary>
+    public virtual bool Ended => false;
+
     /// <summary>A token that may open the reasoning where the answer would start, or -1 (only before the first
     /// <see cref="Push"/>).</summary>
     public virtual int ReasoningOpener => -1;
@@ -162,11 +165,11 @@ internal sealed record ChannelFraming : ReplyFraming
     private const int MaxRecipient = 256;
 
     /// <summary>True if <paramref name="text"/> can be a recipient, or the start of one.</summary>
-    public static bool IsRecipient(ReadOnlySpan<char> text) => text.Length <= MaxRecipient && !text.ContainsAny('\r', '\n', '<');
+    public static bool IsRecipient(ReadOnlySpan<char> text) => text.Length <= MaxRecipient && !text.ContainsAny('\n', '<');
 
     public override string? RefuseToolName(string name) =>
-        Recipients.ContainsKey(name) ? "this model addresses its own messages to that name"
-        : string.IsNullOrWhiteSpace(name) || !IsRecipient(name) ? $"this model addresses a tool by a name of one line, without '<', of at most {MaxRecipient} characters"
+        Recipients.ContainsKey(name.Trim()) ? "this model addresses its own messages to that name"
+        : string.IsNullOrWhiteSpace(name) || name.Contains('\r') || !IsRecipient(name) ? $"this model addresses a tool by a name of one line, without '<', of at most {MaxRecipient} characters"
         : null;
 
     public override string? ReasoningEnd => MessageEnds.First(e => e != TurnEnd);
@@ -225,6 +228,7 @@ internal sealed record ChannelFraming : ReplyFraming
 
         public override bool InReasoning => _at.InBody && _at.Channel == ReplyChannel.Reasoning;
         public override bool InAnswer => _at.InBody && _at.Channel != ReplyChannel.Reasoning;
+        public override bool Ended => _at.Ended;
 
         public override ReplyPart Push(int token)
         {
