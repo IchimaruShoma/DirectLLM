@@ -62,7 +62,7 @@ cpu agent: 16384 Short mtp=False 0/28 head=False experts=on CPU est=13.977851794
 1G agent: 16384 Short mtp=False 2/28 head=True experts=on CPU est=15.881610736904449 #8F25F5B1584381FA (auto:64K: 32768 for agents is not reachable at a usable speed: best 1/28 layers, est. 4.9 tok/s full, prefill 149 tok/s)
 2G ctx4k: 28/28 head=True experts=on CPU est=253.79208742595742 #1763D259C198533D
 2G mtp: 28/28 head=True experts=on CPU est=253.79208742595742 #1763D259C198533D
-2G ctx32k-b512: 8/28 head=True experts=on CPU est=11.623789204492653 #0264DD659D3CDDE9
+2G ctx32k-b512: 7/28 head=True experts=on CPU est=11.145096191769097 #8D85453E0AEA3810
 2G sessions3: 19/28 head=True experts=on CPU est=78.90432106081644 #0412EE7B9C5A345C
 2G half-layers: 14/28 head=True experts=on CPU est=57.18500550689858 #9EFC106A7E2C2104
 2G all-layers: 28/28 head=True experts=on CPU est=253.79208742595742 #1763D259C198533D

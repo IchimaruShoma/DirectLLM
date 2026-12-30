@@ -216,7 +216,7 @@ public class PlannerTests
         PlacementPlan pays = PlacementSolver.Solve(inv, costs, Ctx4K);
         Assert.True(pays.StreamBytes > 0);
         Assert.Contains("costs 1 GPU layer", pays.StreamReason);
-        (bool ok, double gain, double loss) = PlacementSolver.StreamPaysOff(inv, costs, Ctx4K, pays.GpuLayers,
+        (bool ok, double gain, double loss, _) = PlacementSolver.StreamPaysOff(inv, costs, Ctx4K, pays.GpuLayers,
             pays.GpuLayers + 1, n => n == 36);
         Assert.True(ok && gain > loss && loss > 0, $"gain {gain}, loss {loss}");
 
@@ -236,6 +236,48 @@ public class PlannerTests
         Assert.Equal(0UL, uma.StreamBytes);
         Assert.Contains(uma.Notes, n => n.Contains("UMA"));
         Assert.True(PlacementSolver.Solve(inv, slack with { Uma = true }, Ctx4K with { Debug = Ctx4K.Debug with { PrefillStream = PrefillStreamMode.On } }).StreamBytes > 0);
+    }
+
+    /// <summary>The second way to reserve the stream: a long prompt gets much faster and decode loses little. Qwen3-8B at 6G
+    /// and 16K reads long prompts through the stream, whatever the batch rule takes; at 4K, where no long prompt fits, three sessions keep their layers.</summary>
+    [Fact]
+    public void ALongPromptKeepsThePrefillStream()
+    {
+        ModelInventory inv = Dense8B();
+        // With a CPU this fast a short prompt alone does not pay for the stream.
+        CostModel fastCpu = Measured with { CpuPrefillFlops = 4 * Measured.CpuPrefillFlops };
+        PlacementPlan Plan(double gib, PlanOptions o, PrefillStreamMode mode = PrefillStreamMode.Auto, CostModel? cost = null) =>
+            PlacementSolver.Solve(inv, Machine(gib, 32, cost ?? Measured), o with { Debug = o.Debug with { PrefillStream = mode } });
+        PlanOptions long512 = Ctx4K with { ContextSize = 16384, MaxBatch = 512 };
+        PlanOptions cpuHead = long512 with { Debug = long512.Debug with { HeadOnGpu = false } };
+        int kept = 0;
+        for (double gib = 1; gib < 8; gib += 1.0 / 16)
+        {
+            foreach (PlanOptions o in new[] { cpuHead, cpuHead with { ContextSize = 32768 } })
+            {
+                PlacementPlan plan = Plan(gib, o, cost: fastCpu), off = Plan(gib, o, PrefillStreamMode.Off, fastCpu);
+                if (plan.StreamReason?.Contains("cold 8192-token prompt") != true)
+                {
+                    continue;
+                }
+                kept++;
+                Assert.True(PlacementSolver.DecodeGain(plan, off) >= -PlacementSolver.LongPromptDecodeLoss, $"{gib} GiB");
+                Assert.True(plan.Prefill!.Seconds(8192, 0) * PlacementSolver.LongPromptSpeedup <= off.Prefill!.Seconds(8192, 0), $"{gib} GiB");
+            }
+        }
+        Assert.True(kept > 0);
+
+        // A larger batch does not take the VRAM of a stream that fits at the smallest one.
+        for (double gib = 4; gib < 7; gib += 1.0 / 16)
+        {
+            HardwareInfo hw = Machine(gib, 32, Measured);
+            PlacementPlan chosen = PlacementSolver.Solve(inv, hw, long512 with { MaxBatch = PlacementSolver.ChooseBatch(inv, hw, long512) });
+            PlacementPlan smallest = PlacementSolver.Solve(inv, hw, long512 with { MaxBatch = 128 });
+            Assert.True(chosen.StreamBytes > 0 || smallest.StreamBytes == 0, $"{gib} GiB");
+        }
+
+        PlanOptions sessions = Ctx4K with { Sessions = 3 };
+        Assert.Equal(Plan(6, sessions, PrefillStreamMode.Off).GpuLayers, Plan(6, sessions).GpuLayers);
     }
 
     /// <summary>The per-batch decision: small batches stay on the CPU, large ones stream; the KV prefix copy makes

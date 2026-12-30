@@ -109,10 +109,11 @@ internal static partial class PlacementSolver
     /// <summary>The reservation rule when the stream costs GPU layers (Auto): reserve it only if a typical turn
     /// (<see cref="TypicalPromptTokens"/> new prompt tokens, then <see cref="TypicalGenerationTokens"/> decoded
     /// ones) gets faster: the prefill time the stream saves, with <paramref name="withStream"/> GPU layers instead
-    /// of <paramref name="without"/>, must exceed the decode time lost per token times the generated tokens.
+    /// of <paramref name="without"/>, must exceed the decode time lost per token times the generated tokens. Or if it
+    /// pays for long prompts alone (<see cref="LongPromptPays(int, double, Func{int, double}, Func{int, double})"/>).
     /// When the stream fits next to the layers (no GPU layer lost) it is always reserved: then each batch still
     /// picks the faster side, so it cannot lose.</summary>
-    internal static (bool Pays, double Gain, double Loss) StreamPaysOff(ModelInventory inv, HardwareInfo hw,
+    internal static (bool Pays, double Gain, double Loss, bool LongPrompt) StreamPaysOff(ModelInventory inv, HardwareInfo hw,
         PlanOptions o, int withStream, int without, Func<int, bool> headWith)
     {
         ModelConfig c = inv.Config;
@@ -125,6 +126,38 @@ internal static partial class PlacementSolver
         double decodeWithout = Estimate(inv, hw.Cost, without, headWith(without), ExpertMode.Cpu, 0,
             o.Debug.DecodeMissPolicy, keys: o.DecodeKeys).Seconds;
         double loss = TypicalGenerationTokens * (decodeWith - decodeWithout);
-        return (gain > loss, gain, loss);
+        if (gain > loss)
+        {
+            return (true, gain, loss, false);
+        }
+        double Decode(int count, int keys) => 1 / Estimate(inv, hw.Cost, count, headWith(count), ExpertMode.Cpu, 0,
+            o.Debug.DecodeMissPolicy, keys: keys).Seconds;
+        bool longer = LongPromptPays(o.ContextSize, MeanGain(o.ContextSize, keys => Decode(withStream, keys), keys => Decode(without, keys)),
+            tokens => PrefillSeconds(m, withStream, c.LayerCount, true, tokens, maxBatch),
+            tokens => PrefillSeconds(m, without, c.LayerCount, false, tokens, maxBatch));
+        return (longer, gain, loss, longer);
     }
+
+    /// <summary>The long prompt that may keep the stream, read from an empty cache: a document or a first agent
+    /// request. A context that does not hold it has no long prompt.</summary>
+    internal const int LongPromptTokens = 8192;
+
+    /// <summary>How many times faster the stream must read a long prompt to be kept for it.</summary>
+    internal const double LongPromptSpeedup = 1.5;
+
+    /// <summary>The decode speed (<see cref="DecodeGain"/>) a stream may cost for its long prompts. Most turns reuse their prefix and read a short prompt, so it stays small.</summary>
+    internal const double LongPromptDecodeLoss = 0.05;
+
+    /// <summary>Whether a plan with the stream is worth its place for long prompts alone: it reads one of
+    /// <see cref="LongPromptTokens"/> at least <see cref="LongPromptSpeedup"/> times faster than the plan without and decodes
+    /// at most <see cref="LongPromptDecodeLoss"/> slower over the context.</summary>
+    private static bool LongPromptPays(int context, double decodeGain, Func<int, double> with, Func<int, double> without) =>
+        context >= LongPromptTokens + TypicalGenerationTokens && decodeGain >= -LongPromptDecodeLoss &&
+        with(LongPromptTokens) * LongPromptSpeedup <= without(LongPromptTokens);
+
+    /// <summary>The same for two finished plans: <paramref name="a"/> streams and
+    /// <paramref name="b"/> does not.</summary>
+    private static bool LongPromptPays(PlacementPlan a, PlacementPlan b) =>
+        a.StreamBytes > 0 && b.StreamBytes == 0 && a.Prefill is { } with && b.Prefill is { } without &&
+        LongPromptPays(a.ContextSize, DecodeGain(a, b), n => with.Seconds(n, 0), n => without.Seconds(n, 0));
 }

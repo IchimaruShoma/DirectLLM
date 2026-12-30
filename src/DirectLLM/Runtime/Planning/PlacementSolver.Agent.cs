@@ -7,7 +7,7 @@ namespace DirectLLM.Runtime;
 internal static partial class PlacementSolver
 {
     /// <summary>The options of an <c>auto:N</c> plan: the context, its note, the agent fit and what it paid up front,
-    /// and the variant of the options it was solved with (stage B may turn the MTP draft head off).</summary>
+    /// and the variant of the options it was solved with (stage B may turn the MTP draft head or the prefill stream off).</summary>
     internal static PlanOptions ChooseAgentContext(ModelInventory inv, Func<int, HardwareInfo> hardware, PlanOptions o,
         int ceiling, int target)
     {
@@ -102,6 +102,11 @@ internal static partial class PlacementSolver
             if (o.Mtp)
             {
                 yield return o with { Mtp = false };
+            }
+            if (o.Debug.PrefillStream == PrefillStreamMode.Auto)
+            {
+                // The stream may have cost the layer that keeps decode above the floor.
+                yield return o with { Debug = o.Debug with { PrefillStream = PrefillStreamMode.Off } };
             }
         }
         (PlacementPlan Plan, PlanOptions Options)? Best(int ctx)

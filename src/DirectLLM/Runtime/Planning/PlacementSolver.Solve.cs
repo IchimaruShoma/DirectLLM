@@ -57,10 +57,13 @@ internal static partial class PlacementSolver
     /// speeds, geometric so that it reads the same from either side, with a short chat (<see cref="TypicalPromptTokens"/>
     /// keys) in the cache, with the context half full and with it full. A CPU layer reads its KV from RAM too, so which plan
     /// is faster changes along the context; seconds per token, added up, would let the full context decide alone.</summary>
-    internal static double DecodeGain(PlacementPlan a, PlacementPlan b)
+    internal static double DecodeGain(PlacementPlan a, PlacementPlan b) =>
+        MeanGain(a.ContextSize, keys => a.Estimator!.At(keys), keys => b.Estimator!.At(keys));
+
+    /// <summary><see cref="DecodeGain"/> of two speeds by the keys in the cache.</summary>
+    private static double MeanGain(int context, Func<int, double> a, Func<int, double> b)
     {
-        int context = a.ContextSize;
-        double Ratio(int keys) => Math.Log(a.Estimator!.At(keys) / b.Estimator!.At(keys));
+        double Ratio(int keys) => Math.Log(a(keys) / b(keys));
         return Math.Exp((Ratio(Math.Min(TypicalPromptTokens, context)) + Ratio(context / 2) + Ratio(context)) / 3) - 1;
     }
 
@@ -101,7 +104,8 @@ internal static partial class PlacementSolver
             {
                 continue;
             }
-            if (DecodeGain(other, plan) >= -NearTie &&
+            // A stream worth its place for long prompts is neither passed over nor given up for the head's place.
+            if (LongPromptPays(other, plan) || !LongPromptPays(plan, other) && DecodeGain(other, plan) >= -NearTie &&
                 ReferenceTurnSeconds(other, TypicalPromptTokens) < ReferenceTurnSeconds(plan, TypicalPromptTokens))
             {
                 plan = other;
@@ -378,12 +382,13 @@ internal static partial class PlacementSolver
             d.StreamReason = $"forced (prefill-stream=on), costs {lost} GPU layer(s)";
             return;
         }
-        (bool pays, double gain, double loss) = StreamPaysOff(d.Inv, d.Hw, d.O, d.Count, without, d.HeadWith);
+        (bool pays, double gain, double loss, bool longPrompt) = StreamPaysOff(d.Inv, d.Hw, d.O, d.Count, without, d.HeadWith);
         string why = $"a {TypicalPromptTokens}-token prompt prefills {gain:F2} s faster, " +
                      $"{TypicalGenerationTokens} decoded tokens take {loss:F2} s longer";
         if (pays)
         {
-            d.StreamReason = $"costs {lost} GPU layer(s): {why}";
+            d.StreamReason = $"costs {lost} GPU layer(s): {why}" + (longPrompt
+                ? $", but a cold {LongPromptTokens}-token prompt prefills at least {LongPromptSpeedup}x faster" : "");
         }
         else
         {

@@ -243,8 +243,9 @@ internal enum PrefillStreamMode
 {
     /// <summary>Dense models with CPU layers, discrete GPUs: VRAM for the largest part of a layer and a KV buffer is
     /// reserved when it fits next to the layers, or when it costs GPU layers but the cost model says a typical turn
-    /// gains more prefill time than it loses decode time (<see cref="PlacementSolver.StreamPaysOff"/>). Each prefill
-    /// batch then streams or stays on the CPU, whichever the cost model says is faster.</summary>
+    /// gains more prefill time than it loses decode time or a long prompt gets
+    /// much faster for little decode (<see cref="PlacementSolver.StreamPaysOff"/>). Each prefill batch then streams or
+    /// stays on the CPU, whichever the cost model says is faster.</summary>
     Auto,
 
     /// <summary>Prefill of the CPU layers stays on the CPU.</summary>
