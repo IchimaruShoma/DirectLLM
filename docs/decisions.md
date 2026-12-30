@@ -1195,7 +1195,7 @@ Reserved tiled buffers or pages bound as separate buffers were weighed; whole bu
 ## A dense plan takes its KV at once
 **Decision (2026-12-31).** Where no expert cache borrows the KV's VRAM (`PlacementPlan.KvLendsToCache` is false), a new session's KV cache, and its MTP layer's, take the whole planned context when the session is created (`KvCache.HoldCapacity`) and keep it when the conversation is cleared. It applies to as many sessions as the plan counts. Another session, or one whose full KV does not fit at that moment, starts at 4096 positions and grows as before. The budget check of a growth (`GpuBackend.CheckKvBudget`) is as strict as it was.
 
-**Why.** The plan sets this VRAM aside and nothing else uses it, so growing saved nothing. But the DXGI budget falls when other programs take VRAM, and a growth past it is refused: a conversation the plan had room for ended with an error at 4096 tokens ([The budget share stays at 92%](#the-budget-share-stays-at-92), evidence).
+**Why.** The plan sets this VRAM aside and nothing else uses it, so growing saved nothing. But the DXGI budget falls when other programs take VRAM, and a growth past it is refused: a conversation the plan had room for ended with an error at 4096 tokens ([The budget share is 95%](#the-budget-share-is-95)).
 
 **What would change it.** Another user of that VRAM in dense plans, which would have to give it back like the expert cache.
 
@@ -1883,28 +1883,29 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 
 **What would change it.** An estimate of a speculative step for partial offloads, which would let the choice count the drafts.
 
-## The budget share stays at 92%
-**Decision (2026-12-31).** A plan fills at most 92% of the free DXGI budget, as before. The debug key `vram-budget-share` sets another share; a load above 92% whose weights land in system memory is planned once more at 92%.
+## The budget share is 95%
+**Decision (2026-12-31).** A plan fills up to 95% of the free DXGI budget where the physically free VRAM bounds it too and demoted memory can be read after the load, else 92% as before. A load above 92% whose weights land in system memory is planned once more at 92%. The debug key `vram-budget-share` sets another share.
 
-**Why.** At 95% the physically free bound rules on an idle RX 6800 (14,736 MiB usable instead of 14,311) and Muse Glimmer Q4_K fits whole at 8K, 47% faster. But the KV cache starts at 4096 tokens and grows, `GpuBackend.CheckKvBudget` refuses growth past the DXGI budget, and that budget falls by what other programs take. At 95% the weights and the first KV already use 14,611 of 14,859 MiB, so a program that takes 256 MiB before the conversation passes 4096 tokens ends the reply with an error. The 92% plan passes the same test with 512 MiB.
+**Why.** On an idle RX 6800 the physically free bound then rules (14,736 MiB usable instead of 14,311) and Muse Glimmer Q4_K fits whole, 47% faster at 8K and 23% at 4K. A first round the same day kept 92%: the KV cache started at 4096 tokens, and at 95% a program that took 256 MiB before the conversation passed them lowered the budget below what the growth needed, which ended the reply with an error. Since then [a dense plan takes its KV at once](#a-dense-plan-takes-its-kv-at-once).
 
-**Evidence** (`ctxbench`, 200 tokens per point, `--speculative off`, whole system otherwise idle; a second process holds VRAM in 64 MiB buffers, all of them placed in VRAM):
+**Evidence** (`ctxbench`, 200 tokens per point, `--speculative off`, system otherwise idle; a second process takes VRAM in 64 MiB buffers at 3K tokens and holds it):
 
-| Muse Glimmer Q4_K | 92% | 95% |
+| Muse Glimmer Q4_K, decode tok/s | 92% | 95% |
 |---|---|---|
-| 8K: layers on the GPU (both with the head) | 50 of 52 | 52 of 52 |
-| 8K: decode at 128 / 4K / 7800 keys, median of 3 | 18.7 / 17.8 / 17.7 tok/s | 27.5 / 26.0 / 26.1 |
-| 8K, KV grown, then 256 / 512 MiB taken (3 runs) | 17.8 / 17.7 | 26.1 / 26.1 |
-| 8K: least physically free, 0 / 256 / 512 MiB taken | 1197 / 939 / 682 MiB | 726 / 468 / 211 MiB |
-| 16K, filled to 15.3K-16.1K, 512 MiB taken at 14.9K (1 run) | 17.1 | 25.8-25.9 |
-| 8K, taken at 3K tokens, before the KV grows (1 run) | 512 MiB: 17.6 at 7800 | **256 MiB: error at 4096** |
-| 16K, 512 MiB taken at 3K tokens (1 run) | 17.1 at 14K | **error at 4096** |
+| 4K: layers on the GPU of 52 (head on the GPU everywhere); at 3800 keys | 51; 21.2 | 52; 26.0 |
+| 8K: layers; at 128 / 7800 keys, nothing taken (3 loads) | 50; 18.7 / 17.7 | 52; 27.5 / 26.1 |
+| 8K, 256 MiB taken, 3400-7800 keys (3 loads) | | 25.9-26.0 |
+| 8K, 512 MiB taken (1 load) | 17.7-18.0 | 25.9-26.1 |
+| 8K, 1 GiB taken (1 load at 92%, 2 at 95%) | 17.7-18.0 | **12.0-14.1**, 429-475 MiB demoted |
+| 16K, 512 MiB taken, 3400-14K keys, whole model (1 load) | | 25.7-26.0 |
+| 16K, the same, 51 layers (3 loads) | | 20.1-21.2 |
 
-- Nothing was demoted at any sample of any run, also with our usage 435 MiB over the budget (14,780 of 14,345). So a KV cache in system memory was not seen: the budget check stops its growth first.
-- The 92% plan is not immune: at 8K full it used 14,310 of 14,345 MiB beside 512 MiB, so about 35 MiB more would have refused its growth too.
-- Not run once the verdict was clear: 4K, the extra loads, and the MoE models and Qwen3-8B at 95%.
+- Except beside 1 GiB nothing was demoted at any sample, also with our usage 461 MiB over the budget. Beside 1 GiB the 92% plan had 166 MiB physically free: that is where the larger share costs speed. Once the other program gave the memory back, nothing was demoted at the next point and decode was at 25.9 tok/s again after one more.
+- At 16K the whole model fits by less than 42 MiB: when the desktop held 815 MiB instead of 773 the plan had 51 layers.
+- Five more loads at 8K: whole each time, 27.2-27.4 tok/s, nothing demoted.
+- `bench.ps1`, 3 runs alternating, 95% against 92%: Qwen3-8B decode -0.2%, prefill +0.2%; Qwen3-30B-A3B +3.9% and 0.0% (4201 expert slots instead of 4056 at 16K); Qwen4-35B-A3B -0.3% and +0.3% (3346 instead of 3202). The MoE models grew past 4096 tokens beside 512 MiB with nothing demoted (1 load each). Qwen4's greedy text differs between the shares, since other experts miss and run on the CPU; with `decode-miss=upload` it is the same.
 
-**What would change it.** KV growth that the plan reserved is allowed past a budget other programs lowered, or is allocated at the load, and then stays in VRAM under the same pressure. The speed is worth it.
+**What would change it.** Programs that commonly take 1 GiB or more after the load, or a card where the weights are demoted with the physical margin kept.
 
 ## A load that runs out of VRAM is planned smaller
 **Decision (2026-12-30).** After a load runs out of video memory, every retry must plan fewer bytes than the build that failed (`ModelBuilder.PlanBelow`); steps that do not are skipped without building. A retry with fewer layers keeps a head that was on the CPU there. The layer rebuild compares placements by their bytes (`PlacementPlan.PlacedBytes`), not by their layer count.

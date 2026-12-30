@@ -39,12 +39,16 @@ internal sealed record HardwareInfo
     /// null = not readable). A load compares its own figure with it (<see cref="ModelBuilder.CheckPlacedInVram"/>).</summary>
     public ulong? DemotedCritical { get; init; }
 
-    /// <summary>The share of the free DXGI budget the plan may use (debug key vram-budget-share); null =
-    /// <see cref="PlacementSolver.BudgetFraction"/>.</summary>
+    /// <summary>The share of the free DXGI budget the plan may use (debug key vram-budget-share); null = by
+    /// what can be read (<see cref="EffectiveBudgetShare"/>).</summary>
     public double? BudgetShare { get; init; }
 
-    /// <summary>The share in effect: <see cref="BudgetShare"/> or <see cref="PlacementSolver.BudgetFraction"/>.</summary>
-    public double EffectiveBudgetShare => BudgetShare ?? PlacementSolver.BudgetFraction;
+    /// <summary>The share in effect: <see cref="BudgetShare"/>, else
+    /// <see cref="PlacementSolver.BudgetFractionWithPhysical"/> where the physically free VRAM and the demoted bytes are
+    /// both known, else <see cref="PlacementSolver.BudgetFraction"/>.</summary>
+    public double EffectiveBudgetShare => BudgetShare ?? (PhysicalFree is not null && DemotedCritical is not null
+        ? PlacementSolver.BudgetFractionWithPhysical
+        : PlacementSolver.BudgetFraction);
 
     /// <summary>VRAM DirectLLM may use at most (0 = no limit): <c>--vram-limit</c>.</summary>
     public ulong VramLimit { get; init; }

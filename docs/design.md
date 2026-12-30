@@ -226,7 +226,7 @@ The planner has three inputs and one pure function:
 
 The rules it applies:
 - **VRAM budget.** The usable VRAM is the smallest of three bounds (`HardwareInfo.UsableVram`; `VramBoundBy` names the one that applies, and `dllm plan` and the load log print it):
-  - the DXGI budget: min(92% of the free budget, free − 512 MiB); the debug key `vram-budget-share` sets another share ([why 92%](decisions.md#the-budget-share-stays-at-92)). Filling the budget makes Windows demote resources to system memory, which is a performance cliff rather than an error;
+  - the DXGI budget: min(95% of the free budget, free − 512 MiB), 92% where the physically free VRAM or demoted memory cannot be read; the debug key `vram-budget-share` sets another share ([why](decisions.md#the-budget-share-is-95)). Filling the budget makes Windows demote resources to system memory, which is a performance cliff rather than an error;
   - the physically free VRAM: the adapter's dedicated memory minus what all processes use (PDH `GPU Adapter Memory`), minus a margin of max(512 MiB, 5% of the card) (819 MiB on 16 GB). The budget is a per-process cue that does not subtract other processes' memory: a browser and DWM holding 4 GB left a 15.6 GB budget on a card with 12 GB free, and the plan filled it. The margin covers what other programs allocate between two governor checks; strata keeps 15% of the free memory and ds4 8 GiB because they never adapt after load, llama.cpp's `--fit` 1 GiB. UMA adapters skip this bound;
   - a user limit (`HardwareInfo.VramLimit`, from `--vram-limit` / `EngineOptions.VramLimit`). `HardwareInfo.VramReserve` replaces the margin; no option sets it: the layer rebuild plans with it to keep its dead band free.
 

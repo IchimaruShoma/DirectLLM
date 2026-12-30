@@ -13,7 +13,7 @@ internal static partial class ModelBuilder
     /// <summary>After the uploads: throws (<see cref="OutOfVideoMemoryException.Demoted"/>) when Windows put weights or
     /// scratch of this load in system memory and the plan at <see cref="PlacementSolver.BudgetFraction"/> would take
     /// less, for <see cref="CreateGpu"/> to plan once more with that share. A session's KV cache comes later and is not
-    /// covered: past the budget its growth is refused (<see cref="GpuBackend.CheckKvBudget"/>).</summary>
+    /// covered: what does not fit the budget is refused (<see cref="GpuBackend.CheckKvBudget"/>).</summary>
     internal static void CheckPlacedInVram(PlanReport report, Options options, MemorySnapshot loaded)
     {
         HardwareInfo hw = report.Hardware;

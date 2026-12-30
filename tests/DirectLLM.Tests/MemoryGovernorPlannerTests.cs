@@ -49,10 +49,10 @@ public class MemoryGovernorPlannerTests(ITestOutputHelper output)
         Assert.Equal(VramBound.Budget, (busy with { Uma = true }).VramBoundBy);
     }
 
-    /// <summary>The plan fills 92% of the DXGI budget; the debug key sets another share, and the physical bound still
+    /// <summary>The plan fills 95% of the DXGI budget where the physically free VRAM and demoted memory are known, else 92%; the debug key sets another share, and the physical bound still
     /// applies.</summary>
     [Fact]
-    public void BudgetShareIsTheKeysOr92Percent()
+    public void BudgetShareFollowsTheKeyOrWhatCanBeRead()
     {
         // The RX 6800 of docs/decisions.md: a 15,561 MiB budget, 15,356 MiB physically free.
         var card = new HardwareInfo
@@ -60,11 +60,15 @@ public class MemoryGovernorPlannerTests(ITestOutputHelper output)
             GpuAvailable = true, VramBudget = 15561 * MiB, DedicatedVram = 16 * GiB,
             AdapterDedicatedUsed = (16384 - 15356) * MiB, DemotedCritical = 0,
         };
-        HardwareInfo usual = new ModelBuilder.Options().Limit(card);
-        Assert.Equal((ulong)(15561 * MiB * 0.92), usual.UsableVram);
-        Assert.Equal(VramBound.Budget, usual.VramBoundBy);
-        var options = new ModelBuilder.Options { Debug = new DebugOptions { VramBudgetShare = 0.95 } };
-        HardwareInfo larger = options.Limit(card);
+        var options = new ModelBuilder.Options { Debug = new DebugOptions { VramBudgetShare = 0.92 } };
+        foreach (HardwareInfo smaller in (HardwareInfo[])[options.Limit(card),
+                     new ModelBuilder.Options().Limit(card with { DemotedCritical = null }),
+                     new ModelBuilder.Options().Limit(card with { AdapterDedicatedUsed = null })])
+        {
+            Assert.Equal((ulong)(15561 * MiB * 0.92), smaller.UsableVram);
+            Assert.Equal(VramBound.Budget, smaller.VramBoundBy);
+        }
+        HardwareInfo larger = new ModelBuilder.Options().Limit(card);
         Assert.Equal((ulong)(15561 * MiB * 0.95), larger.BudgetBound);
         Assert.Equal(VramBound.PhysicalFree, larger.VramBoundBy);
         Assert.Equal(15356 * MiB - card.VramMargin, larger.UsableVram);
