@@ -7,16 +7,17 @@ namespace DirectLLM.Runtime;
 internal static partial class PlacementSolver
 {
     /// <summary>VRAM of the prefill stream (<see cref="GpuLayerStream"/>) for the CPU layers from
-    /// <paramref name="firstCpuLayer"/> on: the largest streamable layer plus the KV buffers. 0 for MoE models and
-    /// when no such layer can be streamed.</summary>
+    /// <paramref name="firstCpuLayer"/> on: the largest part of a streamable layer, the KV buffers and
+    /// these layers' norms. 0 for MoE models and when no such layer can be streamed.</summary>
     public static ulong StreamReserve(ModelInventory inv, int contextSize, int firstCpuLayer)
     {
-        ulong max = 0;
+        ulong max = 0, vectors = 0;
         for (int i = firstCpuLayer; i < inv.Layers; i++)
         {
             max = Math.Max(max, inv.StreamBytes(i));
+            vectors += inv.StreamVectorBytes(i);
         }
-        return max == 0 ? 0 : GpuLayerStream.VramBytes(max, inv.Config, contextSize);
+        return max == 0 ? 0 : GpuLayerStream.VramBytes(max, vectors, inv.Config, contextSize);
     }
 
     /// <summary>Largest stream part and number of streamable layers from <paramref name="firstCpuLayer"/> on.</summary>
@@ -52,13 +53,14 @@ internal static partial class PlacementSolver
     {
         ModelConfig c = inv.Config;
         double bytes = 0;
-        int n = 0;
+        int n = 0, windowed = 0;
         for (int i = firstCpuLayer; i < inv.Layers; i++)
         {
             if (inv.StreamBytes(i) > 0)
             {
                 bytes += inv.AttentionBytes[i] + inv.FfnBytes[i];
                 n++;
+                windowed += c.WindowOf(i) > 0 ? 1 : 0;
             }
         }
         double e = c.EmbeddingLength;
@@ -71,9 +73,11 @@ internal static partial class PlacementSolver
             SubmitSeconds = m.SubmitSeconds > 0 ? m.SubmitSeconds : 30e-6,
             Margin = m.PrefillCalibrated ? CalibratedStreamMargin : 2,
             LayerBytes = n > 0 ? bytes / n : 0,
-            LayerFlopsPerToken = 2 * (e * c.QDim + 2 * e * c.KvDim + (double)c.QDim * e + 3 * e * c.FeedForwardLength),
+            LayerFlopsPerToken = 2 * ((c.Attention.SeparateGate ? 2 : 1) * e * c.QDim + 2 * e * c.KvDim + (double)c.QDim * e + 3 * e * c.FeedForwardLength),
             AttentionFlopsPerKey = 4.0 * c.QDim,
             KvBytesPerPosition = 2.0 * c.KvDim * 2,
+            Window = c.SlidingWindow,
+            WindowedShare = n > 0 ? (double)windowed / n : 0,
             MinTokensOverride = po.PrefillStreamMinTokens,
             Force = po.PrefillStream == PrefillStreamMode.On,
             Calibrated = m.PrefillCalibrated,

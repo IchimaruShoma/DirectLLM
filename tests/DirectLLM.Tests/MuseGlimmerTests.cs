@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using DirectLLM.Cpu;
 using DirectLLM.Gguf;
+using DirectLLM.Gpu;
 using DirectLLM.Model;
 using DirectLLM.Runtime;
 using Xunit.Abstractions;
@@ -94,8 +95,36 @@ public class MuseGlimmerTests(ITestOutputHelper output)
             "ffn_norm", "ffn_gate", "ffn_up", "ffn_down", "post_ffw_norm",
         ], m.Layers[0].Weights.SelectMany(w => w.Tensors).Select(t => t["blk.0.".Length..^".weight".Length]));
         Assert.Contains(m.Layers[0].Weights, w => w.Tensors.Count() == 4);
-        // The prefill stream records Qwen3's blocks.
-        Assert.Equal(0ul, m.Layers[0].StreamBytes);
+        // The prefill stream takes every matrix, and keeps the norms.
+        StreamedLayer stream = Assert.IsType<StreamedLayer>(m.Layers[0].Stream);
+        Assert.Equal(m.Layers[0].Weights.Where(w => w.Form == WeightForm.Matrix).SelectMany(w => w.Tensors),
+            stream.Places.Keys.Select(t => t.Name));
+        Assert.Equal(5, stream.Vectors.Count);
+    }
+
+    /// <summary>The FFN's hidden units cut into tiles: each tile once, its rows of gate and up and its columns of down, no two
+    /// tiles of a part over each other, and no part above the size asked for but one larger matrix alone.</summary>
+    [Fact]
+    public void TheStreamCutsTheFfnIntoTiles()
+    {
+        using GgufFile f = GgufFile.Open(SyntheticModels.MuseGlimmer);
+        ModelConfig c = ModelArchitectures.ReadConfig(f);
+        StreamedLayer whole = StreamedLayer.TryCreate(f, c, 0)!;
+        Assert.Equal((c.FeedForwardLength, 0), (whole.FfnTile, whole.Places.Values.Max(p => p.Part)));
+        const ulong part = 50_000;
+        StreamedLayer.PartBytesForTest.Value = part;
+        StreamedLayer cut = StreamedLayer.TryCreate(f, c, 0)!;
+        StreamedLayer.PartBytesForTest.Value = null;
+        Assert.Equal((512, 256), (c.FeedForwardLength, cut.FfnTile));
+        Assert.Equal([(0, 256, 0, 256), (256, 256, 0, 256)],
+            cut.Places.Keys.Where(t => t.Name == "blk.0.ffn_up.weight").Select(t => (t.Row, t.Rows, t.Col, t.Cols)));
+        Assert.Equal([(0, 256, 0, 256), (0, 256, 256, 256)],
+            cut.Places.Keys.Where(t => t.Name == "blk.0.ffn_down.weight").Select(t => (t.Row, t.Rows, t.Col, t.Cols)));
+        Assert.True(cut.MaxPartBytes <= part, $"{cut.MaxPartBytes}");
+        foreach (StreamedLayer.Place[] places in cut.Places.Values.GroupBy(p => p.Part).Select(g => g.OrderBy(p => p.Offset).ToArray()))
+        {
+            Assert.All(places.Zip(places.Skip(1)), p => Assert.True(p.First.Offset + p.First.Bytes <= p.Second.Offset));
+        }
     }
 
     [Fact]

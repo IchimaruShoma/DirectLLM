@@ -206,7 +206,4 @@ internal sealed record AttentionStyle(bool QkNorm, bool Bias, bool Interleaved, 
     bool SeparateGate = false)
 {
     public static AttentionStyle Qwen3 { get; } = new(QkNorm: true, Bias: false, Interleaved: false);
-
-    /// <summary>The prologue Qwen3's prefill stream records (<c>GpuLayerStream</c> carries no biases).</summary>
-    public bool IsQwen3 => this == Qwen3;
 }

@@ -72,8 +72,7 @@ public class GpuBlockTests(GpuFixture fixture, ITestOutputHelper output)
     /// against the same two layers as GPU blocks: a first batch, a second one that reads the KV prefix back from the
     /// host cache, then CPU steps over the KV the GPU wrote. Streamed batches run the GPU blocks' kernels on the same
     /// inputs, so they match them exactly; CPU steps match to the usual CPU-vs-GPU error (a wrong KV write-back would
-    /// be an O(1) error). Also checks that small batches stay on the CPU and that the second layer's weights are staged
-    /// by the first. With <paramref name="oneLayerKvOut"/> the K/V readback buffer holds one layer's rows, so the
+    /// be an O(1) error). Also checks that small batches stay on the CPU. With <paramref name="oneLayerKvOut"/> the K/V readback buffer holds one layer's rows, so the
     /// second layer flushes the first one's rows into the host cache mid-batch.</summary>
     [SkippableTheory]
     [InlineData(false)]
@@ -140,17 +139,16 @@ public class GpuBlockTests(GpuFixture fixture, ITestOutputHelper output)
             kv.Advance(n);
             pos0 += n;
         }
-        // Each streamed layer's weights were copied once per batch (the second layer's staged by the first).
+        // Each streamed layer's matrices were copied once per batch.
         ulong layerBytes = 0;
         for (int layer = first; layer < first + 2; layer++)
         {
-            foreach (string t in new[] { "attn_norm", "attn_q_norm", "attn_k_norm", "attn_q", "attn_k", "attn_v",
-                         "attn_output", "ffn_norm", "ffn_gate", "ffn_up", "ffn_down" })
+            foreach (string t in new[] { "attn_q", "attn_k", "attn_v", "attn_output", "ffn_gate", "ffn_up", "ffn_down" })
             {
                 layerBytes += (ulong)f.GetTensor($"blk.{layer}.{t}.weight").ByteSize;
             }
         }
-        Assert.InRange((ulong)stream.BytesStreamed, 2 * layerBytes, 2 * layerBytes + 4 * 11 * 512);
+        Assert.Equal(2 * layerBytes, (ulong)stream.BytesStreamed);
         foreach (IDisposable d in gpuAttn.Concat<IDisposable>(gpuFfn).Concat(attn).Concat(ffn))
         {
             d.Dispose();

@@ -352,6 +352,10 @@ internal sealed unsafe class GpuBackend : IHiddenStateDevice, ISuperBatchDevice,
         WeightReader = null;
     }
 
+    /// <summary>Set while the prefill stream builds a layer's blocks: their weights then come from it instead of the weight
+    /// arena.</summary>
+    public StreamedWeights? Streamed { get; set; }
+
     /// <summary>Upload a tensor (GGUF bytes, unchanged) into the weight arena.</summary>
     public GpuBufferRange UploadTensor(GgufFile file, GgufTensor tensor)
     {
@@ -408,7 +412,7 @@ internal sealed unsafe class GpuBackend : IHiddenStateDevice, ISuperBatchDevice,
     /// <see cref="GgufFile.F32Data"/>).</summary>
     public GpuBufferRange UploadVectors(GgufFile file, string name, int length, params string[] tensors)
     {
-        GpuBufferRange range = Weights.Allocate((ulong)(length * tensors.Length * 4), name);
+        GpuBufferRange range = (Streamed?.Vectors ?? Weights).Allocate((ulong)(length * tensors.Length * 4), name);
         for (int i = 0; i < tensors.Length; i++)
         {
             GgufTensor t = file.GetTensor(tensors[i]);

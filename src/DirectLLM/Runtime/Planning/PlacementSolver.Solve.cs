@@ -171,10 +171,16 @@ internal static partial class PlacementSolver
         public ulong DmlBytes;
         public string? DmlNote;
 
-        // The prefill stream: its VRAM (counted like weights while layers are fitted), host memory and cost model.
+        // The prefill stream: whether it is reserved while some layers stay on the CPU, its host memory and cost model.
         public PrefillStreamMode StreamMode;
         public bool UmaSkip;
-        public ulong StreamBytes;
+        public bool Stream;
+        private ulong[]? _streamReserve;
+
+        /// <summary>The stream's VRAM beside <paramref name="n"/> GPU layers (counted like weights): 0 without a stream, and
+        /// where no layer on the CPU can be streamed.</summary>
+        public ulong StreamOf(int n) => !Stream || n <= 0 || n >= Layers ? 0
+            : (_streamReserve ??= Enumerable.Range(0, Layers).Select(i => StreamReserve(Inv, O.ContextSize, i)).ToArray())[n];
         public string? StreamNote, StreamReason;
         public StreamCostModel? StreamCost;
         public ulong StreamHost;
@@ -226,7 +232,7 @@ internal static partial class PlacementSolver
         /// DirectML reservation and the prefill stream while some layers stay on the CPU.</summary>
         public ulong Need(int n, bool withHead) =>
             WeightsOf(n, withHead) + Kv(n) + ScratchOf(n) + (n > 0 ? Inv.LoraVramBytes + DmlBytes : 0) +
-            (n > 0 && n < Layers ? StreamBytes : 0);
+            StreamOf(n);
 
         /// <summary>Most GPU layers that fit (<see cref="Need"/>).</summary>
         public int Fit()
@@ -240,7 +246,7 @@ internal static partial class PlacementSolver
         }
     }
 
-    /// <summary>Prefill streaming of a dense model's CPU layers: the largest part of a layer plus one layer's KV,
+    /// <summary>Prefill streaming of a dense model's CPU layers: one part of a layer, one layer's KV and the norms,
     /// reserved like weights whenever some layers stay on the CPU; when that costs GPU layers, only if
     /// <see cref="StreamPaysOff"/> (Auto) or always (On), as <see cref="FitLayers"/> decides. UMA adapters (Auto) skip
     /// it: their "VRAM" is system memory, so the stream would copy weights from RAM to RAM through a staging buffer;
@@ -249,9 +255,7 @@ internal static partial class PlacementSolver
     {
         d.StreamMode = d.O.Debug.PrefillStream;
         d.UmaSkip = d.StreamMode == PrefillStreamMode.Auto && d.Hw.Uma;
-        d.StreamBytes = d.StreamMode != PrefillStreamMode.Off && !d.UmaSkip && !d.C.IsMoe
-            ? StreamReserve(d.Inv, d.O.ContextSize, 0)
-            : 0;
+        d.Stream = d.StreamMode != PrefillStreamMode.Off && !d.UmaSkip && !d.C.IsMoe;
     }
 
     /// <summary>The GPU layers: all of them (or the forced count) when they fit, else as many as fit. A forced count
@@ -276,8 +280,8 @@ internal static partial class PlacementSolver
             return;
         }
         int count = d.Count;
-        ulong stream = d.StreamBytes;
-        d.StreamBytes = 0;
+        ulong stream = d.StreamOf(count);
+        d.Stream = false;
         if (stream == 0 || d.Need(count, d.HeadWith(count)) > d.Available)
         {
             int fit = d.Fit();
@@ -299,18 +303,17 @@ internal static partial class PlacementSolver
     /// the stream drops it; a lost layer keeps it when forced (On) or when <see cref="StreamPaysOff"/> (Auto).</summary>
     private static void TradeStreamForLayers(PlanDraft d)
     {
-        if (d.StreamBytes == 0)
+        if (!d.Stream)
         {
             return;
         }
-        ulong stream = d.StreamBytes;
-        d.StreamBytes = 0;
+        d.Stream = false;
         int without = d.Fit();
-        d.StreamBytes = stream;
+        d.Stream = true;
         if (d.Count == 0)
         {
             // Not even one layer next to the stream buffer: GPU layers without it.
-            d.StreamBytes = 0;
+            d.Stream = false;
             d.Count = without;
             return;
         }
@@ -333,20 +336,20 @@ internal static partial class PlacementSolver
         }
         else
         {
-            d.StreamBytes = 0;
+            d.Stream = false;
             d.Count = without;
             d.StreamNote = $"prefill stream not reserved: it would cost {lost} GPU layer(s), and {why}";
         }
     }
 
-    /// <summary>The stream sized for the layers that actually stay on the CPU (0 when none of them can be streamed),
-    /// its cost model and host memory; then the head and the VRAM the layers take.</summary>
+    /// <summary>The cost model and host memory of the stream (null and 0 when none of the CPU layers can be streamed); then
+    /// the head and the VRAM the layers take.</summary>
     private static void SizeStream(PlanDraft d)
     {
         int count = d.Count;
-        if (d.StreamBytes > 0)
+        bool streams = d.StreamOf(count) > 0;
+        if (streams)
         {
-            d.StreamBytes = count > 0 && count < d.Layers ? StreamReserve(d.Inv, d.O.ContextSize, count) : 0;
             d.StreamReason ??= "fits next to the layers (no GPU layer lost)";
         }
         if (d.UmaSkip && !d.C.IsMoe && count > 0 && count < d.Layers)
@@ -354,8 +357,8 @@ internal static partial class PlacementSolver
             d.StreamNote = "UMA adapter: the CPU layers prefill on the CPU (the stream would copy weights from system " +
                            "memory to system memory; prefill-stream=on forces it)";
         }
-        d.StreamCost = d.StreamBytes > 0 ? StreamCost(d.Inv, d.Hw.Cost, d.O.Debug, count) : null;
-        d.StreamHost = d.StreamBytes > 0 ? StreamHostBytes(d.Inv, count, d.MaxBatch) : 0;
+        d.StreamCost = streams ? StreamCost(d.Inv, d.Hw.Cost, d.O.Debug, count) : null;
+        d.StreamHost = streams ? StreamHostBytes(d.Inv, count, d.MaxBatch) : 0;
         d.HeadOnGpu = d.HeadWith(count);
         d.Weights = d.WeightsOf(count, d.HeadOnGpu);
         d.Used = d.Need(count, d.HeadOnGpu);
@@ -627,7 +630,7 @@ internal static partial class PlacementSolver
         ulong kvReserved = lends ? d.KvStart(count) : d.Kv(count);
         ulong total = d.Weights + d.ExpertVram + kvReserved + d.ScratchOf(count) + autoSuperBatch +
                       (count > 0 ? inv.LoraVramBytes : 0) +
-                      d.DmlBytes + d.StreamBytes + d.MtpBytes + d.VisionBytes;
+                      d.DmlBytes + d.StreamOf(d.Count) + d.MtpBytes + d.VisionBytes;
         // What the KV grows into before it takes cache pages: the VRAM the plan leaves, less the reserve the cache
         // keeps free (ExpertReserveBytes).
         ulong reserve = Math.Min(ExpertReserveBytes, d.Available / 8);
@@ -771,10 +774,10 @@ internal static partial class PlacementSolver
             DmlAttentionBytes = d.DmlBytes,
             DmlAttentionMinKeys = DmlAttentionMinKeys(hw, o),
             DmlAttentionNote = d.DmlRows > 0 ? null : d.DmlNote,
-            StreamBytes = d.StreamBytes,
+            StreamBytes = d.StreamOf(d.Count),
             StreamHostBytes = d.StreamHost,
             StreamCost = d.StreamCost,
-            StreamReason = d.StreamBytes > 0 ? d.StreamReason : null,
+            StreamReason = d.StreamCost is null ? null : d.StreamReason,
             MaxBatch = d.MaxBatch,
             ContextSize = o.ContextSize,
             ContextNote = o.ContextNote,

@@ -196,7 +196,8 @@ public class WindowedAttentionWarpTests(WarpFixture fixture, ITestOutputHelper o
 /// <summary>The synthetic Muse Glimmer models with layers on the GPU, in each attention path, against llama.cpp.</summary>
 public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHelper output)
 {
-    private const string Auto = "auto", Tiled = "tiled", PerHead = "per-head", Dml = "dml";
+    private const string Auto = "auto", Tiled = "tiled", PerHead = "per-head", Dml = "dml",
+        Stream = "stream", StreamTiles = "stream-tiles";
 
     private Engine Load(string model, int batch, int gpuLayers = -1, string path = Auto)
     {
@@ -211,6 +212,7 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
             {
                 PrefillBatch = batch,
                 GpuLayers = gpuLayers < 0 ? null : gpuLayers,
+                PrefillStream = path is Stream or StreamTiles ? PrefillStreamMode.On : PrefillStreamMode.Off,
                 TiledAttention = path switch
                 {
                     Tiled => TiledAttentionMode.On,
@@ -218,7 +220,7 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
                     _ => TiledAttentionMode.Auto,
                 },
                 DmlAttentionMinKeys = path == Dml ? 1 : null,
-                Kernels = path == Auto
+                Kernels = path is Auto or Stream or StreamTiles
                     ? []
                     : [new KernelForce(AttnPrefillSelector.SelectorId, path == Dml ? AttnPrefillSelector.Dml : AttnPrefillSelector.Own)],
             },
@@ -242,6 +244,12 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
                     data.Add(model, batch, -1, PerHead);
                 }
                 data.Add(model, 64, 0, Auto);
+                foreach (int batch in new[] { 7, 64, 256 })
+                {
+                    data.Add(quantized, batch, layers / 2, Stream);
+                    data.Add(model, batch, layers / 2, Stream);
+                    data.Add(model, batch, 1, StreamTiles);
+                }
                 // Its passes take at least 128 rows (DmlAttention.RowFloor); the second batch starts past the window.
                 data.Add(model, 128, -1, Dml);
                 data.Add(model, 256, -1, Dml);
@@ -254,7 +262,9 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
     [MemberData(nameof(Cases))]
     public void TeacherForcedLogits(string model, int batch, int gpuLayers, string path)
     {
+        StreamedLayer.PartBytesForTest.Value = path == StreamTiles ? 300_000 : null;
         using Engine engine = Load(model, batch, gpuLayers, path);
+        StreamedLayer.PartBytesForTest.Value = null;
         Assert.Equal(gpuLayers < 0 ? engine.Config.LayerCount : gpuLayers, engine.Placement?.GpuLayers ?? 0);
         DmlAttention? dml = path == Dml ? engine.Model.Owned.OfType<GpuBackend>().Single().Kernels.DmlAttention : null;
         if (path == Dml)
@@ -270,11 +280,39 @@ public abstract class MuseGlimmerGpuChecks(DeviceFixture fixture, ITestOutputHel
         // DirectML computes the attention in fp16.
         (path == Dml ? new ParityBounds(MinTop1: 0.995, MaxMeanKl: 4e-5, MaxMedianKl: 5e-6) : MuseGlimmerTests.Bounds(reference))
             .Check(r);
+        if (path is Stream or StreamTiles)
+        {
+            // Every batch but one of a single token (256 = 36 x 7 + 4 has none), of the reference's two chunks or more.
+            GpuLayerStream stream = engine.Model.Owned.OfType<GpuLayerStream>().Single();
+            int batches = (256 + batch - 1) / batch, layers = engine.Config.LayerCount - gpuLayers;
+            Assert.True(stream.LayersStreamed >= 2 * batches * layers, $"{stream.LayersStreamed} layers streamed");
+        }
         if (dml is not null)
         {
             Assert.True(dml.Enabled, dml.DisabledReason);
             Assert.True(dml.Passes >= 8 * (256 / batch) * engine.Config.LayerCount, $"{dml.Passes} DirectML passes");
         }
+    }
+
+    /// <summary>The CPU layers' cache holds the rows the stream computed: a prompt in streamed batches, one token on the CPU,
+    /// then streamed batches again, which read their window back from the cache, against every layer on the GPU.</summary>
+    [SkippableTheory]
+    [InlineData("muse-glimmer-f32", 8)]
+    [InlineData("muse-glimmer-grouped-f32", 4)]
+    public void StreamedBatchesAndCpuStepsShareTheCache(string model, int layers)
+    {
+        var rng = new Random(6);
+        int[] tokens = Enumerable.Range(0, 200).Select(_ => rng.Next(256)).ToArray();
+        float[] Logits(int gpuLayers, string path)
+        {
+            using Engine engine = Load(model, 32, gpuLayers, path);
+            using Session s = engine.CreateSession();
+            return [.. s.EvalAll(tokens.AsSpan(0, 90)), .. s.Eval(tokens.AsSpan(90, 1)), .. s.EvalAll(tokens.AsSpan(91))];
+        }
+        float[] expected = Logits(layers, Auto);
+        double err = ErrorMetrics.L2Rel(Logits(layers / 2, Stream), expected);
+        output.WriteLine($"{model}: rel err {err:E2}");
+        Assert.True(err < 1e-3, $"{err}");
     }
 
     /// <summary>A conversation three windows long, rewound to half a window and continued, gives the bits of one that

@@ -172,10 +172,10 @@ internal sealed record BlockManifest(IReadOnlyList<WeightSpec> Weights, int Deco
 }
 
 /// <summary>One layer of the manifest: its attention (token mixer) block and its FFN block, the VRAM of one session's
-/// state at a context (KV cache, recurrent state with checkpoints, indexer keys), and the prefill stream's buffer for
-/// the layer (0: it cannot be streamed).</summary>
+/// state at a context (KV cache, recurrent state with checkpoints, indexer keys), and how the prefill stream takes the layer
+/// (null: it cannot be streamed).</summary>
 internal sealed record LayerManifest(int Layer, BlockManifest Attention, BlockManifest Ffn, Func<int, ulong> SessionBytes,
-    ulong StreamBytes = 0)
+    StreamedLayer? Stream = null)
 {
     public IEnumerable<WeightSpec> Weights => Attention.Weights.Concat(Ffn.Weights);
 

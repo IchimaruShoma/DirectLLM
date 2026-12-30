@@ -4,12 +4,13 @@ using DirectLLM.Runtime;
 namespace DirectLLM.Gpu;
 
 /// <summary>One adapter pair in VRAM: A [experts][rank][n_in] and B [experts][n_out][rank] as fp32 (see
-/// <see cref="LoraTensor"/>) with its effective scale.</summary>
+/// <see cref="LoraTensor"/>) with its effective scale; <see cref="NIn"/> and <see cref="NOut"/> are the pair's, or a tile's
+/// of its matrix (<see cref="GpuLoraSet.Parts(MatrixTile)"/>).</summary>
 internal sealed record GpuLoraPair(LoraTensor Host, GpuBufferRange A, GpuBufferRange B)
 {
     public int Rank => Host.Rank;
-    public int NIn => Host.NIn;
-    public int NOut => Host.NOut;
+    public int NIn { get; init; } = Host.NIn;
+    public int NOut { get; init; } = Host.NOut;
     public float Scale => Host.Scale;
 }
 
@@ -31,6 +32,7 @@ internal sealed unsafe class GpuLoraSet : IDisposable
     private readonly GpuDevice _device;
     private readonly GpuArena _arena;
     private readonly Dictionary<LoraTensor, GpuLoraPair> _pairs = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<LoraTensor, GpuBufferRange> _b = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, GpuLoraPart[]?> _parts = new(StringComparer.Ordinal);
     private GpuBuffer? _expertTerms;
 
@@ -67,6 +69,70 @@ internal sealed unsafe class GpuLoraSet : IDisposable
             : parts.Select(p => p with { RowStart = p.RowStart + rowStart }).ToArray();
     }
 
+    /// <summary>The pairs of a tile of a matrix: the rows of B and the columns of A that it covers; null when no adapter
+    /// targets the matrix. The columns are not one range of A, so a tile of them has its own copy: together they take what A
+    /// does.</summary>
+    public GpuLoraPart[]? Parts(MatrixTile tile)
+    {
+        LoraTensor[] host = Host.Matmul(tile.Name);
+        if (host.Length == 0 || host.All(t => (t.NOut, t.NIn) == (tile.Rows, tile.Cols)))
+        {
+            return Parts(tile.Name);
+        }
+        return host.Select(t =>
+        {
+            ulong row = (ulong)t.Rank * 4;
+            GpuBufferRange a = tile.Cols == t.NIn ? Upload(t).A : UploadColumns(t, tile.Col, tile.Cols);
+            GpuBufferRange b = tile.Cols == t.NIn ? Upload(t).B : UploadB(t);
+            return new GpuLoraPart(0, new GpuLoraPair(t, a, b.Slice((ulong)tile.Row * row, (ulong)tile.Rows * row))
+            {
+                NIn = tile.Cols,
+                NOut = tile.Rows,
+            });
+        }).ToArray();
+    }
+
+    /// <summary>Columns [<paramref name="col"/>, col + <paramref name="cols"/>) of A, for a tile.</summary>
+    private GpuBufferRange UploadColumns(LoraTensor t, int col, int cols)
+    {
+        var tile = new float[t.Rank * cols];
+        for (int j = 0; j < t.Rank; j++)
+        {
+            new ReadOnlySpan<float>(t.A() + (long)j * t.NIn + col, cols).CopyTo(tile.AsSpan(j * cols));
+        }
+        GpuBufferRange a = _arena.Allocate((ulong)tile.Length * 4, $"{t.Target}.lora_a[{col}:{col + cols}]");
+        fixed (float* p = tile)
+        {
+            _device.Upload(a, (byte*)p, (ulong)tile.Length * 4);
+        }
+        return a;
+    }
+
+    private GpuBufferRange UploadB(LoraTensor t)
+    {
+        if (!_b.TryGetValue(t, out GpuBufferRange b))
+        {
+            CheckRank(t);
+            ulong bytes = (ulong)t.BLength * 4;
+            b = _arena.Allocate(bytes, t.Target + ".lora_b");
+            _device.Upload(b, (byte*)t.B(), bytes);
+            _b[t] = b;
+        }
+        return b;
+    }
+
+    private static void CheckRank(LoraTensor t)
+    {
+        if (t.Rank > LoraAdapter.MaxGpuRank)
+        {
+            throw new UnsupportedModelException(UnsupportedModelReason.Feature,
+                $"LoRA {t.Target}: rank {t.Rank} is more than the GPU kernels take ({LoraAdapter.MaxGpuRank})")
+            {
+                Device = ComputeDevice.Gpu,
+            };
+        }
+    }
+
     /// <summary>The pairs of layer <paramref name="layer"/>'s routed experts; null when no adapter targets them.</summary>
     public GpuLoraExperts? Experts(int layer)
     {
@@ -97,19 +163,11 @@ internal sealed unsafe class GpuLoraSet : IDisposable
         {
             return pair;
         }
-        if (t.Rank > LoraAdapter.MaxGpuRank)
-        {
-            throw new UnsupportedModelException(UnsupportedModelReason.Feature,
-                $"LoRA {t.Target}: rank {t.Rank} is more than the GPU kernels take ({LoraAdapter.MaxGpuRank})")
-            {
-                Device = ComputeDevice.Gpu,
-            };
-        }
-        ulong aBytes = (ulong)t.ALength * 4, bBytes = (ulong)t.BLength * 4;
+        CheckRank(t);
+        ulong aBytes = (ulong)t.ALength * 4;
         GpuBufferRange a = _arena.Allocate(aBytes, t.Target + ".lora_a");
-        GpuBufferRange b = _arena.Allocate(bBytes, t.Target + ".lora_b");
         _device.Upload(a, (byte*)t.A(), aBytes);
-        _device.Upload(b, (byte*)t.B(), bBytes);
+        GpuBufferRange b = UploadB(t);
         pair = new GpuLoraPair(t, a, b);
         _pairs[t] = pair;
         return pair;

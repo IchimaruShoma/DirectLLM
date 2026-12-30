@@ -8,8 +8,7 @@ namespace DirectLLM.Runtime;
 
 /// <summary>A dense pre-norm transformer on Qwen3's dense blocks (<see cref="CpuDenseAttention"/>, <see cref="GpuDenseAttention"/>,
 /// the dense FFN, RMSNorm head), with the family's <see cref="AttentionStyle"/>: what Qwen2, Llama 3 and Granite differ
-/// in from Qwen3. Dense only; the prefill stream (<see cref="GpuLayerStream"/>) records Qwen3's prologue, so their CPU
-/// layers prefill on the CPU.</summary>
+/// in from Qwen3. Dense only; the prefill stream (<see cref="GpuLayerStream"/>) builds the same blocks.</summary>
 internal abstract class DenseArchitecture : QwenArchitecture
 {
     /// <summary>The family's attention prologue, from the file and the common config.</summary>
@@ -50,11 +49,10 @@ internal abstract class DenseArchitecture : QwenArchitecture
     public override IAttentionBlock CreateAttention(BlockBuild b, int layer, bool onGpu) =>
         onGpu ? GpuPreNormAttention.Dense(b.RequireGpu(), b.File, layer) : CpuPreNormAttention.Dense(b.Cpu, b.File, layer);
 
-    /// <summary>Qwen3's attention block and the dense FFN; not streamed (<see cref="GpuLayerStream.LayerBytes"/> is 0
-    /// for any prologue but Qwen3's).</summary>
+    /// <summary>The dense attention block and the dense FFN, which the prefill stream can run too.</summary>
     public override LayerManifest DescribeLayer(GgufFile f, ModelConfig c, int layer) =>
         new(layer, GpuPreNormAttention.DenseManifest(f, c, layer), DescribeFfn(f, c, layer),
-            context => GpuDenseAttention.SessionBytes(c, context), GpuLayerStream.LayerBytes(f, c, layer));
+            context => GpuDenseAttention.SessionBytes(c, context), StreamedLayer.TryCreate(f, c, layer));
 
     public override IEnumerable<ScratchBuffer> GpuScratch(ModelConfig c) =>
         GpuDenseAttention.Scratch(c).Concat(FfnScratch(c));

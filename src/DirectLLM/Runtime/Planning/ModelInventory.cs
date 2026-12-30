@@ -53,13 +53,17 @@ internal sealed record ModelInventory
     /// <summary>Whether the output head's matrix type has a GPU kernel.</summary>
     public bool HeadGpuSupported { get; init; } = true;
 
-    /// <summary>Bytes of each dense layer's weights in the prefill stream's layer buffer
-    /// (<see cref="GpuLayerStream.LayerBytes"/>; 0 = the layer cannot be streamed). Null: the attention and FFN
+    /// <summary>Bytes each dense layer needs of the prefill stream's buffer
+    /// (<see cref="StreamedLayer.MaxPartBytes"/>; 0 = the layer cannot be streamed). Null: the attention and FFN
     /// footprints.</summary>
     public ulong[]? StreamLayerBytes { get; init; }
 
     /// <summary>Stream buffer bytes for layer <paramref name="i"/> (0 when it cannot be streamed).</summary>
     public ulong StreamBytes(int i) => Config.IsMoe ? 0 : StreamLayerBytes?[i] ?? AttentionBytes[i] + FfnBytes[i];
+
+    /// <summary>VRAM the prefill stream keeps for the norms and biases of layer <paramref name="i"/>.</summary>
+    public ulong StreamVectorBytes(int i) => (Manifest?.Layers[i].Stream?.Vectors ?? [])
+        .Aggregate(0UL, (s, b) => s + GpuArena.Footprint(b));
 
     public int Layers => Config.LayerCount;
 
@@ -272,7 +276,7 @@ internal sealed record ModelInventory
                 slot[i] = layout.SlotBytes;
                 supported[i] = layout.GpuSupported(c);
             }
-            stream[i] = l.StreamBytes;
+            stream[i] = l.Stream?.MaxPartBytes ?? 0;
         }
         GgufTensor head = GpuOutputHead.Matrix(f);
         ulong HostBytes(WeightRole role) => m.Globals.Where(w => w.Role == role)

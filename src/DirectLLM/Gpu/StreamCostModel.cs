@@ -7,12 +7,13 @@ namespace DirectLLM.Gpu;
 ///
 /// Per streamed layer and batch:
 /// <list type="bullet">
-/// <item>GPU: (layer weights + KV prefix) / <see cref="UploadBandwidth"/> (the staging path: parallel memcpy into
+/// <item>GPU: (layer weights + the KV rows the batch reads) / <see cref="UploadBandwidth"/> (the staging path: parallel memcpy into
 /// write-combined memory, then the GPU copy) + fixed submit costs + n x FLOPs / <see cref="GpuFlops"/>.</item>
 /// <item>CPU: layer weights / <see cref="CpuBandwidth"/> (each batch reads them from RAM once, which dominates
 /// small batches) + n x FLOPs / <see cref="CpuFlops"/>.</item>
 /// </list>
-/// FLOPs per token are the layer's matmuls plus its attention over pos0 + n/2 keys. A batch streams when the GPU time
+/// FLOPs per token are the layer's matmuls plus its attention over pos0 + n/2 keys, or the window's in a sliding layer (the
+/// layers' mean, <see cref="WindowedShare"/>: a batch streams in all of them or in none). A batch streams when the GPU time
 /// times <see cref="Margin"/> is below the CPU time.</summary>
 internal sealed record StreamCostModel
 {
@@ -35,7 +36,7 @@ internal sealed record StreamCostModel
     /// machine streams only batches the defaults say are twice as fast), 1.2 with measured ones.</summary>
     public double Margin { get; init; } = 2;
 
-    /// <summary>Mean weight bytes of a streamed layer (all four parts).</summary>
+    /// <summary>Mean weight bytes of a streamed layer (all parts).</summary>
     public required double LayerBytes { get; init; }
 
     /// <summary>Matmul FLOPs per token of a layer (2 x weights).</summary>
@@ -46,6 +47,15 @@ internal sealed record StreamCostModel
 
     /// <summary>Bytes of one KV position of a layer (K and V, fp16).</summary>
     public required double KvBytesPerPosition { get; init; }
+
+    /// <summary>Keys a sliding-window layer reads (<see cref="Model.ModelConfig.SlidingWindow"/>); 0: no such layer.</summary>
+    public int Window { get; init; }
+
+    /// <summary>Share of the CPU layers that have the window.</summary>
+    public double WindowedShare { get; init; }
+
+    /// <summary>Of <paramref name="rows"/> cached rows, those a layer reads, on average.</summary>
+    private double Seen(double rows) => WindowedShare * Math.Min(rows, Window) + (1 - WindowedShare) * rows;
 
     /// <summary>When &gt; 0: stream exactly the batches of at least this many tokens (debug key prefill-stream-min-tokens
     /// or tests), ignoring the costs.</summary>
@@ -60,13 +70,13 @@ internal sealed record StreamCostModel
     /// <summary>Staging chunk size (a submission per chunk).</summary>
     private const double ChunkBytes = 16 << 20;
 
-    private double Flops(int n, int pos0) => n * (LayerFlopsPerToken + AttentionFlopsPerKey * (pos0 + (n + 1) / 2.0));
+    private double Flops(int n, int pos0) => n * (LayerFlopsPerToken + AttentionFlopsPerKey * Seen(pos0 + (n + 1) / 2.0));
 
     /// <summary>Seconds of one streamed layer for the batch.</summary>
     public double StreamSeconds(int n, int pos0)
     {
-        double bytes = LayerBytes + pos0 * KvBytesPerPosition;
-        double submits = Math.Ceiling(bytes / ChunkBytes) + 6; // a chunk each, the four parts, the KV and the layer
+        double bytes = LayerBytes + Seen(pos0) * KvBytesPerPosition;
+        double submits = Math.Ceiling(bytes / ChunkBytes) + 6; // a chunk each, and the part-filled ones, the KV and the layer
         return bytes / UploadBandwidth + submits * SubmitSeconds + Flops(n, pos0) / GpuFlops;
     }
 

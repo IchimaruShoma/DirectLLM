@@ -80,6 +80,7 @@ Entries keep the option names of their time where they quote a measurement.
 - [Layer rebuild only at a turn's start](#layer-rebuild-only-at-a-turns-start)
 - [Weights in buffers of 64 MiB, the largest first](#weights-in-buffers-of-64-mib-the-largest-first)
 - [Muse Glimmer 30B on a 16 GB card](#muse-glimmer-30b-on-a-16-gb-card)
+- [Prefill stream: the family's own blocks, in parts of 16 MiB](#prefill-stream-the-familys-own-blocks-in-parts-of-16-mib)
 - [Muse Glimmer: reasoning off opens the answer](#muse-glimmer-reasoning-off-opens-the-answer)
 - [Muse Glimmer: text only, no DFlash](#muse-glimmer-text-only-no-dflash)
 - [Muse Glimmer in the catalog: ranked below Qwen4](#muse-glimmer-in-the-catalog-ranked-below-qwen4)
@@ -1792,7 +1793,7 @@ The layer rebuild had these cases to recover; with nothing demoted after the loa
 
 - *Estimates.* Decode 20.9 / 20.8 / 20.8 (6%, 3% and 2% low); with the per-head kernel's reads it said 18.9 at 4K, 7% low. Prefill 173 to 4K (7% high). The constants stay: they are fitted to every family.
 - *Attention kernels* (GpuBench `attndecode` and `attntile`, one token, us per layer at 512 / 1024 / 2048 / 4096 keys): per-head 23 / 30 / 58 / 109, grouped 8 / 18 / 30 / 64, tiled 22 / 22 / 23 / 28. Attention is 0.5 ms of a 45 ms token at 128 keys and 2.2 ms of 47 at 4K. At 64 to 256 rows one token per tile beats two by 6-12%.
-- *The CPU layer in prefill.* A batch of 128 spends about 410 ms in it and 380 on the 51 GPU layers. Streaming it (26 ms of upload, 7 of GPU work) would prefill at about 300 tok/s; `GpuLayerStream` does not take this family yet.
+- *The CPU layer in prefill.* A batch of 128 spends about 410 ms in it and 380 on the 51 GPU layers. Streaming it (26 ms of upload, 7 of GPU work) would prefill at about 300 tok/s, and does ([below](#prefill-stream-the-familys-own-blocks-in-parts-of-16-mib)).
 - *Head beside CPU layers on small models.* Qwen3.5-0.8B in 450 MiB: 2 layers and the head decode 66.5 / 46.9 tok/s at 512 / 2K, 11 layers without it 55.1 / 46.0. Qwen3-0.6B in 512 MiB, where both placements read about the same bytes: 53.6 / 36.3 against 51.4 / 38.4, with an estimate that promised 15% and 7%; hence the 10% rule.
 - *Golden plans.* The dense models gain a layer or the head where the tails had cost one, forced layer counts take the head where it fits, and the MoE caches gain a few slots.
 
@@ -1806,7 +1807,29 @@ The layer rebuild had these cases to recover; with nothing demoted after the loa
 
 The long text misses the usual median bound of 1e-3 because both sides round the activations to int8: our fp32 GEMMs are 1.3e-3 from llama.cpp and 1.3e-3 from our int8 ones, the error is the same at every depth, and llama.cpp is no closer to itself. Its bound is 2.5e-3. K and V stay below 8.6 and 40.2 after 512 tokens, far from fp16's range.
 
-**What would change it.** 231 MiB more of usable VRAM (the whole model on the GPU), or a prefill stream for post-norm layers, which would make layers on the CPU cheap in prefill.
+**What would change it.** 231 MiB more of usable VRAM (the whole model on the GPU).
+
+## Prefill stream: the family's own blocks, in parts of 16 MiB
+**Decision (2026-12-30).** `GpuLayerStream` builds the layer's GPU blocks with streamed weights instead of recording Qwen3's graph itself, so every dense family streams: Muse Glimmer (post norms, separate gate, window), Qwen2.5, Llama and Granite. A layer goes through the VRAM buffer in parts of at most 16 MiB, with the FFN cut over its hidden units.
+
+**Why.** On a 16 GB card Muse Glimmer at a context of 4096 leaves 27 MiB beside 51 layers and the head. An FFN matrix is 71 MiB, so a buffer for whole matrices would have cost a decode layer; the parts, one layer's KV and the norms take 20 MiB there, 24 at 8K and 48 at 32K. Because the buffer is small, Qwen3-8B at a limit of 5G now streams its one CPU layer too, and in 2 GiB it keeps one GPU layer more.
+
+**Evidence** (RX 6800, `ctxbench`, median of 3; prefill tok/s of the segment up to each point, then decode there):
+
+| Setup | Point | Prefill before | after | Decode before | after |
+|---|---|---|---|---|---|
+| Muse, `-c 4096`, 51 layers + head | 128 / 1K / 3900 | 154 / 186 / 160 | 303 / 334 / 314 | 21.9 / 22.0 / 21.1 | 22.0 / 22.3 / 20.5 |
+| Muse, `-c 8192`, 52 layers, then 50 + head | 128 / 1K / 4K / 8000 | 280 / 376 / 356 / 339 | 290 / 348 / 331 / 317 | 17.2 / 17.3 / 16.6 / 16.8 | 18.7 / 18.8 / 17.4 / 17.8 |
+| Muse, `-c 32768`, 48 layers | 128 / 1K / 4K / 12K | 67 / 77 / 66 / 56 | 229 / 342 / 336 / 315 | 11.1 / 10.9 / 10.4 / 10.1 | 10.9 / 11.0 / 10.5 / 10.4 |
+| Qwen3-8B at 3G, 23 layers (streamed before) | 128 / 1K / 3900 | 385 / 695 / 667 | 381 / 696 / 659 | 12.5 / 12.3 / 10.5 | 13.3 / 13.2 / 11.3 |
+| Qwen3-8B at 5G, 35 layers + head | 128 / 1K / 3900 | 340 / 549 / 392 | 737 / 1149 / 989 | 56.4 / 57.8 / 51.2 | 57.5 / 60.1 / 53.2 |
+
+- *Estimates.* The Muse prefill estimates are within 15% of these (1% high to 13% low past the first batch). The cost model now counts the window's KV rows and the separate gate.
+- *A context of 8192.* With the CPU layers cheap in prefill, the planner takes 50 layers and the head over 52 layers there: 8% more decode for 7% less prefill.
+- *Decode.* With the stream on and off in turn, 3 runs each, Muse decodes 20.8 tok/s at 3900 keys either way.
+- *Parity.* The real file against llama.cpp with 51 layers and the 52nd streamed: top-1 98.8% / 98.2%, KL mean 2.9e-3 / 2.8e-3, median 9.9e-5 / 1.6e-3 on the texts of 512 and 3072, as without the stream. The synthetic models with half their layers streamed pass at batches of 7, 64 and 256, whole and with a tiled FFN (`MuseGlimmerGpuTests`), and Qwen2.5-0.5B, Llama 3.2-1B and Granite 4.2-3B with the stream on and off (`DenseFamilyGpuTests`).
+
+**What would change it.** A card with a faster link and slower compute, where the submissions of small parts would show; then `StreamedLayer.PartBytes` should follow the VRAM left.
 
 ## Muse Glimmer: reasoning off opens the answer
 **Decision (2026-12-30).** With reasoning off and no tools the prompt ends in ` to=user<|message|>`, so the model writes the answer at once. With tools nothing is forced: the system turn states the lowest strength and the model may still think.

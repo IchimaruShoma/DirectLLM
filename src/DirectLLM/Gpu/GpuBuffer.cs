@@ -334,7 +334,11 @@ internal sealed class GpuArena : IDisposable
     /// (padding plus worst-case alignment), for <see cref="ExpectedBytes"/>.</summary>
     public static ulong Footprint(ulong bytes) => Padded(bytes) + Alignment;
 
-    private static ulong Padded(ulong bytes) => (bytes + TailPadding + 15) & ~15UL;
+    /// <summary>Bytes a request of <paramref name="bytes"/> takes: with <see cref="TailPadding"/>.</summary>
+    public static ulong Padded(ulong bytes) => (bytes + TailPadding + 15) & ~15UL;
+
+    /// <summary><paramref name="offset"/> rounded up to <see cref="Alignment"/>.</summary>
+    public static ulong Aligned(ulong offset) => (offset + Alignment - 1) & ~(Alignment - 1);
 
     /// <summary>Bytes handed out (including alignment and padding).</summary>
     public ulong AllocatedBytes { get; private set; }
@@ -370,7 +374,7 @@ internal sealed class GpuArena : IDisposable
             {
                 return (padded, true, 0);
             }
-            ulong offset = (Used + Alignment - 1) & ~(Alignment - 1);
+            ulong offset = Aligned(Used);
             ulong created = 0;
             if (ChunkBytes == 0 || offset + padded > ChunkBytes)
             {
@@ -433,7 +437,7 @@ internal sealed class GpuArena : IDisposable
                 buffers.Add((padded + 15) & ~15UL);
                 continue;
             }
-            ulong offset = (used + Alignment - 1) & ~(Alignment - 1);
+            ulong offset = Aligned(used);
             if (open < 0 || offset + padded > chunkSize)
             {
                 open = buffers.Count;

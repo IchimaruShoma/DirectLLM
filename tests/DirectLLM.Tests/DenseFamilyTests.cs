@@ -188,16 +188,29 @@ public class DenseFamilyGpuTests(GpuFixture gpu, ITestOutputHelper output)
 {
     [SkippableTheory]
     [InlineData("qwen25", -1)]
-    [InlineData("qwen25", 12)]
     [InlineData("llama32", -1)]
-    [InlineData("llama32", 8)]
     [InlineData("granite42", -1)]
-    [InlineData("granite42", 20)]
     public void TeacherForcedLogits(string model, int gpuLayers)
     {
         gpu.Require();
         DenseFamilyTests.Check(model,
             ParityTests.Run(output, DenseFamilyTests.Path(model), 256, 2, ComputeDevice.Gpu, gpuLayers));
+    }
+
+    /// <summary>The CPU layers of a partial offload through the prefill stream, or on the CPU, where a prompt of 256 streams
+    /// by the cost model too.</summary>
+    [SkippableTheory]
+    [InlineData("qwen25", 12, true)]
+    [InlineData("qwen25", 12, false)]
+    [InlineData("llama32", 8, true)]
+    [InlineData("llama32", 8, false)]
+    [InlineData("granite42", 20, true)]
+    [InlineData("granite42", 20, false)]
+    public void TeacherForcedLogitsOfTheCpuLayers(string model, int gpuLayers, bool stream)
+    {
+        gpu.Require();
+        DenseFamilyTests.Check(model, ParityTests.Run(output, DenseFamilyTests.Path(model), 256, 2, ComputeDevice.Gpu, gpuLayers,
+            o => o with { Debug = o.Debug with { PrefillStream = stream ? PrefillStreamMode.On : PrefillStreamMode.Off, PrefillBatch = 64 } }));
     }
 
     [SkippableTheory]

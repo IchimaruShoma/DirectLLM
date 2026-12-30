@@ -15,6 +15,10 @@ internal readonly unsafe record struct GpuWeight(string Name, GgmlType Type, int
     /// <summary>The adapters' pairs, each at the row of the stack its matrix starts at; null without any.</summary>
     public GpuLoraPart[]? Lora { get; init; }
 
+    /// <summary>A matrix the prefill stream copies into VRAM when <see cref="MatMul"/> is about to read it;
+    /// <see cref="Range"/> is then empty.</summary>
+    public StreamedMatrix? Streamed { get; init; }
+
     /// <summary>A Q4_0 matrix stored planar (<see cref="GpuKernels.Q4PlanarBytes"/>) for DirectML's Dequantize + GEMM
     /// instead of widened to Q8_0: where the <c>dml-gemm-q4</c> kernel path chose DirectML
     /// (<see cref="GpuBackend.Q4Planar"/>). <see cref="MatMul"/> runs it through <see cref="GpuKernels.MatMulQ4Planar"/>.</summary>
@@ -74,8 +78,14 @@ internal readonly unsafe record struct GpuWeight(string Name, GgmlType Type, int
         return role.EndsWith(".weight", StringComparison.Ordinal) ? role[..^".weight".Length] : role;
     }
 
+    /// <summary>The matrix <paramref name="name"/> in the weight arena, or where the backend builds a streamed layer
+    /// (<see cref="GpuBackend.Streamed"/>) the one it copies there.</summary>
     public static GpuWeight Upload(GpuBackend b, GgufFile f, string name, int cols, int rows)
     {
+        if (b.Streamed is { } streamed)
+        {
+            return streamed.Matrix(f, new MatrixTile(name, 0, rows, 0, cols), b.Lora);
+        }
         GgufTensor t = f.GetTensor(name);
         if (t.Dims.Length > 2 || t.Ne(0) != cols || t.Ne(1) != rows)
         {
@@ -311,13 +321,14 @@ internal readonly unsafe record struct GpuWeight(string Name, GgmlType Type, int
     /// <summary>Y (+)= X W^T for <paramref name="n"/> rows of X, then the adapters' terms (<see cref="Lora"/>) added.</summary>
     public void MatMul(GpuKernels k, GpuBufferRange x, int n, GpuBufferRange y, bool accumulate = false)
     {
+        GpuBufferRange w = Streamed?.Load() ?? Range;
         if (Planar)
         {
-            k.MatMulQ4Planar(Range, Cols, Rows, x, n, y, accumulate);
+            k.MatMulQ4Planar(w, Cols, Rows, x, n, y, accumulate);
         }
         else
         {
-            k.MatMul(Type, Range, Cols, Rows, x, n, y, accumulate,
+            k.MatMul(Type, w, Cols, Rows, x, n, y, accumulate,
                 dml: k.DenseGemmPath != DmlGemmPath.Own && DmlDenseEligible(Name, k.DmlGemmOutputs));
         }
         if (Lora is { } parts)
@@ -495,7 +506,7 @@ internal sealed class GpuKvLayer : IKvLayer
 internal sealed class GpuDenseAttention : IGpuAttentionBody
 {
     private readonly GpuBackend _b;
-    private readonly GpuBufferRange _qkNorm;
+    private readonly GpuBufferRange? _qkNorm;
     private readonly GpuWeight _wq, _wk, _wv, _wo;
     private readonly GpuWeight? _wg;
 
@@ -517,7 +528,7 @@ internal sealed class GpuDenseAttention : IGpuAttentionBody
         ModelConfig c = backend.Config;
         CheckShapes(c);
         string p = $"blk.{layer}.";
-        GpuBufferRange? qkNorm = c.Attention.QkNorm
+        _qkNorm = c.Attention.QkNorm
             ? backend.UploadVectors(f, p + "attn_qk_norm", c.HeadDim, p + "attn_q_norm.weight", p + "attn_k_norm.weight")
             : default(GpuBufferRange?);
         if (c.Attention.Bias)
@@ -527,7 +538,7 @@ internal sealed class GpuDenseAttention : IGpuAttentionBody
         }
         string[] names = Projections(c, p);
         int[] rows = [c.QDim, c.KvDim, c.KvDim, c.QDim];
-        _stacked = StackedParts(f, c, p);
+        _stacked = backend.Streamed is null ? StackedParts(f, c, p) : 0;
         if (_stacked > 0)
         {
             _stack = GpuWeight.UploadRows(backend, f, p + _stacked switch { 4 => "attn_q+k+v+gate", 3 => "attn_q+k+v", _ => "attn_q+k" },
@@ -541,8 +552,6 @@ internal sealed class GpuDenseAttention : IGpuAttentionBody
         }
         (_wq, _wk, _wv, _wg) = (parts[0], parts[1], parts[2], parts.Length > 3 ? parts[3] : null);
         _wo = GpuWeight.Upload(backend, f, p + "attn_output.weight", c.QDim, c.EmbeddingLength);
-        // Without QK norm the kernel does not read the norms, but the binding needs a buffer: any weight.
-        _qkNorm = qkNorm ?? _wo.Range;
     }
 
     /// <summary>The projections of the block's input: q, k, v and the separate gate.</summary>
@@ -631,7 +640,7 @@ internal sealed class GpuDenseAttention : IGpuAttentionBody
 
     public void Begin(int n, in BlockContext ctx)
     {
-        var kv = (GpuKvLayer)ctx.Kv[Layer];
+        var kv = (GpuKvLayer)ctx.KvOf(Layer);
         if (ctx.Pos0 + n > kv.Allocated)
         {
             throw new InvalidOperationException($"KV cache of {kv.Allocated} positions: {ctx.Pos0 + n} needed (KvCache.Reserve grows it)");
@@ -640,16 +649,19 @@ internal sealed class GpuDenseAttention : IGpuAttentionBody
 
     public void Record(GpuBufferRange input, int n, in BlockContext ctx, GpuBodyOutput output, bool accumulate)
     {
-        var kv = (GpuKvLayer)ctx.Kv[Layer];
+        var kv = (GpuKvLayer)ctx.KvOf(Layer);
         if (n == 1 && _stack is { } stack)
         {
             RecordStacked(stack, input, kv, ctx.Pos0, output.Range, accumulate);
+            return;
         }
-        else
-        {
-            Record(_b, input, _qkNorm, _wq, _wk, _wv, _wo, kv.K, kv.V, kv.Capacity, n, ctx.Pos0, output.Range,
-                accumulate, _bias, _wg, _b.Config.WindowOf(Layer), _b.Config.HasRope(Layer));
-        }
+        GpuBackend b = _b;
+        GpuKernels k = b.Kernels;
+        _wq.MatMul(k, input, n, b.Q);
+        _wk.MatMul(k, input, n, b.K);
+        _wv.MatMul(k, input, n, b.V);
+        Rotate(b.K, b.V, kv, n, ctx.Pos0, qIn: null);
+        Attend(kv, n, ctx.Pos0, _wg is { } wg ? ProjectGate(wg, input, n) : default(GpuBufferRange?), output.Range, accumulate);
     }
 
     /// <summary>The body for one token with the stacked projection: [q | k (| v (| gate))] in one matvec, then
@@ -671,56 +683,45 @@ internal sealed class GpuDenseAttention : IGpuAttentionBody
         GpuBufferRange? gate = null;
         if (_wg is { } wg)
         {
-            gate = _stacked == 4 ? qkv.Slice((ulong)(c.QDim + 2 * c.KvDim) * 4) : ProjectGate(b, wg, input, 1);
+            gate = _stacked == 4 ? qkv.Slice((ulong)(c.QDim + 2 * c.KvDim) * 4) : ProjectGate(wg, input, 1);
         }
-        k.QkNormRope(b.Q, qkv.Slice((ulong)c.QDim * 4), v, _qkNorm, b.RopeTable(kv.Capacity), kv.K, kv.V, 1, pos0,
-            c.HeadCount, c.HeadCountKv, c.HeadDim, c.RmsEps, qIn: qkv, style: c.Attention,
-            bias: _bias, rotate: c.HasRope(Layer));
-        Attend(b, kv.K, kv.V, 1, pos0, c.WindowOf(Layer), gate, _wo, output, accumulate);
+        Rotate(qkv.Slice((ulong)c.QDim * 4), v, kv, 1, pos0, qIn: qkv);
+        Attend(kv, 1, pos0, gate, output, accumulate);
+    }
+
+    /// <summary>The prologue after the projections (qk_norm_rope): Q in place, or from <paramref name="qIn"/>, and the K and
+    /// V rows into the cache.</summary>
+    private void Rotate(GpuBufferRange key, GpuBufferRange value, GpuKvLayer kv, int n, int pos0, GpuBufferRange? qIn)
+    {
+        ModelConfig c = _b.Config;
+        GpuBufferRange rope = _b.RopeTable(kv.Capacity);
+        // Without QK norm the kernel does not read the norms, but the binding needs a buffer: any one.
+        _b.Kernels.QkNormRope(_b.Q, key, value, _qkNorm ?? rope, rope, kv.K, kv.V, n, pos0, c.HeadCount, c.HeadCountKv,
+            c.HeadDim, c.RmsEps, qIn: qIn, style: c.Attention, bias: _bias, rotate: c.HasRope(Layer));
     }
 
     /// <summary>The separate gate's projection, before its sigmoid.</summary>
-    private static GpuBufferRange ProjectGate(GpuBackend b, in GpuWeight wg, GpuBufferRange input, int n)
+    private GpuBufferRange ProjectGate(in GpuWeight wg, GpuBufferRange input, int n)
     {
-        GpuBuffer gate = b.Scratch[ScratchNames.AttGate];
-        wg.MatMul(b.Kernels, input, n, gate);
+        GpuBuffer gate = _b.Scratch[ScratchNames.AttGate];
+        wg.MatMul(_b.Kernels, input, n, gate);
         return gate;
     }
 
     /// <summary>The body from the rotated queries on: attention over the cache, the separate gate if there is one, and
     /// the output projection.</summary>
-    private static void Attend(GpuBackend b, GpuBufferRange kCache, GpuBufferRange vCache, int n, int pos0, int window,
-        GpuBufferRange? gate, in GpuWeight wo, GpuBufferRange output, bool accumulate)
+    private void Attend(GpuKvLayer kv, int n, int pos0, GpuBufferRange? gate, GpuBufferRange output, bool accumulate)
     {
+        GpuBackend b = _b;
         ModelConfig c = b.Config;
         GpuKernels k = b.Kernels;
-        k.Attention(b.Q, kCache, vCache, b.Att, b.Partials, b.AttentionSlots, n, pos0, c.HeadCount, c.HeadCountKv,
-            c.HeadDim, window);
+        k.Attention(b.Q, kv.K, kv.V, b.Att, b.Partials, b.AttentionSlots, n, pos0, c.HeadCount, c.HeadCountKv,
+            c.HeadDim, c.WindowOf(Layer));
         if (gate is { } g)
         {
             k.SigmoidGate(g, b.Att, n, c.QDim, c.HeadDim, separate: true);
         }
-        wo.MatMul(k, b.Att, n, output, accumulate);
-    }
-
-    /// <summary>Records the body for <paramref name="n"/> tokens of <paramref name="input"/> at <paramref name="pos0"/>
-    /// into <paramref name="output"/>, with the given weights and a KV cache of <paramref name="kvCapacity"/> slots
-    /// (also used by <see cref="GpuLayerStream"/>, whose weights and KV are streamed in). <paramref name="wg"/>: the
-    /// separate gate; <paramref name="window"/>: the layer's sliding window (0: none); <paramref name="rotate"/>: whether
-    /// it rotates Q and K.</summary>
-    internal static void Record(GpuBackend b, GpuBufferRange input, GpuBufferRange qkNorm, in GpuWeight wq,
-        in GpuWeight wk, in GpuWeight wv, in GpuWeight wo, GpuBufferRange kCache, GpuBufferRange vCache,
-        int kvCapacity, int n, int pos0, GpuBufferRange output, bool accumulate,
-        (GpuBufferRange Q, GpuBufferRange Kv)? bias = null, GpuWeight? wg = null, int window = 0, bool rotate = true)
-    {
-        ModelConfig c = b.Config;
-        GpuKernels k = b.Kernels;
-        wq.MatMul(k, input, n, b.Q);
-        wk.MatMul(k, input, n, b.K);
-        wv.MatMul(k, input, n, b.V);
-        k.QkNormRope(b.Q, b.K, b.V, qkNorm, b.RopeTable(kvCapacity), kCache, vCache, n, pos0, c.HeadCount,
-            c.HeadCountKv, c.HeadDim, c.RmsEps, style: c.Attention, bias: bias, rotate: rotate);
-        Attend(b, kCache, vCache, n, pos0, window, wg is { } g ? ProjectGate(b, g, input, n) : default(GpuBufferRange?), wo, output, accumulate);
+        _wo.MatMul(k, b.Att, n, output, accumulate);
     }
 
     public void Dispose()
@@ -728,11 +729,12 @@ internal sealed class GpuDenseAttention : IGpuAttentionBody
     }
 }
 
-/// <summary>The dense SwiGLU FFN body on the GPU: W_down · (silu(W_gate · input) * (W_up · input)).</summary>
+/// <summary>The dense SwiGLU FFN body on the GPU: W_down · (silu(W_gate · input) * (W_up · input)). In a streamed layer
+/// (<see cref="GpuBackend.Streamed"/>) it runs in tiles of the hidden units, whose outputs add up.</summary>
 internal sealed class GpuDenseFfnBody : IGpuBody
 {
     private readonly GpuBackend _b;
-    private readonly GpuWeight _gate, _up, _down;
+    private readonly (GpuWeight Gate, GpuWeight Up, GpuWeight Down)[] _tiles;
 
     public int Layer { get; }
 
@@ -742,9 +744,24 @@ internal sealed class GpuDenseFfnBody : IGpuBody
         Layer = layer;
         ModelConfig c = backend.Config;
         string p = $"blk.{layer}.";
-        _gate = GpuWeight.Upload(backend, f, p + "ffn_gate.weight", c.EmbeddingLength, c.FeedForwardLength);
-        _up = GpuWeight.Upload(backend, f, p + "ffn_up.weight", c.EmbeddingLength, c.FeedForwardLength);
-        _down = GpuWeight.Upload(backend, f, p + "ffn_down.weight", c.FeedForwardLength, c.EmbeddingLength);
+        string gate = p + "ffn_gate.weight", up = p + "ffn_up.weight", down = p + "ffn_down.weight";
+        int nEmbd = c.EmbeddingLength, units = c.FeedForwardLength;
+        if (backend.Streamed is { } s)
+        {
+            _tiles = Enumerable.Range(0, (units + s.FfnTile - 1) / s.FfnTile).Select(i =>
+            {
+                int at = i * s.FfnTile, n = Math.Min(s.FfnTile, units - at);
+                return (s.Matrix(f, new MatrixTile(gate, at, n, 0, nEmbd), backend.Lora),
+                    s.Matrix(f, new MatrixTile(up, at, n, 0, nEmbd), backend.Lora),
+                    s.Matrix(f, new MatrixTile(down, 0, nEmbd, at, n), backend.Lora));
+            }).ToArray();
+            return;
+        }
+        _tiles =
+        [
+            (GpuWeight.Upload(backend, f, gate, nEmbd, units), GpuWeight.Upload(backend, f, up, nEmbd, units),
+                GpuWeight.Upload(backend, f, down, units, nEmbd)),
+        ];
     }
 
     /// <summary>The body's manifest: its weights in upload order and its decode kernels (gate, up, silu,
@@ -771,10 +788,14 @@ internal sealed class GpuDenseFfnBody : IGpuBody
     {
         GpuBackend b = _b;
         GpuKernels k = b.Kernels;
-        _gate.MatMul(k, input, n, b.Gate);
-        _up.MatMul(k, input, n, b.Up);
-        k.SiluMul(b.Gate, b.Up, n * b.Config.FeedForwardLength);
-        _down.MatMul(k, b.Gate, n, output.Range, accumulate);
+        foreach ((GpuWeight gate, GpuWeight up, GpuWeight down) in _tiles)
+        {
+            gate.MatMul(k, input, n, b.Gate);
+            up.MatMul(k, input, n, b.Up);
+            k.SiluMul(b.Gate, b.Up, n * gate.Rows);
+            down.MatMul(k, b.Gate, n, output.Range, accumulate);
+            accumulate = true;
+        }
     }
 
     public void Dispose()

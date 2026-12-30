@@ -103,6 +103,13 @@ internal sealed class HiddenState
 /// work (the CPU expert warmer) runs only in decode steps.</summary>
 internal readonly record struct BlockContext(int Pos0, KvCache Kv, CancellationToken Cancellation, bool Decode = false)
 {
+    /// <summary>The storage a layer's block runs on in place of its layer of <see cref="Kv"/>: the prefill stream's copy in
+    /// VRAM of a CPU layer's cache; null: the cache's own.</summary>
+    public IKvLayer? LayerKv { get; init; }
+
+    /// <summary>The storage of the layer's K and V the block reads and writes.</summary>
+    public IKvLayer KvOf(int layer) => LayerKv ?? Kv[layer];
+
     /// <summary>The token ids of the batch (Qwen4's n-gram embedding hashes them), staged in the cache's token log;
     /// empty when the caller has none.</summary>
     public ReadOnlyMemory<int> Tokens { get; init; }

@@ -282,6 +282,7 @@ public class LoraGpuTests(GpuFixture fixture, ITestOutputHelper output)
         { "qwen3", "default" },
         { "qwen3", "partial" },
         { "qwen3", "stream" },
+        { "qwen3", "stream-tiles" },
         { "qwen35moe", "default" },
         { "qwen35moe", "cache" },
         { "qwen35moe", "cpu-experts" },
@@ -299,11 +300,13 @@ public class LoraGpuTests(GpuFixture fixture, ITestOutputHelper output)
         {
             "default" => new DebugOptions(),
             "partial" => new DebugOptions { GpuLayers = 1 },
-            "stream" => new DebugOptions { GpuLayers = 1, PrefillStream = PrefillStreamMode.On, PrefillStreamMinTokens = 2 },
+            "stream" or "stream-tiles" => new DebugOptions { GpuLayers = 1, PrefillStream = PrefillStreamMode.On, PrefillStreamMinTokens = 2 },
             "cache" => new DebugOptions { ExpertMode = ExpertMode.Cache, MaxExpertSlots = 16 },
             "cpu-experts" => new DebugOptions { ExpertMode = ExpertMode.Cpu },
             _ => throw new ArgumentException(variant),
         };
+        // Tiles of 256 of the FFN's hidden units, each with its part of the adapter's pairs.
+        StreamedLayer.PartBytesForTest.Value = variant == "stream-tiles" ? 300_000 : null;
         // The routed experts on the lattice: the GPU has no F32 expert kernels.
         LoraTests.CheckAgainstMerged(output, name, $"{name} {variant}",
             new EngineOptions { Device = ComputeDevice.Gpu, Debug = debug }, lattice: name != "qwen3");

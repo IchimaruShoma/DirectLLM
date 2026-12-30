@@ -10,12 +10,14 @@ namespace DirectLLM.Gpu;
 /// costs about 1 ms per token on the CPU, while copying its ~120 MB of weights over PCIe and running the GEMMs costs
 /// about 20 ms per batch, so batches of <see cref="MinTokens"/> or more tokens are several times faster.
 ///
-/// A layer is streamed in four parts (attention; ffn_norm + gate; up; down), each copied into the same VRAM buffer
-/// right before the kernels that read it: the copies and the kernels serialize on the GPU anyway, so the buffer only
-/// needs the largest part (41 MB for Qwen3-8B Q4_K_M instead of 120 MB for a whole layer). The CPU copies each part
-/// from the mmap into a ring of write-combined staging buffers (in parallel) while the GPU works on the previous one.
-/// The layer's KV prefix [0, pos0) is copied from its host KV cache into a VRAM KV buffer, the attention and FFN
-/// kernels of the GPU blocks run on them, and the new K/V rows are copied into a readback buffer, which
+/// The stream builds the layer's own GPU blocks (<see cref="GpuPreNormAttention.Dense"/>,
+/// <see cref="GpuPreNormBlock.DenseFfn"/>), so it runs what a resident layer runs: the family's prologue, gate, window and
+/// post norms. Only their weights differ (<see cref="StreamedWeights"/>): a matrix is copied into one small VRAM buffer
+/// when a kernel is about to read it, in the parts <see cref="StreamedLayer"/> packs. The copies and the kernels serialize
+/// on the GPU anyway, so the buffer only needs the largest part. The CPU copies each part from the mmap into a ring of
+/// write-combined staging buffers (in parallel) while the GPU works on the previous one. The rows of the layer's KV the
+/// batch reads are copied from its host KV cache into a VRAM KV layer, which the attention block runs on
+/// (<see cref="BlockContext.LayerKv"/>), and the new K/V rows are copied into a readback buffer, which
 /// <see cref="CompleteBatch"/> writes into the host KV cache, where decode (on the CPU) reads them. Decode and the
 /// batches the cost model (<see cref="Cost"/>) gives to the CPU run on the CPU blocks.
 ///
@@ -32,15 +34,17 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
     /// <summary>Cap of the K/V readback buffer (host memory, one buffer).</summary>
     public const ulong MaxKvOutBytes = 256UL << 20;
 
-    private const ulong ChunkBytes = 16UL << 20;
+    private const ulong ChunkBytes = StreamedLayer.PartBytes;
     private const long CopyPiece = 256 << 10;
 
     private readonly GpuBackend _b;
     private readonly CpuThreadPool _pool;
-    private readonly LayerLayout?[] _layouts;
+    private readonly StreamedLayer?[] _plans;
+    private readonly (GpuPreNormAttention Attention, GpuPreNormBlock Ffn)[] _blocks;
+    private readonly GpuArena _vectors;
     // Null while released (IReservation: shrink level 3 of the memory governor); batches then run on the CPU.
     private GpuBuffer? _weights;
-    private GpuBuffer? _k, _v;
+    private GpuKvLayer? _kv;
     private GpuBuffer[] _ring = [];
     private GpuBuffer? _kvOut;
     private readonly ulong _maxPartBytes;
@@ -49,11 +53,21 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
     private readonly ulong _kvRowBytes;
     private readonly ulong _kvOutStride;
     private readonly List<(CpuKvLayer Kv, int Pos0, int N, ulong Offset)> _pending = new();
-    private readonly List<(nint Src, long Bytes, GpuBufferRange Dst, ulong StagingOffset)> _pieces = new();
+    private readonly List<Piece> _pieces = new();
     private int _next;
     private ulong _fill;
+
+    /// <summary>Bytes queued for the current staging buffer at <paramref name="At"/>: rows of <paramref name="RowBytes"/>
+    /// that start every <paramref name="Stride"/> bytes of host memory, packed, from byte <paramref name="Skip"/> of them
+    /// on.</summary>
+    private readonly record struct Piece(nint Src, long RowBytes, long Stride, long Skip, long Bytes, GpuBufferRange Dst, ulong At);
+
+    /// <summary>A matrix tile in the mapped file.</summary>
+    private readonly record struct Source(nint Src, long RowBytes, long Stride, long Rows, ulong Offset);
+
+    // The tiles of each part of each layer.
+    private readonly Source[][]?[] _parts;
     private (int Layer, int Part) _loaded = (-1, -1);
-    private (CpuKvLayer? Kv, int Pos0) _kvLoaded;
 
     /// <summary>Without a <see cref="Cost"/>: batches of at least this many tokens are streamed.</summary>
     public int MinTokens { get; init; } = DefaultMinTokens;
@@ -94,41 +108,62 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
             throw new NotSupportedException("streaming MoE layers is not supported");
         }
         Capacity = capacity;
-        _layouts = new LayerLayout?[c.LayerCount];
-        _firstLayer = -1;
-        ulong maxBytes = 0;
-        int streamed = 0;
+        _plans = new StreamedLayer?[c.LayerCount];
+        _parts = new Source[][]?[c.LayerCount];
+        _blocks = new (GpuPreNormAttention, GpuPreNormBlock)[c.LayerCount];
         foreach (int layer in layers)
         {
-            LayerLayout? l = LayerLayout.TryCreate(file, c, layer);
-            if (l is null)
+            if (StreamedLayer.TryCreate(file, c, layer) is { } plan)
             {
-                continue;
+                _plans[layer] = plan;
+                _parts[layer] = Sources(file, plan);
             }
-            _layouts[layer] = l;
-            foreach ((string name, _, _, _, _, _) in l.Matrices)
-            {
-                backend.Lora?.Parts(name); // the adapters' pairs of streamed layers go to VRAM now, not mid-forward
-            }
-            if (_firstLayer < 0 || layer < _firstLayer)
-            {
-                _firstLayer = layer;
-            }
-            streamed++;
-            maxBytes = Math.Max(maxBytes, l.MaxPartBytes);
         }
-        if (streamed == 0)
+        StreamedLayer[] plans = _plans.OfType<StreamedLayer>().ToArray();
+        if (plans.Length == 0)
         {
             throw new NotSupportedException("no layer can be streamed (no GPU kernels for its weight types)");
         }
+        _firstLayer = plans[0].Layer;
         _kvRowBytes = (ulong)c.KvDim * 2;
         _kvOutStride = KvOutStride(c, backend.MaxBatch);
-        _kvOutSlots = KvOutSlots(c, backend.MaxBatch, streamed, maxKvOutBytes);
-        _maxPartBytes = maxBytes;
-        HostBytes = (ulong)RingChunks(maxBytes) * ChunkBytes + (ulong)_kvOutSlots * _kvOutStride;
-        Allocate();
+        _kvOutSlots = KvOutSlots(c, backend.MaxBatch, plans.Length, maxKvOutBytes);
+        _maxPartBytes = plans.Max(p => p.MaxPartBytes);
+        HostBytes = (ulong)RingChunks(_maxPartBytes) * ChunkBytes + (ulong)_kvOutSlots * _kvOutStride;
+        _vectors = new GpuArena(backend.Device, "stream-vectors");
+        try
+        {
+            _vectors.Reserve(plans.SelectMany(p => p.Vectors).ToArray());
+            foreach (StreamedLayer plan in plans)
+            {
+                backend.Streamed = new StreamedWeights(this, plan, _vectors);
+                _blocks[plan.Layer] = (GpuPreNormAttention.Dense(backend, file, plan.Layer),
+                    GpuPreNormBlock.DenseFfn(backend, file, plan.Layer));
+            }
+            Allocate();
+        }
+        catch
+        {
+            _vectors.Dispose();
+            throw;
+        }
+        finally
+        {
+            backend.Streamed = null;
+        }
         backend.PendingWorkDiscarded += OnWorkDiscarded;
     }
+
+    /// <summary>Where the tiles of each of <paramref name="plan"/>'s parts are in the file and in the part.</summary>
+    private static Source[][] Sources(GgufFile file, StreamedLayer plan) => plan.Places.GroupBy(x => x.Value.Part)
+        .OrderBy(g => g.Key).Select(g => g.Select(x =>
+        {
+            (MatrixTile tile, StreamedLayer.Place place) = (x.Key, x.Value);
+            GgufTensor t = file.GetTensor(tile.Name);
+            long stride = GgmlTypeInfo.RowSize(t.Type, t.Ne(0)), row = GgmlTypeInfo.RowSize(t.Type, tile.Cols);
+            nint src = (nint)file.TensorData(t) + (nint)(tile.Row * stride + GgmlTypeInfo.RowSize(t.Type, tile.Col));
+            return new Source(src, row, stride, tile.Rows, place.Offset);
+        }).ToArray()).ToArray();
 
     /// <summary>Creates the VRAM buffers (the part buffer and the KV pair) and the host ones (the staging ring and the
     /// K/V readback buffer); on failure releases what it made and throws.</summary>
@@ -144,8 +179,6 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
         try
         {
             GpuBuffer weights = Track(d.CreateBuffer(_maxPartBytes, GpuBufferKind.Device, "stream-weights"));
-            GpuBuffer k = Track(d.CreateBuffer((ulong)Capacity * _kvRowBytes, GpuBufferKind.Device, "stream-k"));
-            GpuBuffer v = Track(d.CreateBuffer((ulong)Capacity * _kvRowBytes, GpuBufferKind.Device, "stream-v"));
             // Room for about two parts: the CPU fills the next part while the GPU copies and computes this one.
             var ring = new GpuBuffer[RingChunks(_maxPartBytes)];
             for (int i = 0; i < ring.Length; i++)
@@ -154,7 +187,17 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
             }
             GpuBuffer kvOut = Track(d.CreateBuffer((ulong)_kvOutSlots * _kvOutStride, GpuBufferKind.Readback,
                 "stream-kv-out"));
-            (_weights, _k, _v, _ring, _kvOut) = (weights, k, v, ring, kvOut);
+            GpuKvLayer kv = new(d, _firstLayer, Capacity, _b.Config.KvDim);
+            try
+            {
+                kv.Resize(Capacity, 0);
+            }
+            catch
+            {
+                kv.Dispose();
+                throw;
+            }
+            (_weights, _kv, _ring, _kvOut) = (weights, kv, ring, kvOut);
             _next = 0;
         }
         catch
@@ -168,15 +211,14 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
     }
 
     private GpuBuffer Weights => _weights ?? throw ReleasedError();
-    private GpuBuffer KBuffer => _k ?? throw ReleasedError();
-    private GpuBuffer VBuffer => _v ?? throw ReleasedError();
+    private GpuKvLayer Kv => _kv ?? throw ReleasedError();
     private GpuBuffer KvOut => _kvOut ?? throw ReleasedError();
 
     private static InvalidOperationException ReleasedError() =>
         new("the prefill stream's buffers are released; batches run on the CPU");
 
-    /// <summary>VRAM the stream holds now: the part buffer and the KV pair (0 while released).</summary>
-    public ulong ReservedBytes => (_weights?.Size ?? 0) + (_k?.Size ?? 0) + (_v?.Size ?? 0);
+    /// <summary>VRAM <see cref="Release"/> gives back: the part buffer and the KV layer (0 while released); the norms stay.</summary>
+    public ulong ReservedBytes => (_weights?.Size ?? 0) + (ulong)(_kv?.Bytes ?? 0);
 
     /// <summary>Whether the governor released the buffers (<see cref="Release"/>): every batch runs on the CPU.</summary>
     public bool Released => _weights is null;
@@ -193,7 +235,6 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
         }
         DisposeBuffers();
         _loaded = (-1, -1);
-        _kvLoaded = default;
         return bytes;
     }
 
@@ -215,9 +256,10 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
         }
     }
 
-    /// <summary>VRAM this stream allocates: the largest part (<see cref="LayerBytes"/>) plus the KV buffers.</summary>
-    public static ulong VramBytes(ulong maxPartBytes, ModelConfig c, int capacity) =>
-        maxPartBytes + 2UL * (ulong)capacity * (ulong)c.KvDim * 2;
+    /// <summary>VRAM this stream allocates: the largest part (<see cref="StreamedLayer.MaxPartBytes"/>), the KV layer and
+    /// the streamed layers' norms.</summary>
+    public static ulong VramBytes(ulong maxPartBytes, ulong vectorBytes, ModelConfig c, int capacity) =>
+        maxPartBytes + GpuKvLayer.BytesFor(capacity, c.KvDim) + vectorBytes;
 
     /// <summary>Staging buffers of the ring for a largest part of <paramref name="maxPartBytes"/>: room for about two
     /// parts (the CPU fills the next part while the GPU copies and computes this one).</summary>
@@ -234,15 +276,11 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
     public static ulong HostBytesFor(ModelConfig c, ulong maxPartBytes, int layers, int maxBatch) =>
         layers == 0 ? 0 : (ulong)RingChunks(maxPartBytes) * ChunkBytes + (ulong)KvOutSlots(c, maxBatch, layers) * KvOutStride(c, maxBatch);
 
-    /// <summary>Bytes of the stream buffer a layer needs (its largest part), or 0 when it cannot be streamed.</summary>
-    public static ulong LayerBytes(GgufFile file, ModelConfig c, int layer) =>
-        LayerLayout.TryCreate(file, c, layer)?.MaxPartBytes ?? 0;
-
     /// <summary>Whether <paramref name="layer"/> runs a batch of <paramref name="n"/> tokens at
     /// <paramref name="pos0"/> on the GPU.</summary>
     public bool Streams(int layer, int n, int pos0)
     {
-        if (Released || _layouts[layer] is null || n > _b.MaxBatch || pos0 + n > Capacity)
+        if (Released || _plans[layer] is null || n > _b.MaxBatch || pos0 + n > Capacity)
         {
             return false;
         }
@@ -257,21 +295,14 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
         return streams;
     }
 
-    /// <summary>Attention of a streamed layer: loads its attention weights (unless the previous layer staged them) and
-    /// its KV prefix, records the attention and the copy of the new K/V rows.</summary>
+    /// <summary>Attention of a streamed layer: loads the KV rows the batch reads, runs the block on them and records the copy
+    /// of the new K/V rows.</summary>
     public void RunAttention(int layer, HiddenState hidden, in BlockContext ctx)
     {
-        LayerLayout l = _layouts[layer]!;
         var kv = (CpuKvLayer)ctx.Kv[layer];
         int n = hidden.NTokens, pos0 = ctx.Pos0;
-        _b.EnsureOnGpu(hidden);
-        Load(layer, 0);
-        LoadKv(kv, pos0);
-        ModelConfig c = _b.Config;
-        _b.Kernels.RmsNorm(_b.Hidden, l.Range(Weights, l.AttnNorm), _b.Norm, n, c.EmbeddingLength, c.RmsEps);
-        GpuDenseAttention.Record(_b, _b.Norm, l.Range(Weights, l.QkNorm), l.Weight(Weights, 0, _b.Lora),
-            l.Weight(Weights, 1, _b.Lora), l.Weight(Weights, 2, _b.Lora), l.Weight(Weights, 3, _b.Lora), KBuffer, VBuffer,
-            Capacity, n, pos0, _b.Hidden, accumulate: true);
+        LoadKv(kv, layer, pos0);
+        _blocks[layer].Attention.Run(hidden, ctx with { LayerKv = Kv });
         ulong rows = (ulong)n * _kvRowBytes, from = (ulong)pos0 * _kvRowBytes;
         if (_pending.Count == _kvOutSlots)
         {
@@ -279,79 +310,61 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
             CompleteBatch();
         }
         ulong off = (ulong)_pending.Count * _kvOutStride;
-        _b.Device.Copy(KvOut.Slice(off, rows), KBuffer.Slice(from, rows));
-        _b.Device.Copy(KvOut.Slice(off + rows, rows), VBuffer.Slice(from, rows));
+        _b.Device.Copy(KvOut.Slice(off, rows), Kv.K.Slice(from, rows));
+        _b.Device.Copy(KvOut.Slice(off + rows, rows), Kv.V.Slice(from, rows));
         _pending.Add((kv, pos0, n, off));
-        _kvLoaded = default; // the VRAM KV now holds this layer's rows
-        hidden.MarkOnDevice(_b);
-        Load(layer, 1); // staged while the GPU computes the attention
     }
 
-    /// <summary>FFN of a streamed layer (the parts gate, up and down in turn); then stages the next layer's attention
-    /// weights and KV prefix while the GPU computes this one.</summary>
+    /// <summary>FFN of a streamed layer.</summary>
     public void RunFfn(int layer, HiddenState hidden, in BlockContext ctx)
     {
-        LayerLayout l = _layouts[layer]!;
-        ModelConfig c = _b.Config;
-        GpuKernels k = _b.Kernels;
-        int n = hidden.NTokens;
-        _b.EnsureOnGpu(hidden);
-        Load(layer, 1);
-        k.RmsNorm(_b.Hidden, l.Range(Weights, l.FfnNorm), _b.Norm, n, c.EmbeddingLength, c.RmsEps);
-        l.Weight(Weights, 4, _b.Lora).MatMul(k, _b.Norm, n, _b.Gate);
-        Load(layer, 2);
-        l.Weight(Weights, 5, _b.Lora).MatMul(k, _b.Norm, n, _b.Up);
-        k.SiluMul(_b.Gate, _b.Up, n * c.FeedForwardLength);
-        Load(layer, 3);
-        l.Weight(Weights, 6, _b.Lora).MatMul(k, _b.Gate, n, _b.Hidden, accumulate: true);
-        hidden.MarkOnDevice(_b);
-        _b.Submit("streamed layer");
+        _blocks[layer].Ffn.Run(hidden, ctx);
         LayersStreamed++;
-        int next = layer + 1;
-        if (next < _layouts.Length && _layouts[next] is not null && ctx.Kv[next] is CpuKvLayer nextKv)
-        {
-            Load(next, 0);
-            LoadKv(nextKv, ctx.Pos0);
-        }
     }
 
-    /// <summary>Records the copies of part <paramref name="part"/> of <paramref name="layer"/>'s weights into the
-    /// buffer (ordered after the work that reads the previous part), unless it is there already.</summary>
-    private void Load(int layer, int part)
+    /// <summary>The stream's buffer with part <paramref name="part"/> of <paramref name="layer"/>'s matrices: records their
+    /// copies (ordered after the work that reads the part before) unless they are there already.</summary>
+    public GpuBufferRange Load(int layer, int part)
     {
-        if (_loaded == (layer, part))
+        if (_loaded != (layer, part))
+        {
+            long t0 = CpuProfiler.Start();
+            foreach (Source s in _parts[layer]![part])
+            {
+                long bytes = s.RowBytes * s.Rows;
+                Stage(s.Src, s.RowBytes, s.Stride, bytes, Weights.Slice(s.Offset, (ulong)bytes));
+                BytesStreamed += bytes;
+            }
+            FlushChunk();
+            _loaded = (layer, part);
+            CpuProfiler.Stop("stream.load", t0);
+        }
+        return Weights;
+    }
+
+    /// <summary>Records the copy of the rows of <paramref name="kv"/> before <paramref name="pos0"/> that
+    /// <paramref name="layer"/> reads (all, or its window's) into the VRAM KV layer.</summary>
+    private void LoadKv(CpuKvLayer kv, int layer, int pos0)
+    {
+        int from = _b.Config.WindowOf(layer) is > 0 and int window ? Math.Max(0, pos0 - (window - 1)) : 0;
+        from -= from % KvRowStep;
+        if (pos0 == from)
         {
             return;
         }
-        long t0 = CpuProfiler.Start();
-        LayerLayout.Part p = _layouts[layer]!.Parts[part];
-        foreach ((nint src, long bytes, ulong offset) in p.Segments)
-        {
-            Stage(src, bytes, Weights.Slice(offset, (ulong)bytes));
-        }
+        ulong at = (ulong)from * _kvRowBytes, bytes = (ulong)(pos0 - from) * _kvRowBytes;
+        Stage((nint)kv.K + (nint)at, (long)bytes, (long)bytes, (long)bytes, Kv.K.Slice(at, bytes));
+        Stage((nint)kv.V + (nint)at, (long)bytes, (long)bytes, (long)bytes, Kv.V.Slice(at, bytes));
         FlushChunk();
-        _loaded = (layer, part);
-        BytesStreamed += (long)p.Bytes;
-        CpuProfiler.Stop("stream.load", t0);
     }
 
-    /// <summary>Records the copy of the KV prefix [0, pos0) of <paramref name="kv"/> into the VRAM KV buffer.</summary>
-    private void LoadKv(CpuKvLayer kv, int pos0)
-    {
-        if (pos0 == 0 || _kvLoaded == (kv, pos0))
-        {
-            return;
-        }
-        ulong bytes = (ulong)pos0 * _kvRowBytes;
-        Stage((nint)kv.K, (long)bytes, KBuffer.Slice(0, bytes));
-        Stage((nint)kv.V, (long)bytes, VBuffer.Slice(0, bytes));
-        FlushChunk();
-        _kvLoaded = (kv, pos0);
-    }
+    /// <summary>DirectML's cache range starts at a multiple of this many rows.</summary>
+    private const int KvRowStep = 4;
 
-    /// <summary>Queues <paramref name="bytes"/> from host memory for <paramref name="destination"/>, filling the
-    /// current staging buffer and flushing it when full.</summary>
-    private void Stage(nint src, long bytes, GpuBufferRange destination)
+    /// <summary>Queues <paramref name="bytes"/> of host memory, in rows of <paramref name="rowBytes"/> every
+    /// <paramref name="stride"/> bytes, for <paramref name="destination"/>, where they are packed, filling the current
+    /// staging buffer and flushing it when full.</summary>
+    private void Stage(nint src, long rowBytes, long stride, long bytes, GpuBufferRange destination)
     {
         long done = 0;
         while (done < bytes)
@@ -361,7 +374,7 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
                 FlushChunk();
             }
             long n = Math.Min(bytes - done, (long)(ChunkBytes - _fill));
-            _pieces.Add((src + (nint)done, n, destination.Slice((ulong)done, (ulong)n), _fill));
+            _pieces.Add(new Piece(src, rowBytes, stride, done, n, destination.Slice((ulong)done, (ulong)n), _fill));
             _fill += (ulong)n;
             done += n;
         }
@@ -390,7 +403,7 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
             CpuProfiler.Stop("stream.staging-wait", tw);
         }
         byte* dst = staging.MappedPointer;
-        List<(nint Src, long Bytes, GpuBufferRange Dst, ulong StagingOffset)> pieces = _pieces;
+        List<Piece> pieces = _pieces;
         long total = (long)_fill;
         int parts = (int)((total + CopyPiece - 1) / CopyPiece);
         long tc = CpuProfiler.Start();
@@ -398,19 +411,22 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
         {
             // Bytes [s, e) x CopyPiece of the staging buffer, gathered from the pieces that overlap them.
             long o0 = s * CopyPiece, o1 = Math.Min(total, e * CopyPiece);
-            foreach ((nint src, long bytes, _, ulong at) in pieces)
+            foreach (Piece p in pieces)
             {
-                long p0 = Math.Max(o0, (long)at), p1 = Math.Min(o1, (long)at + bytes);
-                if (p0 < p1)
+                long p0 = Math.Max(o0, (long)p.At), p1 = Math.Min(o1, (long)p.At + p.Bytes);
+                while (p0 < p1)
                 {
-                    Buffer.MemoryCopy((byte*)src + (p0 - (long)at), dst + p0, p1 - p0, p1 - p0);
+                    (long row, long col) = Math.DivRem(p.Skip + p0 - (long)p.At, p.RowBytes);
+                    long n = p.Stride == p.RowBytes ? p1 - p0 : Math.Min(p1 - p0, p.RowBytes - col);
+                    Buffer.MemoryCopy((byte*)p.Src + row * p.Stride + col, dst + p0, n, n);
+                    p0 += n;
                 }
             }
         });
         CpuProfiler.Stop("stream.memcpy", tc);
-        foreach ((_, long bytes, GpuBufferRange target, ulong at) in pieces)
+        foreach (Piece p in pieces)
         {
-            device.Copy(target, staging.Slice(at, (ulong)bytes));
+            device.Copy(p.Dst, staging.Slice(p.At, (ulong)p.Bytes));
         }
         _pieces.Clear();
         _fill = 0;
@@ -450,154 +466,27 @@ internal sealed unsafe class GpuLayerStream : IForwardParticipant, IReservation,
         _fill = 0;
         // The recorded copies may be discarded.
         _loaded = (-1, -1);
-        _kvLoaded = default;
     }
 
-    private void OnWorkDiscarded()
-    {
-        _loaded = (-1, -1);
-        _kvLoaded = default;
-    }
+    private void OnWorkDiscarded() => _loaded = (-1, -1);
 
     public void Dispose()
     {
         _b.PendingWorkDiscarded -= OnWorkDiscarded;
         DisposeBuffers();
+        _vectors.Dispose();
     }
 
     private void DisposeBuffers()
     {
         _weights?.Dispose();
-        _k?.Dispose();
-        _v?.Dispose();
+        _kv?.Dispose();
         foreach (GpuBuffer r in _ring)
         {
             r.Dispose();
         }
         _kvOut?.Dispose();
-        (_weights, _k, _v, _ring, _kvOut) = (null, null, null, [], null);
-    }
-
-    /// <summary>Where a dense layer's tensors go in the stream buffer, in four parts that each start at offset 0:
-    /// attention (attn_norm, q_norm + k_norm adjacent as qk_norm_rope reads them, q, k, v, output), ffn_norm + gate,
-    /// up, and down; each tensor 256-byte aligned with the weight arena's tail padding.</summary>
-    private sealed class LayerLayout
-    {
-        public sealed record Part((nint Src, long Bytes, ulong Offset)[] Segments, ulong Bytes);
-
-        public required Part[] Parts { get; init; }
-        public required (ulong Offset, ulong Bytes) AttnNorm { get; init; }
-        public required (ulong Offset, ulong Bytes) QkNorm { get; init; }
-        public required (ulong Offset, ulong Bytes) FfnNorm { get; init; }
-
-        /// <summary>q, k, v, output (part 0), gate (part 1), up (part 2), down (part 3).</summary>
-        public required (string Name, GgmlType Type, int Cols, int Rows, ulong Offset, ulong Bytes)[] Matrices { get; init; }
-
-        public ulong MaxPartBytes => Parts.Max(p => p.Bytes);
-
-        public GpuBufferRange Range(GpuBuffer b, (ulong Offset, ulong Bytes) r) => b.Slice(r.Offset, r.Bytes);
-
-        /// <summary>Matrix <paramref name="i"/> in the stream buffer, with the adapters' pairs of its tensor
-        /// (<paramref name="lora"/>: they live in VRAM like a GPU layer's).</summary>
-        public GpuWeight Weight(GpuBuffer b, int i, GpuLoraSet? lora)
-        {
-            (string name, GgmlType type, int cols, int rows, ulong offset, ulong bytes) = Matrices[i];
-            return new GpuWeight(name, type, cols, rows, b.Slice(offset, bytes)) { Lora = lora?.Parts(name) };
-        }
-
-        public static LayerLayout? TryCreate(GgufFile f, ModelConfig c, int layer)
-        {
-            if (!c.Attention.IsQwen3)
-            {
-                // The stream records Qwen3's prologue only (no biases, QK norm, NEOX RoPE).
-                return null;
-            }
-            string p = $"blk.{layer}.";
-            bool Vector(GgufTensor t, int length) => t.Type == GgmlType.F32 && t.ElementCount == length;
-
-            GgufTensor attnNorm = f.GetTensor(p + "attn_norm.weight"), qNorm = f.GetTensor(p + "attn_q_norm.weight"),
-                kNorm = f.GetTensor(p + "attn_k_norm.weight"), ffnNorm = f.GetTensor(p + "ffn_norm.weight");
-            if (!Vector(attnNorm, c.EmbeddingLength) || !Vector(qNorm, c.HeadDim) || !Vector(kNorm, c.HeadDim) ||
-                !Vector(ffnNorm, c.EmbeddingLength) || c.RopeDims != c.HeadDim || c.HeadDim is not (64 or 128 or 256))
-            {
-                return null;
-            }
-            (string Name, int Cols, int Rows)[] shapes =
-            [
-                ("attn_q", c.EmbeddingLength, c.QDim), ("attn_k", c.EmbeddingLength, c.KvDim),
-                ("attn_v", c.EmbeddingLength, c.KvDim), ("attn_output", c.QDim, c.EmbeddingLength),
-                ("ffn_gate", c.EmbeddingLength, c.FeedForwardLength), ("ffn_up", c.EmbeddingLength, c.FeedForwardLength),
-                ("ffn_down", c.FeedForwardLength, c.EmbeddingLength),
-            ];
-            var tensors = new GgufTensor[shapes.Length];
-            for (int i = 0; i < shapes.Length; i++)
-            {
-                GgufTensor t = f.GetTensor(p + shapes[i].Name + ".weight");
-                if (t.Dims.Length > 2 || t.Ne(0) != shapes[i].Cols || t.Ne(1) != shapes[i].Rows ||
-                    !GpuKernels.SupportsMatMul(t.Type) || shapes[i].Cols % GpuKernels.RowGranularity(t.Type) != 0)
-                {
-                    return null;
-                }
-                tensors[i] = t;
-            }
-
-            var parts = new List<Part>();
-            var segments = new List<(nint, long, ulong)>();
-            ulong at = 0;
-
-            (ulong, ulong) Place(params ReadOnlySpan<GgufTensor> group)
-            {
-                at = (at + GpuArena.Alignment - 1) & ~(GpuArena.Alignment - 1);
-                ulong start = at, bytes = 0;
-                foreach (GgufTensor t in group)
-                {
-                    // A header-only file (planning a model not on disk) sizes the layout; it is never uploaded.
-                    segments.Add((f.HasData ? (nint)f.TensorData(t) : 0, t.ByteSize, start + bytes));
-                    bytes += (ulong)t.ByteSize;
-                }
-                ulong padded = (bytes + GpuArena.TailPadding + 15) & ~15UL;
-                at = start + padded;
-                return (start, padded);
-            }
-
-            void EndPart()
-            {
-                parts.Add(new Part(segments.ToArray(), (at + GpuArena.Alignment - 1) & ~(GpuArena.Alignment - 1)));
-                segments.Clear();
-                at = 0;
-            }
-
-            var matrices = new (string, GgmlType, int, int, ulong, ulong)[shapes.Length];
-
-            void Matrix(int i)
-            {
-                (ulong o, ulong b) = Place(tensors[i]);
-                matrices[i] = (tensors[i].Name, tensors[i].Type, shapes[i].Cols, shapes[i].Rows, o, b);
-            }
-
-            var an = Place(attnNorm);
-            var qk = Place(qNorm, kNorm);
-            for (int i = 0; i < 4; i++)
-            {
-                Matrix(i);
-            }
-            EndPart();
-            var fn = Place(ffnNorm);
-            Matrix(4);
-            EndPart();
-            Matrix(5);
-            EndPart();
-            Matrix(6);
-            EndPart();
-            return new LayerLayout
-            {
-                Parts = parts.ToArray(),
-                AttnNorm = an,
-                QkNorm = qk,
-                FfnNorm = fn,
-                Matrices = matrices,
-            };
-        }
+        (_weights, _kv, _ring, _kvOut) = (null, null, [], null);
     }
 }
 
