@@ -165,11 +165,11 @@ Windows also promotes a demoted buffer back by itself: when the other process ex
 
 ### Residency priorities
 
-Every engine buffer is a committed UAV buffer, and the default algorithm ranks UAV resources `HIGH + size / 10 MB` ([Residency](https://learn.microsoft.com/en-us/windows/win32/direct3d12/residency)). Left alone, a 1 GiB cache page ranks with a 1 GiB weight chunk, and small critical buffers (per-layer KV, scratch, the slot map) rank below cache pages.
+Every engine buffer is a committed UAV buffer, and the default algorithm ranks UAV resources `HIGH + size / 10 MB` ([Residency](https://learn.microsoft.com/en-us/windows/win32/direct3d12/residency)). Left alone, a 1 GiB cache page ranks above the weights' buffers of at most 64 MiB, and small critical buffers (per-layer KV, scratch, the slot map) rank below cache pages.
 
 | Class | Buffers | Priority |
 | --- | --- | --- |
-| Critical | Weight chunks, KV and recurrent state, scratch, slot map, MoE tables | The default `HIGH + size / 10 MB`, above every page. Values above `HIGH` are discouraged ([D3D12_RESIDENCY_PRIORITY](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_residency_priority)) |
+| Critical | Weight buffers, KV and recurrent state, scratch, slot map, MoE tables | The default `HIGH + size / 10 MB`, above every page. Values above `HIGH` are discouraged ([D3D12_RESIDENCY_PRIORITY](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_residency_priority)) |
 | Elastic | Expert-cache page i | `NORMAL - i` (`GpuDevice.ElasticPriority`) |
 | Test hog | `GpuDevice.HoldVideoMemory` | `MAXIMUM` |
 

@@ -32,13 +32,13 @@ docs/
 | [`design-app.md`](design-app.md) | The desktop app: main window, models, recommendations and downloads, tray and server, architecture and packaging, Microsoft Store requirements, agent integration, testing |
 | [`design-memory.md`](design-memory.md) | Adaptive memory: why the DXGI budget is not enough on Windows, the signals, the read probe, how the expert cache and the RAM arena shrink and grow back, residency priorities, the layer rebuild |
 | [`design-prefix-cache.md`](design-prefix-cache.md) | The prefix cache: conversations a request replaces parked in host RAM, the park and restore rule, recurrent-state anchors, the disk tier with its file layout, validity key and restore cost model, one eviction score, privacy, measured results |
-| [`model-reference.md`](model-reference.md) | GGUF format and block layouts, tokenizer and sampling defaults, Qwen3, Qwen3.5 (Gated DeltaNet), Qwen4 (hyper-connections, QSA, n-gram embedding, MTP), the Qwen3-VL vision encoder |
+| [`model-reference.md`](model-reference.md) | GGUF format and block layouts, tokenizer and sampling defaults, Qwen3, Qwen3.5 (Gated DeltaNet), Qwen4 (hyper-connections, QSA, n-gram embedding, MTP), Muse Glimmer, the Qwen3-VL vision encoder |
 
 ## Extending DirectLLM
 
 | File | What it is |
 |---|---|
-| [`adding-an-architecture.md`](adding-an-architecture.md) | Adding a model family: the `IModelArchitecture` members, config, blocks, manifest, tokenizer, chat template, sampling, tests and catalog |
+| [`adding-an-architecture.md`](adding-an-architecture.md) | Adding a model family, step by step: the files to touch, the tests that prove each step, and the pitfalls |
 | [`adding-a-quant-type.md`](adding-a-quant-type.md) | Adding a GGML quant type: where support is decided, the CPU dequantization and dot, the GPU matvec, GEMM and expert kernels, golden data and parity |
 | [`../.agents/skills/tune-for-my-hardware`](../.agents/skills/tune-for-my-hardware/SKILL.md) | Tuning the per-adapter defaults on your hardware and contributing the measurements |
 

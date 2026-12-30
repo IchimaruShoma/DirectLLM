@@ -21,7 +21,7 @@ Prefill for real prompts runs at about 900 tok/s on Qwen3.5-9B Q4_K_M and 335 to
 - **Live state**: the session's KV cache (`KvCache`) in VRAM, and on the CPU for CPU layers.
 - **Parked entry** (`PrefixEntry`): a session state in host memory, immutable, with its token log.
 - **Recurrent state**: what a Gated DeltaNet layer (Qwen3.5, Qwen4; the PLE convolution history is in the same buffer) or another recurrent layer holds. It is the state after exactly N tokens and cannot be cut. A model with such layers is called hybrid here, one without them KV-only.
-- **Restore point**: a position a state can resume at. For a KV-only model any position; for a hybrid model the live position, the up to 4 checkpoints per layer (`CheckpointRing`, taken after prompt batches, the newest 4 tokens before the prompt end) and the anchors.
+- **Restore point**: a position a state can resume at. For a KV-only model any position, but with sliding-window layers only those the rows kept still cover ([limits](#limits)); for a hybrid model the live position, the up to 4 checkpoints per layer (`CheckpointRing`, taken after prompt batches, the newest 4 tokens before the prompt end) and the anchors.
 - **Keep length** of a prompt against a state: their common prefix (token ids and the media keys of image slots), at most the prompt length minus one, settled down to a restore point.
 
 ## Size of a state

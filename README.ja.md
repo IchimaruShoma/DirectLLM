@@ -87,7 +87,7 @@ RX 6800 16 GB、Ryzen 7 5700X、RAM 32 GB、SATA SSD の環境で、既定の配
 | Qwen2.5-0.5B Instruct Q8_0 | ~5700 | ~400 |
 | Llama 3.2 1B Instruct Q8_0 | ~4000 | ~256 |
 | Granite 4.2 3B Q4_K_M | ~1740 | ~123 |
-| Muse Glimmer 1.5 30B Q4_K (15.7 GB) | ~350 | ~17（`-c 4096` で ~22） |
+| Muse Glimmer 1.5 30B Q4_K (15.7 GB) | ~350 | ~18（`-c 4096` で ~22） |
 | Qwen3-30B-A3B、4 GB カードを模擬（`--debug hog-vram=12G`） | ~173 | ~29 |
 | Qwen3-30B-A3B、CPU のみ | ~41 | ~14 |
 
@@ -154,7 +154,7 @@ await foreach (var piece in session.GenerateAsync(session.BuildChatPrompt(messag
 ## 現状と制限
 
 - 対応しているのは上に挙げたアーキテクチャだけです。Qwen2.5、Llama 3、Granite 4.2 は密モデルのみです。
-- Muse Glimmer はテキストのみです（画像と DFlash のドラフトモデルには対応していません）。16 GB のカードでは、Q4_K ファイルは 4K コンテキストで 52 層のうち 1 層が CPU に残ります。
+- Muse Glimmer はテキストのみです（画像と DFlash のドラフトモデルには対応していません）。16 GB のカードでは、Q4_K ファイルは 4K コンテキストで 52 層のうち 1 層が CPU に残ります。約 7000 トークンを超える会話で 4096 トークンより前に戻ると（以前のメッセージの編集など）、プロンプト全体を読み直します。
 - IQ1_S、IQ1_M、TQ1_0、TQ2_0、NVFP4 には対応していません。これらの形式を含むファイルは読み込めません。
 - 1 つのエンジンで複数のセッションを扱えますが、順伝播は一度に 1 つずつ実行します。サーバーも要求を 1 件ずつ処理します。
 - 画像入力は Qwen3.5 と Qwen4 のみで、動画と音声には対応していません。

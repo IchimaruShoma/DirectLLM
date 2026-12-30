@@ -87,7 +87,7 @@ DirectLLM 是一个用 C# 编写的 Windows 本地 LLM 推理引擎。它加载 
 | Qwen2.5-0.5B Instruct Q8_0 | ~5700 | ~400 |
 | Llama 3.2 1B Instruct Q8_0 | ~4000 | ~256 |
 | Granite 4.2 3B Q4_K_M | ~1740 | ~123 |
-| Muse Glimmer 1.5 30B Q4_K (15.7 GB) | ~350 | ~17（`-c 4096` 时 ~22） |
+| Muse Glimmer 1.5 30B Q4_K (15.7 GB) | ~350 | ~18（`-c 4096` 时 ~22） |
 | Qwen3-30B-A3B，模拟 4 GB 显存（`--debug hog-vram=12G`） | ~173 | ~29 |
 | Qwen3-30B-A3B，纯 CPU | ~41 | ~14 |
 
@@ -154,7 +154,7 @@ await foreach (var piece in session.GenerateAsync(session.BuildChatPrompt(messag
 ## 现状与限制
 
 - 只支持上面列出的架构；Qwen2.5、Llama 3 和 Granite 4.2 只支持稠密模型。
-- Muse Glimmer 只支持文本（不支持图片，也不支持 DFlash 草稿模型）。在 16 GB 显卡上，Q4_K 文件在 4K 上下文时有一层（共 52 层）留在 CPU 上。
+- Muse Glimmer 只支持文本（不支持图片，也不支持 DFlash 草稿模型）。在 16 GB 显卡上，Q4_K 文件在 4K 上下文时有一层（共 52 层）留在 CPU 上。对话超过约 7000 个 token 后，如果回退超过 4096 个 token（例如编辑较早的消息），会重新读取整个提示词。
 - 不支持 IQ1_S、IQ1_M、TQ1_0、TQ2_0 和 NVFP4，使用这些类型的文件无法加载。
 - 一个引擎可以有多个会话，但同一时间只跑一次前向计算；服务端一次只处理一个请求。
 - 图像输入仅限 Qwen3.5 和 Qwen4，不支持视频和音频。

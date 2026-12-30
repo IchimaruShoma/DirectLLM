@@ -81,6 +81,8 @@ Entries keep the option names of their time where they quote a measurement.
 - [Weights in buffers of 64 MiB, the largest first](#weights-in-buffers-of-64-mib-the-largest-first)
 - [Muse Glimmer 30B on a 16 GB card](#muse-glimmer-30b-on-a-16-gb-card)
 - [Output head beside CPU layers: the estimates decide](#output-head-beside-cpu-layers-the-estimates-decide)
+- [A load that runs out of VRAM is planned smaller](#a-load-that-runs-out-of-vram-is-planned-smaller)
+- [Attention queries stay in fp32](#attention-queries-stay-in-fp32)
 - [Prefill stream: the family's own blocks, in parts of 16 MiB](#prefill-stream-the-familys-own-blocks-in-parts-of-16-mib)
 - [Sliding-window KV: only the window's rows](#sliding-window-kv-only-the-windows-rows)
 - [Muse Glimmer: reasoning off opens the answer](#muse-glimmer-reasoning-off-opens-the-answer)
@@ -697,7 +699,7 @@ At these contexts ctxbench decoded within 0-13% of the estimate: Qwen4-35B-A3B 3
 
 With `--vram-limit` (the costs stage B takes): 8G Qwen3-8B reaches 32K only with 3 layers and the head on the CPU (27.3 empty, 16.8 full, `Slow`); 6G Qwen3-8B 12 layers on the CPU (8.4 full, `Slow` at the decode warning); 6G Qwen3.5-9B 1 layer and the head (21.5 full, `Slow`); 6G Qwen3-30B-A3B stops at 32768, the largest that costs nothing up front. The prefill columns predate the refit of the estimate ([Prefill estimate](#prefill-estimate)): the MoE models' cold request is now estimated at about 700 tok/s (Qwen3-30B-A3B) to 1000-1130 (the 35B models).
 
-**Two kinds of cost.** A cost paid as the context fills is worth taking, because the alternative at that length is an error, not a faster reply. A cost paid up front is a cliff: the first layer that leaves the GPU takes the output head with it, and each CPU layer reads its weights and KV at the CPU's bandwidth. Qwen3-8B Q4_K_M (`dllm plan`, 2026-12-13):
+**Two kinds of cost.** A cost paid as the context fills is worth taking, because the alternative at that length is an error, not a faster reply. A cost paid up front is a cliff: the first layer that left the GPU took the output head with it (since 2026-12-30 [the estimates place the head](#output-head-beside-cpu-layers-the-estimates-decide)), and each CPU layer reads its weights and KV at the CPU's bandwidth. Qwen3-8B Q4_K_M (`dllm plan`, 2026-12-13):
 
 | VRAM | Context | GPU layers, head | Decode empty / half / full |
 |---|---|---|---|
@@ -1870,6 +1872,16 @@ The long text misses the usual median bound of 1e-3 because both sides round the
 - MoE families are unchanged: their CPU layers have constants of their own.
 
 **What would change it.** An estimate of a speculative step for partial offloads, which would let the choice count the drafts.
+
+## A load that runs out of VRAM is planned smaller
+**Decision (2026-12-30).** After a load runs out of video memory, every retry must plan fewer bytes than the build that failed (`ModelBuilder.PlanBelow`); steps that do not are skipped without building. A retry with fewer layers keeps a head that was on the CPU there. The layer rebuild compares placements by their bytes (`PlacementPlan.PlacedBytes`), not by their layer count.
+
+**Why.** What one step gives up can make room for something else: fewer layers for the head, or for the prefill stream. Such a plan asks for as much as the one that failed. And since the head can replace layers, 4 layers with it may take more than 9 without.
+
+## Attention queries stay in fp32
+**Decision (2026-12-30).** Q is no longer rounded to fp16 for small batches, on either device and in every family. Only DirectML's attention takes it in fp16.
+
+**Why.** The rounding was there to match llama.cpp, which stopped doing it, and it made attention depend on how a prompt is batched. Without it the F32 synthetic Muse Glimmer models agree with llama.cpp to a mean KL of 6e-7. What it changed for resumed prompts is measured [above](#resumed-prompts-against-fresh-ones-on-qwen4-35b).
 
 ## Prefill stream: the family's own blocks, in parts of 16 MiB
 **Decision (2026-12-30).** `GpuLayerStream` builds the layer's GPU blocks with streamed weights instead of recording Qwen3's graph itself, so every dense family streams: Muse Glimmer (post norms, separate gate, window), Qwen2.5, Llama and Granite. A layer goes through the VRAM buffer in parts of at most 16 MiB, with the FFN cut over its hidden units.
