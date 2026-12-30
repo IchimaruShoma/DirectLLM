@@ -45,7 +45,7 @@ internal readonly record struct AttnTileConfig(int TQ, int TK, int SK, int DS, b
     public static bool HeadDimCovered(int hd) => hd is 64 or 128 or 256;
 
     /// <summary>Whether the kernel covers the attention shape: head dim 64, 128 or 256 and 1 to 16 query heads per KV
-    /// head (Qwen3 from 0.6B, Qwen3.5, Qwen4, Llama 3, Qwen2.5).</summary>
+    /// head (every supported family; 16 is Muse Glimmer).</summary>
     public static bool Covers(int nHead, int nKv, int hd) =>
         nKv > 0 && nHead % nKv == 0 && nHead / nKv is >= 1 and <= 16 && HeadDimCovered(hd);
 

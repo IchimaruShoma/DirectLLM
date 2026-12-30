@@ -6,13 +6,6 @@ namespace DirectLLM.Gpu;
 // per GQA group, chunked over the keys, sliced by tokens).
 internal sealed partial class GpuKernels
 {
-    /// <summary>Per-head QK RMSNorm + NEOX RoPE for Q (in place) and K, and the fp16 KV-cache store of K and V at slots
-    /// [pos0, pos0 + n). <c>norms</c> holds q_norm then k_norm
-    /// (head_dim floats each); <c>rope</c> is the [slot][head_dim]
-    /// cos/sin table. <c>style</c> (default Qwen3's) picks the
-    /// variant: without QK norm <c>norms</c> is not read; with
-    /// biases <c>bias</c> holds the q bias [q_dim] and the k | v
-    /// bias [2][kv_dim]; interleaved RoPE; the query scale.</summary>
     /// <summary>Simulated int8 KV rows (debug key kv-sim): after each K/V write, the rows written are replaced by
     /// what an int8 cache with one fp16 scale per row and KV head gives back (kv_quant_sim.hlsl).</summary>
     public KvSimulation KvSimulation => Paths.KvSimulation;
@@ -37,6 +30,11 @@ internal sealed partial class GpuKernels
         }
     }
 
+    /// <summary>Per-head QK RMSNorm + RoPE for Q (in place) and K, and the fp16 KV-cache store of K and V at slots
+    /// [pos0, pos0 + n). <paramref name="norms"/> holds q_norm then k_norm (head_dim floats each); <paramref name="rope"/>
+    /// is the [slot][head_dim] cos/sin table. <paramref name="style"/> (default Qwen3's) picks the variant: without QK norm
+    /// <paramref name="norms"/> is not read; with biases <paramref name="bias"/> holds the q bias [q_dim] and the k | v bias
+    /// [2][kv_dim]; NEOX or interleaved RoPE; the query scale. <paramref name="rotate"/> false: no RoPE.</summary>
     public void QkNormRope(GpuBufferRange q, GpuBufferRange k, GpuBufferRange v, GpuBufferRange norms,
         GpuBufferRange rope, GpuBufferRange kCache, GpuBufferRange vCache, int n, int pos0, int nHead, int nKv,
         int hd, float eps, GpuBufferRange? qIn = null, AttentionStyle? style = null,

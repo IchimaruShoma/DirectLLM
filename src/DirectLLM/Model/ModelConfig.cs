@@ -2,8 +2,8 @@ using DirectLLM.Gguf;
 
 namespace DirectLLM.Model;
 
-/// <summary>Hyperparameters of a Qwen3 dense, Qwen3 MoE, Qwen3.5 dense or Qwen3.5 MoE (hybrid) or Qwen4 (qwen4exp) model,
-/// read from GGUF metadata.</summary>
+/// <summary>Hyperparameters of a model of any family, read from GGUF metadata: the common ones
+/// (<see cref="ReadCommon"/>) and what its architecture adds.</summary>
 internal sealed record ModelConfig
 {
     public required string Architecture { get; init; }

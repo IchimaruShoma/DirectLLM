@@ -155,7 +155,7 @@ internal sealed class Qwen3Architecture : QwenArchitecture
     public override IAttentionBlock CreateAttention(BlockBuild b, int layer, bool onGpu) =>
         onGpu ? GpuPreNormAttention.Dense(b.RequireGpu(), b.File, layer) : CpuPreNormAttention.Dense(b.Cpu, b.File, layer);
 
-    /// <summary>Qwen3's attention block and the FFN; a dense layer can be streamed for prefill
+    /// <summary>The dense attention block and the FFN; a dense layer can be streamed for prefill
     /// (<see cref="GpuLayerStream"/>).</summary>
     public override LayerManifest DescribeLayer(GgufFile f, ModelConfig c, int layer) =>
         new(layer, GpuPreNormAttention.DenseManifest(f, c, layer), DescribeFfn(f, c, layer),

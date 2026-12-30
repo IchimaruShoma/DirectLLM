@@ -269,7 +269,7 @@ internal interface IKvLayer : IDisposable
     {
     }
 
-    /// <summary>Copies the state of positions [0, <paramref name="length"/>) to the host
+    /// <summary>Copies the state of positions [<see cref="Origin"/>, <paramref name="length"/>) to the host
     /// (<see cref="KvLayerState"/>): K and V rows, a recurrent state with its checkpoints and speculation slots. A GPU
     /// layer reads back what submitted work wrote: the caller submits the open list first.</summary>
     KvLayerState Save(int length);

@@ -6,9 +6,10 @@ using DirectLLM.Tokenizer;
 
 namespace DirectLLM.Runtime;
 
-/// <summary>A dense pre-norm transformer on Qwen3's dense blocks (<see cref="CpuDenseAttention"/>, <see cref="GpuDenseAttention"/>,
-/// the dense FFN, RMSNorm head), with the family's <see cref="AttentionStyle"/>: what Qwen2, Llama 3 and Granite differ
-/// in from Qwen3. Dense only; the prefill stream (<see cref="GpuLayerStream"/>) builds the same blocks.</summary>
+/// <summary>A dense pre-norm transformer on the blocks Qwen3 runs too (<see cref="CpuDenseAttention"/>, <see cref="GpuDenseAttention"/>,
+/// the dense FFN, RMSNorm head), with the family's <see cref="AttentionStyle"/>: all that Qwen2, Llama 3 and Granite differ
+/// in from Qwen3. A family with more (<see cref="MuseGlimmerArchitecture"/>: windows, post norms, scaled logits) sets it in
+/// <see cref="Configure"/>. Dense only; the prefill stream (<see cref="GpuLayerStream"/>) builds the same blocks.</summary>
 internal abstract class DenseArchitecture : QwenArchitecture
 {
     /// <summary>The family's attention prologue, from the file and the common config.</summary>

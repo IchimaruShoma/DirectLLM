@@ -7,7 +7,7 @@ using DirectLLM.Tokenizer;
 
 namespace DirectLLM.Runtime;
 
-/// <summary>One model family (Qwen3, Qwen3.5, Qwen4, and the dense Qwen2.5, Llama 3 and Granite 4.2): every decision
+/// <summary>One model family (the classes of this folder; <see cref="ModelArchitectures"/> lists them): every decision
 /// that depends on the family, resolved once from <c>general.architecture</c> (<see cref="ModelArchitectures"/>). It
 /// reads the family's config, builds its blocks, embedding and output head on either device, declares what the GPU build of each takes (the weight manifest and
 /// the scratch), and picks its chat template and sampling defaults. <see cref="ModelBuilder"/>, the planner

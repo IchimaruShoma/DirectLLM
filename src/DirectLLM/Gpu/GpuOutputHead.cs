@@ -5,7 +5,7 @@ using DirectLLM.Model;
 namespace DirectLLM.Gpu;
 
 /// <summary>How the output head normalizes the rows it projects: the final RMSNorm (<see cref="GpuRmsHeadNorm"/>,
-/// Qwen3/3.5) or Qwen4's final hyper-connection mixer (<see cref="GpuHcHeadNorm"/>). The head's wrapper, as a block's
+/// every family but Qwen4) or Qwen4's final hyper-connection mixer (<see cref="GpuHcHeadNorm"/>). The head's wrapper, as a block's
 /// is <see cref="GpuPreNormBlock"/> or <see cref="GpuHyperConnectionBlock"/>.</summary>
 internal interface IGpuHeadNorm
 {
@@ -72,7 +72,7 @@ internal sealed unsafe class GpuOutputHead : IOutputHead
     private readonly GpuBuffer _logits;
     private readonly GpuBuffer _readback;
 
-    /// <summary>Qwen3/3.5's head: output_norm, then the projection.</summary>
+    /// <summary>The head of every family but Qwen4: output_norm, then the projection.</summary>
     public GpuOutputHead(GpuBackend backend, CpuThreadPool pool, GgufFile f) : this(backend, pool, f, new GpuRmsHeadNorm(backend, f))
     {
     }
@@ -109,7 +109,7 @@ internal sealed unsafe class GpuOutputHead : IOutputHead
     /// <summary>The head matrix: output.weight, or token_embd when tied.</summary>
     public static GgufTensor Matrix(GgufFile f) => f.FindTensor("output.weight") ?? f.GetTensor("token_embd.weight");
 
-    /// <summary>Qwen3/3.5's head manifest: output_norm, then the matrix; kernels: norm, projection.</summary>
+    /// <summary>The head manifest of every family but Qwen4: output_norm, then the matrix; kernels: norm, projection.</summary>
     public static BlockManifest Manifest(GgufFile f, ModelConfig c) =>
         BlockManifest.Of(1, [WeightSpec.Vectors(c.EmbeddingLength, "output_norm.weight")])
             .Then(MatrixManifest(f, c)).As(WeightRole.Head);

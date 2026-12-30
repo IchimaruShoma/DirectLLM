@@ -4,7 +4,7 @@ using DirectLLM.Model;
 namespace DirectLLM.Cpu;
 
 /// <summary>How the CPU output head normalizes the rows it projects: the final RMSNorm (<see cref="CpuRmsHeadNorm"/>,
-/// Qwen3/3.5) or Qwen4's final hyper-connection mixer (<see cref="CpuHcHeadNorm"/>), as <see cref="Gpu.IGpuHeadNorm"/>
+/// every family but Qwen4) or Qwen4's final hyper-connection mixer (<see cref="CpuHcHeadNorm"/>), as <see cref="Gpu.IGpuHeadNorm"/>
 /// on the GPU.</summary>
 internal unsafe interface ICpuHeadNorm
 {
@@ -71,7 +71,7 @@ internal sealed unsafe class CpuOutputHead : IOutputHead
     private readonly ICpuHeadNorm _headNorm;
     private readonly WeightRef _w;
 
-    /// <summary>Qwen3/3.5's head: output_norm, then the projection.</summary>
+    /// <summary>The head of every family but Qwen4: output_norm, then the projection.</summary>
     public CpuOutputHead(CpuBackend backend, GgufFile f) : this(backend, f, new CpuRmsHeadNorm(backend, f))
     {
     }

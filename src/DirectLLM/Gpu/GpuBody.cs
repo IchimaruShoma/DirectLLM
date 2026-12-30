@@ -3,8 +3,8 @@ using DirectLLM.Model;
 namespace DirectLLM.Gpu;
 
 /// <summary>The math of one GPU block without its residual handling: what a layer computes from one input row per
-/// token. A wrapper (<see cref="GpuPreNormBlock"/> for Qwen3/3.5, <see cref="GpuHyperConnectionBlock"/> for Qwen4)
-/// prepares the input, calls the body and folds its output back into the hidden state, so the same body serves both.
+/// token. A wrapper (<see cref="GpuPreNormBlock"/> for every family but Qwen4, which has
+/// <see cref="GpuHyperConnectionBlock"/>) prepares the input, calls the body and folds its output back into the hidden state, so the same body serves both.
 ///
 /// Contract: <see cref="Record"/> reads <c>input</c> [n x n_embd] and writes <c>output</c> [n x n_embd], or adds into
 /// it with <c>accumulate</c>. It does not touch <see cref="GpuBackend.Hidden"/> (except the MoE body's read-only
