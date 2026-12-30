@@ -51,8 +51,7 @@ public abstract class TiledAttentionChecks(DeviceFixture fixture, ITestOutputHel
         GpuKernels tiledKernels = kernels.With(kernels.Paths with { TiledAttention = TiledAttentionMode.On });
         Assert.True(tiledKernels.UsesTiledAttention(n, pos0, nHead, nKv, hd));
         tiledKernels.Attention(qb, kcb, vcb, oTile, pb, MaxSlots, n, pos0, nHead, nKv, hd);
-        GpuKernels perHeadKernels = kernels.With(kernels.Paths with { TiledAttention = TiledAttentionMode.Off });
-        perHeadKernels.GroupedAttention = false;
+        GpuKernels perHeadKernels = kernels.With(kernels.Paths with { TiledAttention = TiledAttentionMode.PerHead });
         perHeadKernels.Attention(qb, kcb, vcb, oHead, pb, MaxSlots, n, pos0, nHead, nKv, hd);
         float[] tiled = Read(gpu, oTile, n * qDim);
         float[] perHead = Read(gpu, oHead, n * qDim);

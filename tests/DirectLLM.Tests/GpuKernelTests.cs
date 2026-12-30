@@ -429,8 +429,9 @@ public abstract unsafe class KernelChecks(DeviceFixture fixture, ITestOutputHelp
         int maxSlots = 65536;
         using GpuBuffer pb = gpu.CreateBuffer(GpuKernels.AttentionPartialBytes(maxSlots, hd), GpuBufferKind.Device, "partials");
         kernels.Attention(qb, kcb, vcb, oGroup, pb, maxSlots, n, pos0, nHead, nKv, hd);
-        kernels.GroupedAttention = false;
-        kernels.Attention(qb, kcb, vcb, oHead, pb, maxSlots, n, pos0, nHead, nKv, hd);
+        GpuKernels perHeadKernels = kernels.With(kernels.Paths with { TiledAttention = TiledAttentionMode.PerHead });
+        Assert.False(perHeadKernels.UsesGroupedAttention(nHead, nKv, hd));
+        perHeadKernels.Attention(qb, kcb, vcb, oHead, pb, maxSlots, n, pos0, nHead, nKv, hd);
         float[] grouped = Read(gpu, oGroup, n * qDim);
         float[] perHead = Read(gpu, oHead, n * qDim);
         double err = ErrorMetrics.MaxRel(grouped, perHead);

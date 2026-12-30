@@ -523,21 +523,21 @@ void AttentionDecode(int[] keyCounts, string[] models)
             using GpuBuffer part = gpu.CreateBuffer(GpuKernels.AttentionPartialBytes(65536, hd), GpuBufferKind.Device,
                 "part");
             gpu.Upload(q, RandomFloats(qDim).Select(x => x * 0.1f).ToArray().AsSpan());
-            double Time(bool grouped, GpuBuffer o)
+            GpuKernels grouped = kernels.With(kernels.Paths with { TiledAttention = TiledAttentionMode.Off });
+            GpuKernels perHead = kernels.With(kernels.Paths with { TiledAttention = TiledAttentionMode.PerHead });
+            double Time(GpuKernels k, GpuBuffer o)
             {
-                kernels.GroupedAttention = grouped;
                 void Run()
                 {
                     for (int l = 0; l < layers; l++)
                     {
-                        kernels.Attention(q, kc[l], vc[l], o, part, 65536, 1, keys - 1, nHead, nKv, hd);
+                        k.Attention(q, kc[l], vc[l], o, part, 65536, 1, keys - 1, nHead, nKv, hd);
                     }
                 }
                 TimeRegion(Run, 1);
                 return TimeRegion(Run, 7) / layers;
             }
-            double a = Time(false, outA), b = Time(true, outB);
-            kernels.GroupedAttention = true;
+            double a = Time(perHead, outA), b = Time(grouped, outB);
             var ra = new byte[qDim * 4];
             var rb = new byte[qDim * 4];
             gpu.Readback(outA, ra);

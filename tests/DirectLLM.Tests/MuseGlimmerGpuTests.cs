@@ -106,10 +106,15 @@ public abstract class WindowedAttentionChecks(DeviceFixture fixture, ITestOutput
         GpuDevice gpu = fixture.Require();
         var kernels = new GpuKernels(gpu, KernelPaths.Defaults(gpu.Caps) with
         {
-            TiledAttention = path == Path.Tiled ? TiledAttentionMode.On : TiledAttentionMode.Off,
+            TiledAttention = path switch
+            {
+                Path.Tiled => TiledAttentionMode.On,
+                Path.PerHead => TiledAttentionMode.PerHead,
+                _ => TiledAttentionMode.Off,
+            },
             PrefillAttention = path == Path.DirectML ? PrefillAttentionPath.Dml : PrefillAttentionPath.Own,
             DmlAttentionMinKeys = 1,
-        }) { GroupedAttention = path == Path.Grouped };
+        });
         using DmlAttention? dml = path == Path.DirectML
             ? new DmlAttention(gpu, nHead, nKv, hd, new DmlAttentionOptions { MinKeys = 1 })
             : null;

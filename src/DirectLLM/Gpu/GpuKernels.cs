@@ -55,7 +55,6 @@ internal sealed partial class GpuKernels
     /// <paramref name="paths"/>: for tests and benchmarks that compare paths over one setup.</summary>
     public GpuKernels With(KernelPaths paths) => new(_gpu, paths)
     {
-        GroupedAttention = GroupedAttention,
         SparseGroupAttention = SparseGroupAttention,
         Log = Log,
         Submitter = Submitter,
