@@ -255,11 +255,43 @@ internal sealed class KvCache : IDisposable
         }
     }
 
+    private bool _held;
+
+    /// <summary>Grows a new cache to its whole <see cref="Capacity"/> when the plan set that VRAM aside
+    /// (<paramref name="planned"/>, given the bytes missing), and keeps it for the cache's life: a growth later could be
+    /// refused because other programs took VRAM meanwhile. When it does not fit now the layers give it back
+    /// (<see cref="ShrinkToFit"/>) and grow as the context fills.</summary>
+    internal void HoldCapacity(Func<ulong, bool> planned)
+    {
+        long missing = _layers.Sum(l => l.BytesAt(Capacity) - l.Bytes);
+        if (_held || Length > 0 || StepForTest > 0 || missing <= 0 || !planned((ulong)missing))
+        {
+            return;
+        }
+        try
+        {
+            foreach (IKvLayer l in _layers)
+            {
+                l.Resize(Capacity, 0);
+            }
+            _held = true;
+        }
+        catch (Gpu.OutOfVideoMemoryException)
+        {
+            ShrinkToFit();
+        }
+    }
+
     /// <summary>After a truncation to a much shorter length (a new conversation in the same session): layers that
     /// hold more than twice what the length needs give the rest back, and <see cref="Reclaim"/> returns it to the
-    /// expert cache, so short chats after a long one decode at the short-chat speed again.</summary>
+    /// expert cache, so short chats after a long one decode at the short-chat speed again. A cache that holds its capacity
+    /// (<see cref="HoldCapacity"/>) keeps it: nothing else uses that VRAM.</summary>
     private void ShrinkToFit()
     {
+        if (_held)
+        {
+            return;
+        }
         int target = Math.Min(Capacity,
             (Math.Max(Length, Step) + Step - 1) / Step * Step);
         long before = AllocatedBytes;

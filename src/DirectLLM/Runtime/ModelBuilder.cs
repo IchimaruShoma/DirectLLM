@@ -188,6 +188,7 @@ internal static partial class ModelBuilder
             Transformer model = build.Assemble(layers, options.MaxBatch, report.Hardware);
             model.SuperBatchTokens = PlacementSolver.SuperBatchRound(placement.SuperBatchTokens, options.MaxBatch);
             model.RouteAhead = options.Debug.RouteAhead;
+            model.KvPlanned = build.PlannedKv(report, options.Sessions);
             if (model.SuperBatchTokens > 0)
             {
                 log($"GPU: long prompts run layer by layer in super-batches of {model.SuperBatchTokens} tokens");
@@ -590,6 +591,28 @@ internal static partial class ModelBuilder
             {
                 log("warning: " + warning);
             }
+        }
+
+        /// <summary>Whether KV fits what the plan holds free for it (<see cref="Transformer.KvPlanned"/>); null when an
+        /// expert cache has that VRAM until the context fills. Sessions past the planned ones grow on demand.</summary>
+        public Func<ulong, bool>? PlannedKv(PlanReport report, int sessions)
+        {
+            PlacementPlan placement = report.Plan;
+            if (placement.KvLendsToCache)
+            {
+                return null;
+            }
+            GpuBackend gpu = Gpu;
+            // Only the layers GpuBackend.KvHeldBytes counts: a recurrent state is allocated whole with its session.
+            ulong planned = placement.MtpKvBytes;
+            for (int i = 0; i < placement.GpuLayers; i++)
+            {
+                if (config.Linear?.IsRecurrent(i) != true)
+                {
+                    planned += report.Inventory.SessionBytes(i, placement.ContextSize) * (ulong)Math.Max(1, sessions);
+                }
+            }
+            return bytes => gpu.KvHeldBytes + bytes <= planned;
         }
 
         /// <summary>The model, which owns everything built from here on.</summary>

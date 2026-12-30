@@ -70,6 +70,38 @@ public class KvGrowthTests
         return (new KvCache([new FakeBlock(layer)], capacity) { Reclaim = reclaim }, layer, reclaim);
     }
 
+    /// <summary>A cache whose VRAM the plan set aside takes it at once and keeps it through a clear; one that does not
+    /// fit, or that the plan has no room for, grows as before.</summary>
+    [Fact]
+    public void HoldsThePlannedCapacityOrGrows()
+    {
+        const int step = KvCache.InitialPositions;
+        (KvCache kv, FakeLayer layer, FakeReclaim reclaim) = Create(8 * step, step);
+        ulong asked = 0;
+        kv.HoldCapacity(bytes => (asked = bytes) > 0);
+        Assert.Equal((ulong)(7 * step), asked);
+        Assert.Equal(8 * step, layer.Allocated);
+        layer.Room = 0; // other programs took the rest
+        kv.Reserve(8 * step);
+        kv.Clear();
+        Assert.Equal((8 * step, 0UL), (layer.Allocated, reclaim.ReturnedBytes));
+
+        (kv, layer, _) = Create(8 * step, step);
+        kv.HoldCapacity(_ => false);
+        Assert.Equal(step, layer.Allocated);
+
+        // The second layer has no room: the first goes back too.
+        var first = new FakeLayer(8 * step, step);
+        var second = new FakeLayer(8 * step, step) { Room = 2 * step };
+        kv = new KvCache([new FakeBlock(first), new FakeBlock(second)], 8 * step);
+        kv.HoldCapacity(_ => true);
+        Assert.Equal((step, step), (first.Allocated, second.Allocated));
+        kv.Reserve(step + 1);
+        Assert.Equal((2 * step, 2 * step), (first.Allocated, second.Allocated));
+        kv.Clear();
+        Assert.Equal((step, step), (first.Allocated, second.Allocated));
+    }
+
     [Fact]
     public void GrowsInStepsUpToTheCapacity()
     {

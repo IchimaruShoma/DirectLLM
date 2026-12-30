@@ -82,6 +82,11 @@ internal sealed class Transformer : IDisposable
         }
     }
 
+    /// <summary>Whether the plan set VRAM aside, used by nothing else, for this many more bytes of KV: a new session then
+    /// takes its whole cache at once (<see cref="KvCache.HoldCapacity"/>). Null: the caches grow as the context fills (an expert
+    /// cache uses the room meanwhile, or there is no GPU).</summary>
+    public Func<ulong, bool>? KvPlanned { get; set; }
+
     /// <summary>Where the sessions' KV caches borrow VRAM from as they grow (the expert cache, through
     /// <see cref="Memory"/>), and give it back to; null: a growth that does not fit fails
     /// (<see cref="KvCache.Reserve"/>).</summary>

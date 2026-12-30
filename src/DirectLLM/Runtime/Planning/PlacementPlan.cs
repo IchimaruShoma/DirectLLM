@@ -67,8 +67,8 @@ internal sealed record PlacementPlan
     public required ulong KvBytes { get; init; }
 
     /// <summary>KV (and recurrent state) of the GPU layers for every session: when a session is created
-    /// (<see cref="KvStartContext"/> positions) and with its context full. KV grows on demand; <see cref="KvBytes"/>
-    /// is what the plan reserves: the start's when the expert cache lends the rest (<see cref="ExpertSlotsFull"/>),
+    /// (<see cref="KvStartContext"/> positions) and with its context full. Where nothing is lent a session takes the
+    /// full context's at once (<see cref="Model.KvCache.HoldCapacity"/>), else KV grows on demand; <see cref="KvBytes"/> is what the plan reserves: the start's when the expert cache lends the rest (<see cref="ExpertSlotsFull"/>),
     /// else the full context's.</summary>
     public ulong KvStartBytes { get; init; }
     public ulong KvFullBytes { get; init; }
@@ -490,18 +490,16 @@ internal sealed record PlacementPlan
             Runtime.VramBound.Budget => " (bound by the DXGI budget)",
             _ => "",
         });
-        bool grows = GpuLayers > 0 && KvFullBytes > KvStartBytes;
+        bool grows = GpuLayers > 0 && KvLendsToCache;
         s.AppendLine($"Context: {ContextSize} tokens per session" +
                      (grows ? $", KV {M(KvStartBytes)} in VRAM at the start ({KvStartContext} tokens), {M(KvFullBytes)} full"
-                         : GpuLayers > 0 ? $", KV {M(KvBytes)} in VRAM" : "") +
+                         : GpuLayers > 0 ? $", KV {M(KvFullBytes)} in VRAM" : "") +
                      (ContextNote is { } why ? $" ({why})" : ""));
         if (grows)
         {
-            s.AppendLine("  KV grows as the context fills" + (KvLendsToCache
-                ? $"; until then the expert cache holds that VRAM and gives it back a page at a time: {ExpertSlots} " +
-                  $"slots at the start, {ExpertSlotsFull} with the context full (est. decode hit rate " +
-                  $"{EstimatedFullHitRate:P0} full)"
-                : "; the plan keeps the VRAM of the full context free for it"));
+            s.AppendLine("  KV grows as the context fills; until then the expert cache holds that VRAM and gives it back " +
+                         $"a page at a time: {ExpertSlots} slots at the start, {ExpertSlotsFull} with the context full " +
+                         $"(est. decode hit rate {EstimatedFullHitRate:P0} full)");
         }
         if (Window > 0 && Model.KvWindow.RowsFor(ContextSize, Window, WindowReserve) is int rows && rows < ContextSize)
         {

@@ -53,6 +53,7 @@ Entries keep the option names of their time where they quote a measurement.
 - [Predication cannot pay for the decode route wait](#predication-cannot-pay-for-the-decode-route-wait)
 - [Decode readback: no copies beats fewer copies](#decode-readback-no-copies-beats-fewer-copies)
 - [KV cache grows on demand](#kv-cache-grows-on-demand)
+- [A dense plan takes its KV at once](#a-dense-plan-takes-its-kv-at-once)
 - [Qwen4 decode past 2K follows the expert cache](#qwen4-decode-past-2k-follows-the-expert-cache)
 - [Long prefill of Qwen4](#long-prefill-of-qwen4)
 - [Dropped for Qwen3.5 and Qwen4: chunked DeltaNet, tiered KV, fused prefill mixers](#dropped-for-qwen35-and-qwen4-chunked-deltanet-tiered-kv-fused-prefill-mixers)
@@ -1177,7 +1178,7 @@ dotnet run -c Release --project tools/GpuBench -- readback --json readback.json 
 ```
 
 ## KV cache grows on demand
-**Decision (2026-12-12).** A GPU KV layer starts with 4096 positions and grows before the forward pass that needs it, in steps of 4096, one layer at a time, waiting until each layer's old buffers are gone (since 2026-12-22 in place, in tiled buffers: [KV cache in tiled buffers](#kv-cache-in-tiled-buffers)). The plan decides everything with the full context's KV and lends a slot cache the VRAM in between; a growing KV takes cache pages back through the memory governor and a shrinking one returns them ([design.md](design.md#planner-and-calibration)).
+**Decision (2026-12-12).** A GPU KV layer starts with 4096 positions and grows before the forward pass that needs it, in steps of 4096, one layer at a time, waiting until each layer's old buffers are gone (since 2026-12-22 in place, in tiled buffers: [KV cache in tiled buffers](#kv-cache-in-tiled-buffers); since 2026-12-31 only where an expert cache uses the room meanwhile: [A dense plan takes its KV at once](#a-dense-plan-takes-its-kv-at-once)). The plan decides everything with the full context's KV and lends a slot cache the VRAM in between; a growing KV takes cache pages back through the memory governor and a shrinking one returns them ([design.md](design.md#planner-and-calibration)).
 
 **Why.** With KV allocated for the whole context, Qwen4-35B-A3B's 128K context cost about 1000 expert slots from the first token, and a short chat was estimated 17% slower than at 4096 (42.1 → 35.0 tok/s).
 
@@ -1190,6 +1191,13 @@ dotnet run -c Release --project tools/GpuBench -- readback --json readback.json 
 Reserved tiled buffers or pages bound as separate buffers were weighed; whole buffers reallocated in steps need no kernel or binding change.
 
 **What would change it.** Growth stalls visible in decode, or a model whose KV is large against the card.
+
+## A dense plan takes its KV at once
+**Decision (2026-12-31).** Where no expert cache borrows the KV's VRAM (`PlacementPlan.KvLendsToCache` is false), a new session's KV cache, and its MTP layer's, take the whole planned context when the session is created (`KvCache.HoldCapacity`) and keep it when the conversation is cleared. It applies to as many sessions as the plan counts. Another session, or one whose full KV does not fit at that moment, starts at 4096 positions and grows as before. The budget check of a growth (`GpuBackend.CheckKvBudget`) is as strict as it was.
+
+**Why.** The plan sets this VRAM aside and nothing else uses it, so growing saved nothing. But the DXGI budget falls when other programs take VRAM, and a growth past it is refused: a conversation the plan had room for ended with an error at 4096 tokens ([The budget share stays at 92%](#the-budget-share-stays-at-92), evidence).
+
+**What would change it.** Another user of that VRAM in dense plans, which would have to give it back like the expert cache.
 
 ## Qwen4 decode past 2K follows the expert cache
 **Decision (2026-12-10).** Qwen4's decode at long context is a matter for the expert cache, not for attention: QSA reads at most 2051 rows per layer.

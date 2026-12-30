@@ -142,6 +142,34 @@ public class LayerRebuildTests(GpuFixture gpu, ITestOutputHelper output)
         }
     }
 
+    /// <summary>No more KV is granted once the session exists (as when other programs lower the budget): the conversation
+    /// still reaches the planned context, on a dense model and with an MTP layer. A second session, which the plan has no
+    /// room for, starts small and is refused.</summary>
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSessionReachesThePlannedContextWithoutMoreVram(bool mtp)
+    {
+        gpu.Require();
+        string path = TestModels.Require(mtp ? TestModels.Qwen35_08B : TestModels.Qwen3_06B);
+        const int context = 6144;
+        using Engine engine = FixedVram.Load(path, Options() with { Context = context });
+        GpuBackend backend = engine.Model.Owned.OfType<GpuBackend>().Single();
+        using Session s = engine.CreateSession();
+        backend.KvShareBytes = backend.KvHeldBytes;
+        int[] tokens = Enumerable.Range(0, context - 8).Select(i => 100 + i % 1000).ToArray();
+        s.Sync(tokens, out _);
+        Assert.Equal(tokens.Length, s.Kv.Length);
+        s.Kv.Clear();
+        Assert.Equal(context, s.Kv.Allocated);
+
+        backend.KvShareBytes = 0;
+        using Session second = engine.CreateSession();
+        Assert.Equal(KvCache.InitialPositions, second.Kv.Allocated);
+        backend.KvShareBytes = backend.KvHeldBytes;
+        Assert.Throws<ContextOverflowException>(() => second.Sync(tokens, out int _));
+    }
+
     /// <summary>High-priority buffers in system memory after a load at 95% of the budget: one more build at 92%, which
     /// is kept although the scripted probe still reports them. Prints what the second probe saw in use: PDH may lag the
     /// release of the first build.</summary>

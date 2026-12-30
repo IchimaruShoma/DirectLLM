@@ -188,6 +188,7 @@ public sealed partial class Session : IDisposable
         _kv = engine.Model.CreateKvCache(engine.ContextSize);
         engine.RecordPrefixLayouts(_kv.Layouts);
         _spec = CreateSpeculator();
+        HoldPlannedKv();
         engine.Register(this);
     }
 
@@ -254,6 +255,7 @@ public sealed partial class Session : IDisposable
         _kv = _engine.Model.CreateKvCache(_engine.ContextSize);
         _generation = _engine.Generation;
         _spec = CreateSpeculator();
+        HoldPlannedKv();
         if (state is null)
         {
             _lastLogits = null;
@@ -315,6 +317,17 @@ public sealed partial class Session : IDisposable
         SetLiveAnchors([]);
         _kv.Clear();
         _spec?.Clear();
+    }
+
+    /// <summary>Takes the VRAM the plan set aside for this session's KV now (<see cref="Transformer.KvPlanned"/>), once both
+    /// caches exist: the conversation then reaches the planned context whatever other programs take.</summary>
+    private void HoldPlannedKv()
+    {
+        if (_engine.Model.KvPlanned is { } planned)
+        {
+            _kv.HoldCapacity(planned);
+            _spec?.Kv.HoldCapacity(planned);
+        }
     }
 
     /// <summary>The MTP draft head's side of this session when the model has one (it follows every forward pass of
@@ -535,6 +548,7 @@ public sealed partial class Session : IDisposable
             _kv.Dispose();
             _kv = _engine.Model.CreateKvCache(_engine.ContextSize);
             _spec = CreateSpeculator();
+            HoldPlannedKv();
             _generation = _engine.Generation;
             _livePromptLength = 0;
             SetLiveAnchors([]);
