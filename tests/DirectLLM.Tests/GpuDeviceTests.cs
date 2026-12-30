@@ -332,6 +332,78 @@ public unsafe class GpuDeviceTests(GpuFixture fixture, ITestOutputHelper output)
         output.WriteLine($"tiled {layer.K.Tiled}: {small >> 20} -> {grown.Length} rows, {layer.Bytes >> 20} MiB after the shrink");
     }
 
+    /// <summary>A growth or shrink into new buffers whose copies cannot be submitted leaves a KV layer as it was, and the next
+    /// one works: K/V alone, and a QSA layer with its indexer keys, which submits twice.</summary>
+    [SkippableTheory]
+    [InlineData(false, "kv resize")]
+    [InlineData(true, "kv resize")]
+    [InlineData(true, "kv index resize")]
+    public void AFailedResizeKeepsTheRows(bool qsa, string failing)
+    {
+        GpuDevice gpu = fixture.Require();
+        const int length = 3000, dim = 64, ratio = 4;
+        ModelConfig c = PlannerInputs.Dense8B().Config with
+        {
+            Qwen4 = new Qwen4Config
+            {
+                HcCount = 4, HcLowRank = 1, CompressRatios = [ratio], CompressRatio = ratio,
+                IndexerHeads = 1, IndexerDim = dim, IndexerTopK = 8,
+            },
+        };
+        int rowBytes = c.KvDim * 2;
+        gpu.CommittedBuffersForTest = true;
+        try
+        {
+            using IKvLayer layer = qsa ? new GpuQsaKvLayer(gpu, 0, 20000, c, indexed: true) : new GpuKvLayer(gpu, 0, 20000, c.KvDim);
+            var rng = new Random(5);
+            byte[] Bytes(int n)
+            {
+                byte[] b = new byte[n];
+                rng.NextBytes(b);
+                return b;
+            }
+            ushort[] Halves(int n) => Enumerable.Range(0, n).Select(_ => (ushort)rng.Next(1, 30000)).ToArray();
+            ushort[] pooled = Halves((length / ratio + 1) * dim);
+            pooled.AsSpan(length / ratio * dim).Clear(); // the pool that is not complete is saved as zeros
+            layer.Load(new KvLayerState
+            {
+                Length = length, K = Bytes(length * rowBytes), V = Bytes(length * rowBytes),
+                IndexRaw = qsa ? Halves(length * dim) : null, IndexPooled = qsa ? pooled[..(CpuQsaKvLayer.PoolsOf(length, ratio, 20000 / ratio + 1) * dim)] : null,
+            });
+            KvLayerState expected = layer.Save(length);
+            void Same()
+            {
+                KvLayerState now = layer.Save(length);
+                Assert.Equal(expected.K, now.K);
+                Assert.Equal(expected.V, now.V);
+                Assert.Equal(expected.IndexRaw, now.IndexRaw);
+                Assert.Equal(expected.IndexPooled, now.IndexPooled);
+            }
+            foreach (int positions in new[] { 16384, 8192 }) // up from 4096, then down
+            {
+                (int allocated, long bytes) = (layer.Allocated, layer.Bytes);
+                gpu.FailSubmitForTest = what => what == failing;
+                try
+                {
+                    Assert.Throws<InvalidOperationException>(() => layer.Resize(positions, length));
+                }
+                finally
+                {
+                    gpu.FailSubmitForTest = null;
+                }
+                Assert.Equal((allocated, bytes), (layer.Allocated, layer.Bytes));
+                Same();
+                layer.Resize(positions, length);
+                Assert.Equal(positions, layer.Allocated);
+                Same();
+            }
+        }
+        finally
+        {
+            gpu.CommittedBuffersForTest = false;
+        }
+    }
+
     [SkippableFact]
     public void HostVisibleReadbackGoesThroughACopy()
     {

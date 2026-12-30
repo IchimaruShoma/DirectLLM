@@ -520,14 +520,25 @@ internal sealed class GpuKvLayer : IKvLayer
         }
         (GpuBuffer k, GpuBuffer v) = Create(rows);
         ulong kept = RowBytes(Math.Max(0, length - Origin));
-        _device.Copy(k, 0, K, 0, kept);
-        _device.Copy(v, 0, V, 0, kept);
+        try
+        {
+            // The copies go out before the layer takes the new buffers: work that is discarded, by this submission or a
+            // failed forward later, would take the rows with it.
+            _device.Copy(k, 0, K, 0, kept);
+            _device.Copy(v, 0, V, 0, kept);
+            _device.Flush("kv resize");
+        }
+        catch
+        {
+            k.Dispose();
+            v.Dispose();
+            _owner?.GiveKv(2 * RowBytes(rows));
+            throw;
+        }
+        // The old buffers go before the next layer grows: old and new storage of every layer at once would overcommit
+        // the VRAM the plan holds (Windows then places buffers in system memory: decode fell 25-50% at 32K-128K).
         Release();
         (K, V, _rows) = (k, v, rows);
-        // The copies go out and the old buffers go before the next layer grows: a failed forward discards the open
-        // list (the old rows would be lost with it), and old and new storage of every layer at once would overcommit
-        // the VRAM the plan holds (Windows then places buffers in system memory: decode fell 25-50% at 32K-128K).
-        _device.Flush("kv resize");
     }
 
     public static ulong BytesFor(int capacity, int kvDim) => 2UL * (ulong)capacity * (ulong)kvDim * 2;

@@ -98,6 +98,11 @@ internal sealed class GpuQsaKvLayer : IKvLayer
         (GpuBuffer raw, GpuBuffer pooled) = CreateIndex(positions);
         try
         {
+            // Submitted before the layer takes any new buffer, K/V's last: a failure leaves it all as it was.
+            _device.Copy(raw, 0, Raw, 0, RawBytes(length));
+            ulong pools = (ulong)CpuQsaKvLayer.PoolsOf(length, _ratio, _pools) * (ulong)_dim * 2;
+            _device.Copy(pooled, 0, Pooled, 0, Math.Min(pools, Math.Min(pooled.Size, Pooled.Size)));
+            _device.Flush("kv index resize");
             Kv.Resize(positions, length);
         }
         catch
@@ -105,13 +110,9 @@ internal sealed class GpuQsaKvLayer : IKvLayer
             ReleaseIndex(raw, pooled, positions);
             throw;
         }
-        _device.Copy(raw, 0, Raw, 0, RawBytes(length));
-        ulong pools = (ulong)CpuQsaKvLayer.PoolsOf(length, _ratio, _pools) * (ulong)_dim * 2;
-        _device.Copy(pooled, 0, Pooled, 0, Math.Min(pools, Math.Min(pooled.Size, Pooled.Size)));
         ReleaseIndex(Raw, Pooled, _indexAllocated);
         (Raw, Pooled) = (raw, pooled);
         _indexAllocated = positions;
-        _device.Flush("kv resize");
     }
 
     /// <summary>The positions the indexer keys hold (the K/V cache's <see cref="Allocated"/> moves first).</summary>

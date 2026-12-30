@@ -115,7 +115,10 @@ internal sealed unsafe partial class GpuDevice
     /// <summary>Whether this device makes tiled buffers (<see cref="CreateTiledBuffer"/>): tiled resources of tier 2 or
     /// more (a read of an unmapped tile returns 0) on an adapter with its own VRAM. Elsewhere the callers create
     /// committed buffers.</summary>
-    public bool TiledBuffers => Caps.TiledResourcesTier >= 2 && !Caps.Uma;
+    public bool TiledBuffers => Caps.TiledResourcesTier >= 2 && !Caps.Uma && !CommittedBuffersForTest;
+
+    /// <summary>Tests: no tiled buffers, as on a UMA adapter.</summary>
+    internal bool CommittedBuffersForTest { get; set; }
 
     /// <summary>A device buffer of <paramref name="size"/> virtual bytes, a reserved resource whose first
     /// <paramref name="mapped"/> bytes are backed by heaps of at most <see cref="TileHeapBytes"/>
