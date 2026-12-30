@@ -28,7 +28,7 @@
     <ToolCommandName>dllm</ToolCommandName>
     <PackageId>dllm</PackageId>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
-    <Description>DirectLLM's command-line tool: runs GGUF models (Qwen3, Qwen3.5, Qwen4, Llama 3, Granite) on any Direct3D 12 GPU, the CPU or both, chats, downloads models and serves the OpenAI and Anthropic APIs. Windows 10/11 x64.</Description>
+    <Description>DirectLLM's command-line tool: runs GGUF models (Qwen3, Qwen3.5, Qwen4, Llama 3, Granite, Muse Glimmer) on any Direct3D 12 GPU, the CPU or both, chats, downloads models and serves the OpenAI and Anthropic APIs. Windows 10/11 x64.</Description>
     <PackageTags>llm;gguf;inference;directx;d3d12;directml;qwen;llama;openai;anthropic</PackageTags>
     <PackageProjectUrl>https://github.com/aisk/DirectLLM</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>

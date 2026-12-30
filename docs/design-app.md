@@ -118,15 +118,18 @@ There is no "don't show this again": choosing a model is rare enough.
 
 ### Reasoning effort
 
-A box in the input row, kept per conversation, with the same three choices for every model:
+A box in the input row, kept per conversation, with the same choices for every model:
 
 | Choice | `ReasoningEffort` | Effect |
 |---|---|---|
 | Think | `Default` | The model's default (thinking on) |
 | Don't think | `Off` | Answers directly |
-| Think hard | `High` | Qwen4 thinks longer; Qwen3 and Qwen3.5 treat it as Think |
+| Think a little | `Low` | Muse Glimmer and Qwen4 think briefly |
+| Think moderately | `Medium` | Muse Glimmer's level; Qwen4 takes it as `High` |
+| Think hard | `High` | Qwen4's default |
+| Think hardest | `XHigh` | Muse Glimmer 1.5's default |
 
-Qwen2.5 and Llama 3 do not think whatever the choice. One control that behaves the same for every family beats per-family lists; the server and the CLI keep the full set of levels. Sampling follows the model's preset for the thinking mode; the app has no sampling controls.
+Qwen3, Qwen3.5 and Granite treat every level as Think; Qwen2.5 and Llama 3 do not think whatever the choice. One list for every family beats per-family lists; it is the server's and the CLI's set of levels. A conversation stores each reply as the engine returns it, whitespace included (the view trims it), so a Muse Glimmer history renders to the tokens in the KV cache. Sampling follows the model's preset for the thinking mode; the app has no sampling controls.
 
 ### Settings page
 

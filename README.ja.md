@@ -19,14 +19,14 @@ DirectLLM は、C# で書かれた Windows 向けのローカル LLM 推論エ�
 
 | 項目 | 対応内容 |
 |---|---|
-| **モデル** | Qwen3 の密モデルと MoE（`qwen3`、`qwen3moe`）、Qwen3.5 の密モデルと MoE（`qwen35`、`qwen35moe`：Gated DeltaNet ハイブリッド）、Qwen4 MoE（`qwen4exp`：hyper-connections、QSA スパースアテンション、n-gram 埋め込み）、密モデルの Qwen2.5（`qwen2`）、Llama 3（`llama`）、Granite 4.2（`granite`） |
+| **モデル** | Qwen3 の密モデルと MoE（`qwen3`、`qwen3moe`）、Qwen3.5 の密モデルと MoE（`qwen35`、`qwen35moe`：Gated DeltaNet ハイブリッド）、Qwen4 MoE（`qwen4exp`：hyper-connections、QSA スパースアテンション、n-gram 埋め込み）、密モデルの Qwen2.5（`qwen2`）、Llama 3（`llama`）、Granite 4.2（`granite`）、Muse Glimmer 30B（`muse-glimmer`：スライディングウィンドウ注意、テキストのみ） |
 | **量子化形式** | CPU と GPU：F32、F16、BF16、Q8_0、Q4_0、Q4_1、Q5_0、Q5_1、K 系（Q2_K～Q6_K）、IQ 系（IQ2_XXS、IQ2_XS、IQ2_S、IQ3_XXS、IQ3_S、IQ4_NL、IQ4_XS）、MXFP4 |
 | **LoRA アダプター** | llama.cpp 形式の GGUF LoRA アダプターを実行時に適用（GPU・CPU 両対応。密な行列、MoE のエキスパート、埋め込みのいずれにも対応し、複数の同時適用も可能）：`--lora FILE`、`--lora-scaled FILE:SCALE`、またはデスクトップアプリの設定 |
 | **画像入力** | Qwen3.5 と Qwen4（モデル用の mmproj GGUF が必要。Qwen3-VL 視覚エンコーダーを GPU または CPU で実行）：`dllm run --image`、対話中の `/image`、デスクトップアプリ、サーバーの全 API の画像パーツ |
 | **投機的デコード** | モデル自身の MTP 層が続くトークンを下書きし、1 回の計算でまとめて検証します（Qwen4 と、MTP 層を残した Qwen3.5 の GGUF）。既定では Qwen4 は GPU でも CPU でも、Qwen3.5 は GPU 上で有効になり、通常のデコードより速いと実測できる間だけ働きます |
 | **長いコンテキスト** | `--context auto` は、GPU に載る層を減らさず、コンテキストが満杯でも 4K 時の 75% 以上のデコード速度を保ち、短いターン（プリフィルとデコード）も 4K 時の 75% 以上の速さを保てる範囲で、モデルの学習時の長さ（上限 128K）までコンテキストを広げます。16 GB のカードでは密な Qwen3 で 8K-16K、Qwen3.5-35B-A3B で 64K、Qwen4-35B-A3B で 128K です。KV キャッシュは会話が伸びるにつれてエキスパートキャッシュから VRAM を取り戻しながら増えるので、短い会話は 4K のときの速度のままです。`max` ならモデルの学習時の長さまで使えます |
 | **メモリ** | Windows が割り当てる VRAM 予算に合わせて配置を計画します。実行中に他のプログラムが VRAM や RAM を必要とすれば、VRAM と RAM 上の MoE エキスパートキャッシュを縮め、解放されれば元に戻します |
-| **モデルの入手** | `dllm recommend` は内蔵カタログの Qwen・Llama・Granite の GGUF をこの PC 向けに計画し、2 つを推薦します。`dllm pull` はそれらや、Hugging Face 上の対応する任意の GGUF リポジトリを取得します |
+| **モデルの入手** | `dllm recommend` は内蔵カタログの Qwen・Llama・Granite・Muse Glimmer の GGUF をこの PC 向けに計画し、2 つを推薦します。`dllm pull` はそれらや、Hugging Face 上の対応する任意の GGUF リポジトリを取得します |
 | **サーバー** | `/v1/chat/completions`、`/v1/completions`、`/v1/responses`、Anthropic 形式の `/v1/messages`：SSE ストリーミング、思考過程（reasoning）、ツール呼び出し、JSON スキーマに従う構造化出力、要求時のモデル読み込み |
 | **Windows アプリ** | Markdown と画像に対応した対話、推薦付きのモデル取得、内蔵サーバー、ウィンドウを閉じても通知領域に常駐してサーバーを続ける機能 |
 | **ハードウェア** | D3D12 対応の任意の GPU（開発環境は AMD RX 6800）、AVX2/FMA 対応の x64 CPU、Windows 10/11 |
@@ -87,10 +87,11 @@ RX 6800 16 GB、Ryzen 7 5700X、RAM 32 GB、SATA SSD の環境で、既定の配
 | Qwen2.5-0.5B Instruct Q8_0 | ~5700 | ~400 |
 | Llama 3.2 1B Instruct Q8_0 | ~4000 | ~256 |
 | Granite 4.2 3B Q4_K_M | ~1740 | ~123 |
+| Muse Glimmer 1.5 30B Q4_K (15.7 GB) | ~350 | ~17（`-c 4096` で ~22） |
 | Qwen3-30B-A3B、4 GB カードを模擬（`--debug hog-vram=12G`） | ~173 | ~29 |
 | Qwen3-30B-A3B、CPU のみ | ~41 | ~14 |
 
-2026-12-22 の測定です（Qwen2.5、Llama、Granite は 2026-12-12）。投機的デコードが効くのは MTP 層を残した GGUF だけです（ここでは Qwen3.5-0.8B と Qwen4）。測定に使った Qwen3.5-9B のファイルには MTP 層がありません。
+2026-12-22 の測定です（Qwen2.5、Llama、Granite は 2026-12-12、Muse Glimmer は 2026-12-30）。投機的デコードが効くのは MTP 層を残した GGUF だけです（ここでは Qwen3.5-0.8B と Qwen4）。測定に使った Qwen3.5-9B のファイルには MTP 層がありません。
 
 このプロンプトは空のエキスパートキャッシュから始まる 1 バッチなので、上の MoE モデルの事前計算はエキスパートを GPU へ転送する速度で決まります。長いプロンプトはずっと速く、コンテキスト 8K から 64K まで Qwen4-35B-A3B は約 1400 トークン/秒、Qwen3.5-35B-A3B は 8K で約 1500、注意の計算が増える 64K では約 500 です（`dllm dev ctxbench`）。
 
@@ -153,6 +154,7 @@ await foreach (var piece in session.GenerateAsync(session.BuildChatPrompt(messag
 ## 現状と制限
 
 - 対応しているのは上に挙げたアーキテクチャだけです。Qwen2.5、Llama 3、Granite 4.2 は密モデルのみです。
+- Muse Glimmer はテキストのみです（画像と DFlash のドラフトモデルには対応していません）。16 GB のカードでは、Q4_K ファイルは 4K コンテキストで 52 層のうち 1 層が CPU に残ります。
 - IQ1_S、IQ1_M、TQ1_0、TQ2_0、NVFP4 には対応していません。これらの形式を含むファイルは読み込めません。
 - 1 つのエンジンで複数のセッションを扱えますが、順伝播は一度に 1 つずつ実行します。サーバーも要求を 1 件ずつ処理します。
 - 画像入力は Qwen3.5 と Qwen4 のみで、動画と音声には対応していません。

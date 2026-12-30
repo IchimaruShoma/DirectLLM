@@ -19,14 +19,14 @@ DirectLLM 是一个用 C# 编写的 Windows 本地 LLM 推理引擎。它加载 
 
 | 类别 | 支持情况 |
 |---|---|
-| **模型** | Qwen3 稠密与 MoE（`qwen3`、`qwen3moe`）；Qwen3.5 稠密与 MoE（`qwen35`、`qwen35moe`：Gated DeltaNet 混合架构）；Qwen4 MoE（`qwen4exp`：hyper-connections、QSA 稀疏注意力、n-gram embedding）；稠密的 Qwen2.5（`qwen2`）、Llama 3（`llama`）和 Granite 4.2（`granite`） |
+| **模型** | Qwen3 稠密与 MoE（`qwen3`、`qwen3moe`）；Qwen3.5 稠密与 MoE（`qwen35`、`qwen35moe`：Gated DeltaNet 混合架构）；Qwen4 MoE（`qwen4exp`：hyper-connections、QSA 稀疏注意力、n-gram embedding）；稠密的 Qwen2.5（`qwen2`）、Llama 3（`llama`）和 Granite 4.2（`granite`）；Muse Glimmer 30B（`muse-glimmer`：滑动窗口注意力，仅文本） |
 | **量化类型** | CPU 与 GPU：F32、F16、BF16、Q8_0、Q4_0、Q4_1、Q5_0、Q5_1、K 系列（Q2_K 到 Q6_K）、IQ 系列（IQ2_XXS、IQ2_XS、IQ2_S、IQ3_XXS、IQ3_S、IQ4_NL、IQ4_XS）以及 MXFP4 |
 | **LoRA 适配器** | 在运行时套用 llama.cpp 格式的 GGUF LoRA 适配器，GPU 和 CPU 均可，覆盖密集矩阵、MoE 专家和词嵌入，可同时加载多个：`--lora FILE`、`--lora-scaled FILE:SCALE`，或在桌面应用的设置中选择 |
 | **图像输入** | Qwen3.5 与 Qwen4，需配合模型的 mmproj GGUF（Qwen3-VL 视觉编码器，在 GPU 或 CPU 上运行）：`dllm run --image`、对话中的 `/image`、桌面应用，以及服务端所有接口中的图像内容 |
 | **投机解码** | 用模型自带的 MTP 层起草后续 token，再一次性验证（Qwen4，以及保留了该层的 Qwen3.5 GGUF）。Qwen4 默认开启，Qwen3.5 在 GPU 上默认开启，且只在实测比普通解码快时才投机 |
 | **长上下文** | `--context auto` 会在不牺牲任何 GPU 层、上下文占满时解码速度仍不低于 4K 时 75%、短对话轮次（预填充加解码）也不低于 4K 时 75% 的前提下，把上下文向模型训练长度（最多 128K）扩展：16 GB 显卡上密集的 Qwen3 为 8K-16K，Qwen3.5-35B-A3B 为 64K，Qwen4-35B-A3B 为 128K。KV 缓存随对话增长，从专家缓存收回显存，所以短对话保持 4K 上下文时的速度；`max` 则用到模型训练时的最大长度 |
 | **内存** | 按 Windows 分配的显存预算做规划。运行中其他程序需要显存或内存时，会收缩显存和内存里的 MoE 专家缓存，等它们释放后再扩回来 |
-| **模型获取** | `dllm recommend` 在这台电脑上为内置的 Qwen、Llama 和 Granite GGUF 目录逐一做规划并推荐两个；`dllm pull` 负责下载，也可以下载 Hugging Face 上任何受支持的 GGUF 仓库 |
+| **模型获取** | `dllm recommend` 在这台电脑上为内置的 Qwen、Llama、Granite 和 Muse Glimmer GGUF 目录逐一做规划并推荐两个；`dllm pull` 负责下载，也可以下载 Hugging Face 上任何受支持的 GGUF 仓库 |
 | **服务端** | `/v1/chat/completions`、`/v1/completions`、`/v1/responses` 以及 Anthropic 的 `/v1/messages`：SSE 流式输出、思考内容、工具调用、按 JSON schema 约束的结构化输出、按需加载模型 |
 | **Windows 应用** | 支持 Markdown 和图片的对话、带推荐的模型下载、内置服务端，以及关掉窗口后仍可在托盘里继续提供服务 |
 | **硬件** | 任意 D3D12 显卡（开发机为 AMD RX 6800）、支持 AVX2/FMA 的 x64 CPU、Windows 10/11 |
@@ -87,10 +87,11 @@ DirectLLM 是一个用 C# 编写的 Windows 本地 LLM 推理引擎。它加载 
 | Qwen2.5-0.5B Instruct Q8_0 | ~5700 | ~400 |
 | Llama 3.2 1B Instruct Q8_0 | ~4000 | ~256 |
 | Granite 4.2 3B Q4_K_M | ~1740 | ~123 |
+| Muse Glimmer 1.5 30B Q4_K (15.7 GB) | ~350 | ~17（`-c 4096` 时 ~22） |
 | Qwen3-30B-A3B，模拟 4 GB 显存（`--debug hog-vram=12G`） | ~173 | ~29 |
 | Qwen3-30B-A3B，纯 CPU | ~41 | ~14 |
 
-测于 2026-12-22，Qwen2.5、Llama 和 Granite 除外（2026-12-12）。投机解码只对保留了 MTP 层的 GGUF 生效（这里是 Qwen3.5-0.8B 和 Qwen4）；测试用的 Qwen3.5-9B 文件没有这一层。
+测于 2026-12-22，Qwen2.5、Llama 和 Granite（2026-12-12）以及 Muse Glimmer（2026-12-30）除外。投机解码只对保留了 MTP 层的 GGUF 生效（这里是 Qwen3.5-0.8B 和 Qwen4）；测试用的 Qwen3.5-9B 文件没有这一层。
 
 这个提示词只有一个批次，而且从空的专家缓存开始，所以上表中 MoE 模型的 prefill 受限于把专家拷到 GPU 的速度。长提示词要快得多：上下文从 8K 到 64K，Qwen4-35B-A3B 的 prefill 约 1400 token/s；Qwen3.5-35B-A3B 在 8K 约 1500，随着注意力增长，到 64K 降到约 500（`dllm dev ctxbench`）。
 
@@ -153,6 +154,7 @@ await foreach (var piece in session.GenerateAsync(session.BuildChatPrompt(messag
 ## 现状与限制
 
 - 只支持上面列出的架构；Qwen2.5、Llama 3 和 Granite 4.2 只支持稠密模型。
+- Muse Glimmer 只支持文本（不支持图片，也不支持 DFlash 草稿模型）。在 16 GB 显卡上，Q4_K 文件在 4K 上下文时有一层（共 52 层）留在 CPU 上。
 - 不支持 IQ1_S、IQ1_M、TQ1_0、TQ2_0 和 NVFP4，使用这些类型的文件无法加载。
 - 一个引擎可以有多个会话，但同一时间只跑一次前向计算；服务端一次只处理一个请求。
 - 图像输入仅限 Qwen3.5 和 Qwen4，不支持视频和音频。

@@ -19,14 +19,14 @@ DirectLLM is a local LLM inference engine for Windows, written in C#. It loads G
 
 | Area | Supported |
 |---|---|
-| **Models** | Qwen3 dense and MoE (`qwen3`, `qwen3moe`); Qwen3.5 dense and MoE (`qwen35`, `qwen35moe`: Gated DeltaNet hybrid); Qwen4 MoE (`qwen4exp`: hyper-connections, QSA sparse attention, n-gram embedding); dense Qwen2.5 (`qwen2`), Llama 3 (`llama`) and Granite 4.2 (`granite`) |
+| **Models** | Qwen3 dense and MoE (`qwen3`, `qwen3moe`); Qwen3.5 dense and MoE (`qwen35`, `qwen35moe`: Gated DeltaNet hybrid); Qwen4 MoE (`qwen4exp`: hyper-connections, QSA sparse attention, n-gram embedding); dense Qwen2.5 (`qwen2`), Llama 3 (`llama`) and Granite 4.2 (`granite`); Muse Glimmer 30B (`muse-glimmer`: sliding-window attention; text only) |
 | **Quant types** | CPU and GPU: F32, F16, BF16, Q8_0, Q4_0, Q4_1, Q5_0, Q5_1, the K-quants (Q2_K to Q6_K), the IQ types (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_NL, IQ4_XS) and MXFP4 |
 | **Image input** | Qwen3.5 and Qwen4 with the model's mmproj GGUF (Qwen3-VL vision encoder, on the GPU or the CPU): `dllm run --image`, `/image` in the chat, the app, and image parts in every server API |
 | **LoRA adapters** | llama.cpp's GGUF LoRA adapters applied at run time on the GPU and the CPU, dense matrices, MoE experts and the embedding alike, one or several at a time: `--lora FILE`, `--lora-scaled FILE:SCALE`, or the app's settings |
 | **Speculative decoding** | The model's own MTP layer drafts tokens and one pass verifies them (Qwen4, and Qwen3.5 GGUFs that keep the layer). On by default for Qwen4 and for Qwen3.5 on the GPU, and only while it measures faster than plain decoding |
 | **Long context** | `--context auto` grows the context toward the model's trained length (at most 128K) while it costs no GPU layer and a full context still decodes at 75% of the speed at 4K, and a short turn (prefill and decode) keeps 75% of its speed at 4K: 8K-16K on dense Qwen3, 64K on Qwen3.5-35B-A3B, 128K on Qwen4-35B-A3B on a 16 GB card. The KV cache grows as the conversation fills it, taking VRAM back from the expert cache, so short chats keep the speed of a 4K context; `max` goes up to the trained length |
 | **Memory** | Plans against the VRAM Windows grants. While running it shrinks its MoE expert caches in VRAM and RAM when other programs need the memory, and grows them back when they leave |
-| **Models** | `dllm recommend` plans a catalog of Qwen, Llama and Granite GGUFs on this PC and picks two; `dllm pull` downloads them, or any supported GGUF repository on Hugging Face |
+| **Models** | `dllm recommend` plans a catalog of Qwen, Llama, Granite and Muse Glimmer GGUFs on this PC and picks two; `dllm pull` downloads them, or any supported GGUF repository on Hugging Face |
 | **Server** | `/v1/chat/completions`, `/v1/completions`, `/v1/responses` and Anthropic's `/v1/messages`: SSE streaming, reasoning, tool calls, structured output from a JSON schema, model loading on demand |
 | **Windows app** | Chat with Markdown and images, model downloads with recommendations, the server, and a tray icon to keep serving with the window closed |
 | **Hardware** | Any D3D12 GPU (developed on an AMD RX 6800), x64 CPU with AVX2/FMA, Windows 10/11 |
@@ -87,10 +87,11 @@ These figures come from an RX 6800 16 GB, a Ryzen 7 5700X, 32 GB of RAM and a SA
 | Qwen2.5-0.5B Instruct Q8_0 | ~5700 | ~400 |
 | Llama 3.2 1B Instruct Q8_0 | ~4000 | ~256 |
 | Granite 4.2 3B Q4_K_M | ~1740 | ~123 |
+| Muse Glimmer 1.5 30B Q4_K (15.7 GB) | ~350 | ~17 (~22 with `-c 4096`) |
 | Qwen3-30B-A3B on a simulated 4 GB card (`--debug hog-vram=12G`) | ~173 | ~29 |
 | Qwen3-30B-A3B, CPU only | ~41 | ~14 |
 
-Measured on 2026-12-22, except Qwen2.5, Llama and Granite (2026-12-12). Speculation applies to the models whose GGUF keeps the MTP layer (here Qwen3.5-0.8B and Qwen4); the Qwen3.5-9B file measured does not have it.
+Measured on 2026-12-22, except Qwen2.5, Llama and Granite (2026-12-12) and Muse Glimmer (2026-12-30). Speculation applies to the models whose GGUF keeps the MTP layer (here Qwen3.5-0.8B and Qwen4); the Qwen3.5-9B file measured does not have it.
 
 This prompt is a single batch that starts with an empty expert cache, so the MoE models' prefill above is bound by copying experts to the GPU. Long prompts run much faster: from 8K to 64K tokens of context Qwen4-35B-A3B prefills about 1400 tokens/s, and Qwen3.5-35B-A3B about 1500 at 8K, falling to about 500 at 64K as attention grows (`dllm dev ctxbench`).
 
@@ -153,6 +154,7 @@ The engine is tuned on one PC (an RX 6800), and numbers from other hardware are 
 ## Status and limits
 
 - Only the architectures listed above; Qwen2.5, Llama 3 and Granite 4.2 only as dense models.
+- Muse Glimmer takes text only (no images, no DFlash draft model). On a 16 GB card its Q4_K file keeps one of 52 layers on the CPU at a 4K context.
 - IQ1_S, IQ1_M, TQ1_0, TQ2_0 and NVFP4 are not supported: files that use them do not load.
 - An engine serves several sessions, but runs one forward pass at a time; the server answers one request at a time.
 - Images only for Qwen3.5 and Qwen4; no video or audio.

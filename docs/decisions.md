@@ -80,6 +80,9 @@ Entries keep the option names of their time where they quote a measurement.
 - [Layer rebuild only at a turn's start](#layer-rebuild-only-at-a-turns-start)
 - [Weights in buffers of 64 MiB, the largest first](#weights-in-buffers-of-64-mib-the-largest-first)
 - [Muse Glimmer 30B on a 16 GB card](#muse-glimmer-30b-on-a-16-gb-card)
+- [Muse Glimmer: reasoning off opens the answer](#muse-glimmer-reasoning-off-opens-the-answer)
+- [Muse Glimmer: text only, no DFlash](#muse-glimmer-text-only-no-dflash)
+- [Muse Glimmer in the catalog: ranked below Qwen4](#muse-glimmer-in-the-catalog-ranked-below-qwen4)
 - [The library picks an adapter by index only](#the-library-picks-an-adapter-by-index-only)
 - [KV cache in tiled buffers](#kv-cache-in-tiled-buffers)
 - [Calibration samples start after the compiles](#calibration-samples-start-after-the-compiles)
@@ -1804,6 +1807,33 @@ The layer rebuild had these cases to recover; with nothing demoted after the loa
 The long text misses the usual median bound of 1e-3 because both sides round the activations to int8: our fp32 GEMMs are 1.3e-3 from llama.cpp and 1.3e-3 from our int8 ones, the error is the same at every depth, and llama.cpp is no closer to itself. Its bound is 2.5e-3. K and V stay below 8.6 and 40.2 after 512 tokens, far from fp16's range.
 
 **What would change it.** 231 MiB more of usable VRAM (the whole model on the GPU), or a prefill stream for post-norm layers, which would make layers on the CPU cheap in prefill.
+
+## Muse Glimmer: reasoning off opens the answer
+**Decision (2026-12-30).** With reasoning off and no tools the prompt ends in ` to=user<|message|>`, so the model writes the answer at once. With tools nothing is forced: the system turn states the lowest strength and the model may still think.
+
+**Why.** The templates have no off, and at the lowest strength the model still thinks: "What is the capital of Australia?" takes 99 tokens at `low` and 2 at `off`.
+
+**Evidence.** About 100 replies of the 30B Q4_K file at `off`: 35 prompts in several languages, some with more than one seed, and 7 conversations of several turns. They were direct and sensible except one, whose answer to a Japanese prompt went on with its reasoning ("Wait - need think? ..."). With tools, `off` still thinks briefly before a call.
+
+**What would change it.** A template with an off, or a rate of leaks that users notice; the fallback is the lowest strength without the opening, at the price of a short reasoning in every reply.
+
+## Muse Glimmer: text only, no DFlash
+**Decision (2026-12-30).** The repository's mmproj and DFlash files are not used. The catalog lists neither, the file pickers leave them out, an mmproj next to the model is ignored and an explicit `--mmproj` is an error.
+
+**Why.**
+- *Images.* The engine's vision encoder is Qwen3-VL's; this model has one of its own, so images need a new encoder, preprocessing and splicing. On a 16 GB card its 1.55 GiB would also take VRAM the text model has already used up: the plan is 231 MiB short of holding the model whole.
+- *DFlash.* The draft model is a second network that reads the hidden states of several target layers and drafts a block of tokens. The engine's speculation drafts with a layer inside the model's own file. Its 1.75 GiB would push more layers to the CPU here. Decode there is bound by what a token reads from RAM.
+
+**What would change it.** Cards with 24 GB or more among the users, where both fit; or a KV trimmed to the window that frees enough VRAM.
+
+## Muse Glimmer in the catalog: ranked below Qwen4
+**Decision (2026-12-30).** The catalog has the publisher's Q4_K (14.6 GiB, rank 95) and a Q8_0 (27.6 GiB, rank 94), below the Qwen4-35B-A3B files and above Qwen3.5-35B-A3B.
+
+**Why.** It is a dense 30B: every token reads all the weights, so it is only fast where it fits in VRAM, while Qwen4-35B-A3B reads its few active experts. `dllm recommend` on the RX 6800 with 32 GB RAM estimates 25 tok/s for the Q4_K (22 measured with one layer on the CPU at a 4K context) and 2.2 for the Q8_0, against 44 for Qwen4-35B-A3B Q4_K_M, which it picks.
+
+**Evidence.** Plans for 19 combinations of VRAM and RAM never pick Muse Glimmer. The Q4_K's estimates: 1.6 tok/s on the CPU, 3.2 on an 8 GB card, 5.8 on 12 GB, 22-23 from 16 GB; the first two are below the 5 tok/s floor (`RecommenderTests`). For agents it is slow or unfit: `--context auto:64K` on the RX 6800 gives 32K at about 10 tok/s, with 4 layers on the CPU.
+
+**What would change it.** Measured quality against Qwen4, or a faster plan at long context.
 
 ## The library picks an adapter by index only
 **Decision (2026-12-22).** `EngineOptions.AdapterIndex` stays the library's only adapter choice: an index in DXGI's high-performance order, null for the first hardware adapter. It may name WARP, as documented on the property (1a4c041); the library neither lists adapters nor offers a WARP option. The CLI's `--device warp` and `gpu:N` find the index.

@@ -8,7 +8,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>DirectLLM</PackageId>
-    <Description>Local LLM inference engine for Windows: runs GGUF models (Qwen3, Qwen3.5, Qwen4, Llama 3, Granite) on any Direct3D 12 GPU, the CPU or both, with chat templates, image input, structured output, LoRA adapters and speculative decoding. Windows 10/11 x64.</Description>
+    <Description>Local LLM inference engine for Windows: runs GGUF models (Qwen3, Qwen3.5, Qwen4, Llama 3, Granite, Muse Glimmer) on any Direct3D 12 GPU, the CPU or both, with chat templates, image input, structured output, LoRA adapters and speculative decoding. Windows 10/11 x64.</Description>
     <PackageTags>llm;gguf;inference;directx;d3d12;directml;qwen;llama</PackageTags>
     <PackageProjectUrl>https://github.com/aisk/DirectLLM</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>

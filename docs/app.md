@@ -121,9 +121,12 @@ Click **Chat**, then **New chat** (the Chat page starts one if none is open), ty
 |---|---|
 | Think | The model's default (thinking on) |
 | Don't think | Answers directly: faster, sometimes less careful |
-| Think hard | Qwen4 thinks longer; other models treat it as Think |
+| Think a little | Muse Glimmer and Qwen4 think briefly; other models treat it as Think |
+| Think moderately | Muse Glimmer thinks a moderate amount; Qwen4 treats it as Think hard, other models as Think |
+| Think hard | Muse Glimmer and Qwen4 think at length; other models treat it as Think |
+| Think hardest | The most Muse Glimmer (its default) and Qwen4 can think; other models treat it as Think |
 
-Qwen2.5 and Llama 3 models do not think, whatever the choice.
+Qwen2.5 and Llama 3 models do not think, whatever the choice. Muse Glimmer cannot be told not to think: with Don't think it answers directly, but it may still think briefly when tools are on, and rarely some of its thinking ends up in the answer.
 
 **Images.** Click the paperclip, or paste an image or image files into the input box (up to 8 per message). Qwen3.5 and Qwen4 models see images when their vision file (`mmproj*.gguf`) is next to the model. If it is missing, the answer offers to download it (for catalog models) or **Choose the mmproj file…**. A text-only model says it cannot see images.
 
@@ -141,7 +144,7 @@ While it answers, the model may use three built-in tools:
 
 Each call shows in the answer as a collapsed line, such as "Used calculate: 123456 * 789", above the text; click it to see the arguments and the result. Calls run without asking. A result is cut to an eighth of the context (at most 4,096 tokens). One message allows at most 5 rounds of tool calls, after which the model answers with what it has; a call repeated with the same arguments is not run again. **Stop** works as usual, also while a tool runs. Conversations keep the calls and results, so a reopened conversation continues with them.
 
-Tools are offered only to models whose chat template takes tool calls (Qwen3, Qwen3.5, Qwen4, Qwen2.5, Granite 4.2, Llama 3). Small models call them less reliably. Switch them off, or only the web fetch, in Settings. There is no file access, no code execution and no MCP in the app; to give a model other tools, connect an agent to the [server](#server-and-tray), which passes tools through. `dllm run` has no tools.
+Tools are offered only to models whose chat template takes tool calls (Qwen3, Qwen3.5, Qwen4, Qwen2.5, Granite 4.2, Llama 3, Muse Glimmer). Small models call them less reliably. Switch them off, or only the web fetch, in Settings. There is no file access, no code execution and no MCP in the app; to give a model other tools, connect an agent to the [server](#server-and-tray), which passes tools through. `dllm run` has no tools.
 
 ![A tool call in an answer](images/app-tools.png)
 

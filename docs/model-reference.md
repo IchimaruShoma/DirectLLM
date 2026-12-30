@@ -146,6 +146,8 @@ All three Qwen generations use ChatML (`<|im_start|>role\n...<|im_end|>\n`). The
 | Tool calls | JSON in `<tool_call>` | Qwen3-Coder XML: `<tool_call>\n<function=name>\n<parameter=arg>\nvalue\n</parameter>\n</function>\n</tool_call>` | same XML; tool definitions as plain JSON lines in `<tools></tools>` |
 | Other roles | | | `developer` renders as `system` |
 
+Muse Glimmer does not use ChatML. A turn is one or more messages `<|start|>ROLE[ to=RECIPIENT]<|message|>body`, each ended by `<|eom|>` when another of the same turn follows and by `<|eot|>` at the end of the turn; the generation prompt is `<|start|>assistant`, so the model writes the recipient itself: `self` for reasoning, `user` for the answer, `commentary` for text before calls, and a tool's name for a call (`<atem:invoke name="...">` markup), one message a call. The reasoning effort is a line of the system turn: a strength in 1.5 (`reasoning_effort_map`: low 8, medium 32, high 256, xhigh 512, the default), the word in 1.0 (default high). Neither has an off.
+
 ### Sampling defaults
 llama.cpp's defaults (`common/common.h`): temperature 0.8, top-k 40, top-p 0.95, min-p 0.05, penalty_last_n 64, repeat 1.0, frequency 0, presence 0. Order: penalties, (DRY), top-k, (typical), top-p, min-p, temperature, then the draw (or greedy).
 
@@ -570,6 +572,30 @@ Precision differences against llama.cpp's CPU build:
 The tiny model is `tiny-random/qwen4-moe` (8 layers, n_embd 8) converted to F32; its random `output.weight` is scaled x64 (`gen_qwen4_tiny.py`), since unscaled every logit is within 0.25 and KL means nothing. llama.cpp rejects its PLE tensors (the n-gram embedding is 16 wide and n_embd 8), so it is compared with llama.cpp without PLE and with transformers with it. The GPU figures (tiny-wide model and the 35B) are under [Qwen4](design.md#qwen4).
 
 The 35B is sensitive: llama.cpp against itself with another micro-batch already reaches a mean KL of 1.6e-2. bartowski's perplexity table (wiki.test, against BF16) shows the same: Q8_0 agrees on the top token 93.2% of the time (mean KL 0.0287), Q4_K_M 90.4% (0.0586), so top-1 is a noisy metric for this model.
+
+## Muse Glimmer
+`muse-glimmer` (`src/models/muse-glimmer.cpp`). Dense; every tensor below is required.
+
+**Keys** (prefix `muse-glimmer.`; the 1.5 30B's values): `block_count` 52, `embedding_length` 6656, `feed_forward_length` 19968, `attention.head_count` 32, `attention.head_count_kv` 2, `attention.key_length` 128, `attention.layer_norm_rms_epsilon` 1e-5, `attention.sliding_window` 2048, `attention.sliding_window_pattern` (a flag per layer, or a period n whose last layer is full; 4 when absent), `rope.freq_base` and `rope.freq_base_swa` 5e5, `logit_scale` 0.196, `final_logit_softcapping` 20 (absent: no cap), `context_length` 1048576. `general.sampling.*`: temperature 1, top-k 64, top-p 0.95. The tokenizer is `inkling2`, 202048 tokens, with BOS.
+
+**Tensors** (`.weight`): `token_embd`, `output_norm`, `output`; per block `attn_norm`, `attn_q`, `attn_k`, `attn_v`, `attn_gate {n_embd, n_head * head_dim}`, `attn_output`, `attn_q_norm`, `attn_k_norm`, `post_attention_norm`, `ffn_norm`, `ffn_gate`, `ffn_up`, `ffn_down`, `post_ffw_norm`. The conversion folds the checkpoint's `weight + 1` into the norms and its Q scale into `attn_q_norm`.
+
+**Forward pass.**
+```
+x = rms_norm(embd[token])                               # no weight
+per layer:
+  h = rms_norm(x) * attn_norm
+  q, k = rms_norm per head * q_norm / k_norm
+  q, k = rope_norm(q, k, pos)                           # sliding layers only; adjacent pairs
+  a = attention(q, k, v)                                # sliding layers: the last 2048 keys
+  a = Wo · (a * sigmoid(Wgate h))
+  x += rms_norm(a, eps 1e-8) * post_attention_norm
+  f = down(silu(gate h2) * (up h2)),  h2 = rms_norm(x) * ffn_norm
+  x += rms_norm(f, eps 1e-8) * post_ffw_norm
+logits = output · (rms_norm(x) * output_norm) * logit_scale
+logits = cap * tanh(logits / cap)
+```
+The 1e-8 is a constant of llama.cpp's; the GGUF has no key for it. Parity: [design.md](design.md#muse-glimmer) and [decisions.md](decisions.md#muse-glimmer-30b-on-a-16-gb-card).
 
 ## Image input (vision encoder)
 

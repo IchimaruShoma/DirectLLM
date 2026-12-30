@@ -13,7 +13,7 @@ dllm run -m <model>                # chat
 dllm serve -m <model>              # OpenAI and Anthropic APIs on http://127.0.0.1:3556
 ```
 
-Supported models: Qwen3 and Qwen3.5 (dense and MoE), Qwen4 MoE, Qwen2.5, Llama 3 and Granite 4.2, in every common GGUF quant type, with image input, LoRA adapters, speculative decoding and long context.
+Supported models: Qwen3 and Qwen3.5 (dense and MoE), Qwen4 MoE, Qwen2.5, Llama 3, Granite 4.2 and Muse Glimmer (text only), in every common GGUF quant type, with image input, LoRA adapters, speculative decoding and long context.
 
 - [Every command and option](https://github.com/aisk/DirectLLM/blob/master/docs/reference.md)
 - [Design and measured performance](https://github.com/aisk/DirectLLM/blob/master/docs/design.md)
