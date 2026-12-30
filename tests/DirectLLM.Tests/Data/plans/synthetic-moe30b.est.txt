@@ -448,3 +448,37 @@ cpu agent: 13.42554914476283 #08441FBEEC3220FE (auto:64K: 32768 for agents is no
 10G-sata context: auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 59.5 tok/s at 4096, 61.3 empty and 52.9 (89%) with 8192 full; 44.4 (75%) with 16384 full
 10G-sata context-batch: auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 59.5 tok/s at 4096, 61.3 empty and 52.9 (89%) with 8192 full; 44.4 (75%) with 16384 full
 10G-sata agent: 39.693399255581824 #5B34A5D438D644AB (auto:64K: the model's trained length)
+16G-probed ctx4k: 76.77201248500266 #13C4224A732DE63C
+16G-probed mtp: 76.77201248500266 #13C4224A732DE63C
+16G-probed ctx32k-b512: 58.18282672737988 #80537F522C0CCD05
+16G-probed sessions3: 75.35322210554938 #072A8E24557218D8
+16G-probed half-layers: 23.83155451441204 #5AAA0A3D0277C582
+16G-probed all-layers: 76.77201248500266 #13C4224A732DE63C
+16G-probed experts-cache: 76.77201248500266 #13C4224A732DE63C
+16G-probed experts-cpu: 21.422805772102734 #8BD14EDDD03AB2AB
+16G-probed experts-resident: throws
+16G-probed slots64: 23.586694380901925 #45AC0CA7676315E0
+16G-probed slots3: throws
+16G-probed dml-on-16k: 65.86528210728606 #C2AA186EB0343748
+16G-probed dml-auto-16k: 67.0410338288411 #44C14ACAEF7F08C1
+16G-probed dml-off-16k: 67.0410338288411 #44C14ACAEF7F08C1
+16G-probed stream-on: 76.77201248500266 #13C4224A732DE63C
+16G-probed stream-on-half: 23.83155451441204 #5AAA0A3D0277C582
+16G-probed stream-off: 76.77201248500266 #13C4224A732DE63C
+16G-probed arena-2g: 55.05015828193953 #10DAF726D1DB3586
+16G-probed source-mmap: 76.77201248500266 #13C4224A732DE63C
+16G-probed prefill-miss-cpu: 76.77201248500266 #13C4224A732DE63C
+16G-probed experts-cpu-miss-cpu: 21.422805772102734 #CA22EEBA78426CA5
+16G-probed decode-miss-upload: 70.75954499285879 #4B2C94C3E6A87030
+16G-probed speculate-auto: 76.77201248500266 #61DF3D8F02C8B092
+16G-probed speculate-on-mtp: 76.77201248500266 #45D7A81ACC63211A
+16G-probed mtp-dml-on-16k: 65.86528210728606 #C2AA186EB0343748
+16G-probed ctx8k: 73.98672208440937 #8538AC87B79E68CA
+16G-probed ctx16k: 67.10674340734708 #F835739AADBBB26E
+16G-probed ctx32k: 58.34699422837255 #32B691E586DC1C24
+16G-probed ctx64k: 45.96346689273727 #208A75B25DF66E7A
+16G-probed vision: 76.07131777718085 #2A3E62F02C09B2BF
+16G-probed vision-mtp: 76.07131777718085 #2A3E62F02C09B2BF
+16G-probed context: auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 76.8 tok/s at 4096, 79.8 empty and 59.2 (77%) with 16384 full; 46.1 (60%) with 32768 full
+16G-probed context-batch: auto: the largest that keeps 75% of the decode estimate at 4096 when full; est. decode 76.8 tok/s at 4096, 79.8 empty and 59.2 (77%) with 16384 full; 46.1 (60%) with 32768 full
+16G-probed agent: 58.29273090799503 #D9E10C8668DC11C9 (auto:64K: the model's trained length)

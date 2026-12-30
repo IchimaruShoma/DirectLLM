@@ -463,3 +463,38 @@ cpu agent: 131072 Ok mtp=False 0/8 head=False experts=on CPU #88D5C2C1C6E098D4
 10G-sata context: 131072
 10G-sata context-batch: 131072 batch 512
 10G-sata agent: 131072 Ok mtp=False 8/8 head=False experts=on CPU #F509888ED62C8815
+16G-probed ctx4k: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed mtp: 8/8 head=False experts=on CPU #75A609869FE498E2
+16G-probed ctx32k-b512: 8/8 head=False experts=on CPU #DC3D8F6AFF23FD55
+16G-probed sessions3: 8/8 head=False experts=on CPU #B87215E7ACD2F581
+16G-probed half-layers: 4/8 head=False experts=on CPU #ABAD4A4DEA9FB15F
+16G-probed all-layers: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed experts-cache: throws NotSupportedException: experts=cache: the GPU expert kernels do not cover this model's expert weight types (they cover Q8_0, Q4_0, Q4_K, Q5_K and Q6_K); use experts=cpu or auto
+16G-probed experts-cpu: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed experts-resident: throws NotSupportedException: experts=resident: the GPU expert kernels do not cover this model's expert weight types (they cover Q8_0, Q4_0, Q4_K, Q5_K and Q6_K); use experts=cpu or auto
+16G-probed slots64: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed slots3: throws ArgumentOutOfRangeException: expert-slots=3 is below the smallest useful expert cache (16 slots, two tokens' worth of top-8 experts); use 0 (as many as fit), at least 16, or experts=cpu to compute the experts on the CPU (Parameter 'o') Actual value was 3.
+16G-probed dml-on-16k: 8/8 head=False experts=on CPU #7F9F3B4FF5B59A2A
+16G-probed dml-auto-16k: 8/8 head=False experts=on CPU #2611F06A2FE07C0E
+16G-probed dml-off-16k: 8/8 head=False experts=on CPU #2611F06A2FE07C0E
+16G-probed stream-on: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed stream-on-half: 4/8 head=False experts=on CPU #ABAD4A4DEA9FB15F
+16G-probed stream-off: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed arena-2g: 8/8 head=False experts=on CPU #179F6018BCA0CAA4
+16G-probed source-mmap: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed prefill-miss-cpu: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed experts-cpu-miss-cpu: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed decode-miss-upload: 8/8 head=False experts=on CPU #57043777EF06AE48
+16G-probed speculate-auto: 8/8 head=False experts=on CPU #02744589DF7F361D
+16G-probed speculate-on-mtp: 8/8 head=False experts=on CPU #75A609869FE498E2
+16G-probed mtp-dml-on-16k: 8/8 head=False experts=on CPU #B665EF48CE47DE91
+16G-probed ctx8k: 8/8 head=False experts=on CPU #C1EC6E0195C2A8CD
+16G-probed ctx16k: 8/8 head=False experts=on CPU #94B4912D6679F862
+16G-probed ctx32k: 8/8 head=False experts=on CPU #8AF3D978A1AB95AC
+16G-probed ctx64k: 8/8 head=False experts=on CPU #108CA2158334EADE
+16G-probed vision: 8/8 head=False experts=on CPU #2C4B79B9840DF6FF
+16G-probed vision-mtp: 8/8 head=False experts=on CPU #044326277107C0AC
+16G-probed batch: 512
+16G-probed context: 131072
+16G-probed context-batch: 131072 batch 512
+16G-probed agent: 131072 Ok mtp=False 8/8 head=False experts=on CPU #BFB8D9FDA472E564

@@ -463,3 +463,38 @@ cpu agent: 131072 Ok mtp=False 0/8 head=False experts=on CPU #93DDBE10F225E5F4
 10G-sata context: 131072
 10G-sata context-batch: 131072 batch 512
 10G-sata agent: 131072 Ok mtp=False 8/8 head=True experts=resident #7DB689D749107DF7
+16G-probed ctx4k: 8/8 head=True experts=resident #C47611BE07AF2A1B
+16G-probed mtp: 8/8 head=True experts=resident #CCE1FEAE1B492004
+16G-probed ctx32k-b512: 8/8 head=True experts=resident #0CDA2369A042F4E3
+16G-probed sessions3: 8/8 head=True experts=resident #97FB873D9899552F
+16G-probed half-layers: 4/8 head=False experts=resident #5B48BFD872E61E04
+16G-probed all-layers: 8/8 head=True experts=resident #C47611BE07AF2A1B
+16G-probed experts-cache: 8/8 head=True experts=cached (256 slots) #4808BCCADB8F361B
+16G-probed experts-cpu: 8/8 head=True experts=on CPU (prefill: 256 VRAM slots) #03AE255297E64099
+16G-probed experts-resident: 8/8 head=True experts=resident #C47611BE07AF2A1B
+16G-probed slots64: 8/8 head=True experts=cached (64 slots) #C87BEB7A263158E0
+16G-probed slots3: throws ArgumentOutOfRangeException: expert-slots=3 is below the smallest useful expert cache (16 slots, two tokens' worth of top-8 experts); use 0 (as many as fit), at least 16, or experts=cpu to compute the experts on the CPU (Parameter 'o') Actual value was 3.
+16G-probed dml-on-16k: 8/8 head=True experts=resident #7A4C9329D5DD2E3F
+16G-probed dml-auto-16k: 8/8 head=True experts=resident #5E20F9A9C60900F9
+16G-probed dml-off-16k: 8/8 head=True experts=resident #5E20F9A9C60900F9
+16G-probed stream-on: 8/8 head=True experts=resident #C47611BE07AF2A1B
+16G-probed stream-on-half: 4/8 head=False experts=resident #5B48BFD872E61E04
+16G-probed stream-off: 8/8 head=True experts=resident #C47611BE07AF2A1B
+16G-probed arena-2g: 8/8 head=True experts=resident #C47611BE07AF2A1B
+16G-probed source-mmap: 8/8 head=True experts=resident #C47611BE07AF2A1B
+16G-probed prefill-miss-cpu: 8/8 head=True experts=resident #C47611BE07AF2A1B
+16G-probed experts-cpu-miss-cpu: 8/8 head=True experts=on CPU #D2970B9365FCBBEB
+16G-probed decode-miss-upload: 8/8 head=True experts=resident #C47611BE07AF2A1B
+16G-probed speculate-auto: 8/8 head=True experts=resident #8F29CB0CBD7A30E4
+16G-probed speculate-on-mtp: 8/8 head=True experts=resident #CCE1FEAE1B492004
+16G-probed mtp-dml-on-16k: 8/8 head=True experts=resident #317B4376C130C17B
+16G-probed ctx8k: 8/8 head=True experts=resident #46E4C7BCA4F6FF69
+16G-probed ctx16k: 8/8 head=True experts=resident #32F887F72EDE290E
+16G-probed ctx32k: 8/8 head=True experts=resident #F4954ACD9585D62F
+16G-probed ctx64k: 8/8 head=True experts=resident #D7BBFD21487AB836
+16G-probed vision: 8/8 head=True experts=resident #FD951598562A327C
+16G-probed vision-mtp: 8/8 head=True experts=resident #09DC7B8E94C080EF
+16G-probed batch: 512
+16G-probed context: 131072
+16G-probed context-batch: 131072 batch 512
+16G-probed agent: 131072 Ok mtp=False 8/8 head=True experts=resident #8A7D3D09FF2B0F5F

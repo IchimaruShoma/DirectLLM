@@ -448,3 +448,37 @@ cpu agent: 256.5380378908493 #7D65A63FB1AA75E9 (auto:64K: auto's 131072 is past 
 10G-sata context: auto: the auto ceiling (trained for 1048576); est. decode 724.3 tok/s at 4096, 746.7 empty and 703.1 (97%) with 131072 full
 10G-sata context-batch: auto: the auto ceiling (trained for 1048576); est. decode 724.3 tok/s at 4096, 746.7 empty and 703.1 (97%) with 131072 full
 10G-sata agent: 713.5274875100978 #FAF551574409E750 (auto:64K: auto's 131072 is past the target)
+16G-probed ctx4k: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed mtp: 724.2627388015854 #8327EC25C39345D8
+16G-probed ctx32k-b512: 721.5250615476912 #7BE9806C51C075CD
+16G-probed sessions3: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed half-layers: 289.7222785761861 #0472044EC12183B7
+16G-probed all-layers: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed experts-cache: 486.18692387530183 #59D9B38709C22B39
+16G-probed experts-cpu: 360.49472052366406 #7CF2942B7C14FCF4
+16G-probed experts-resident: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed slots64: 405.91518474957394 #4A657D4AFC108687
+16G-probed slots3: throws
+16G-probed dml-on-16k: 722.8754533357228 #3A881AA8AE915FE4
+16G-probed dml-auto-16k: 722.8754533357228 #3A881AA8AE915FE4
+16G-probed dml-off-16k: 722.8754533357228 #3A881AA8AE915FE4
+16G-probed stream-on: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed stream-on-half: 289.7222785761861 #0472044EC12183B7
+16G-probed stream-off: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed arena-2g: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed source-mmap: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed prefill-miss-cpu: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed experts-cpu-miss-cpu: 360.49472052366406 #E02099377D8C0EF5
+16G-probed decode-miss-upload: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed speculate-auto: 724.2627388015854 #C989CC8658ED5B04
+16G-probed speculate-on-mtp: 724.2627388015854 #67C84B376B07F99F
+16G-probed mtp-dml-on-16k: 722.8754533357228 #D1C3EEFDBD359E90
+16G-probed ctx8k: 723.5525465297883 #7F652BFBE6801749
+16G-probed ctx16k: 722.8754533357228 #1560C8C25E59AE86
+16G-probed ctx32k: 721.5250615476912 #057050DCBE052F09
+16G-probed ctx64k: 718.8393575006012 #5C71427B4F7C2CEE
+16G-probed vision: 724.2627388015854 #3C48DF68948F5CA7
+16G-probed vision-mtp: 724.2627388015854 #8327EC25C39345D8
+16G-probed context: auto: the auto ceiling (trained for 1048576); est. decode 724.3 tok/s at 4096, 746.7 empty and 703.1 (97%) with 131072 full
+16G-probed context-batch: auto: the auto ceiling (trained for 1048576); est. decode 724.3 tok/s at 4096, 746.7 empty and 703.1 (97%) with 131072 full
+16G-probed agent: 713.5274875100978 #FAF551574409E750 (auto:64K: auto's 131072 is past the target)

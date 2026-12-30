@@ -28,7 +28,7 @@ public class GoldenPlanTests
             TestModels.Qwen3_06B, TestModels.Qwen35_08B, TestModels.Qwen3_8B, TestModels.Qwen35_9B,
             TestModels.Qwen3_30B_A3B, TestModels.Qwen35_35B_A3B, TestModels.Qwen4_35B_A3B,
             TestModels.Qwen4Tiny, TestModels.Qwen4TinyNoPle, TestModels.Qwen4Wide, TestModels.Qwen4WideNoPle,
-            TestModels.Qwen4WideF32, TestModels.Qwen4WideMxfp4,
+            TestModels.Qwen4WideF32, TestModels.Qwen4WideMxfp4, TestModels.MuseGlimmer_30B,
         }.Select(Path.GetFileNameWithoutExtension).OfType<string>(),
     ];
 
@@ -105,6 +105,11 @@ public class GoldenPlanTests
         ("14G-dml-wins", Gpu(14).WithPrefillAttention(PrefillAttentionPath.Dml)),
         ("4G-default-cost", Machine(4) with { DmlAttentionUnsupported = null }),
         ("10G-sata", Gpu(10, 16) with { Cost = SataSsd }),
+        // An idle RX 6800 as probed: the physically free VRAM and demoted memory are known, so the budget's share is 95%.
+        ("16G-probed", Gpu(0.001) with
+        {
+            VramBudget = 15565UL << 20, DedicatedVram = 16337UL << 20, AdapterDedicatedUsed = 785UL << 20, DemotedCritical = 0,
+        }),
     ];
 
     /// <summary>The cases of a machine: options, and what the kernel paths chose for prefill attention (null: the
@@ -163,6 +168,13 @@ public class GoldenPlanTests
             {
                 HardwareInfo h = attention is { } path ? hw.WithPrefillAttention(path) : hw;
                 Add($"{machine} {option}", () => Line(PlacementSolver.Solve(inv, h, o)));
+            }
+            if (hw.DemotedCritical is not null)
+            {
+                foreach (int k in (int[])[8, 16, 32, 64])
+                {
+                    Add($"{machine} ctx{k}k", () => Line(PlacementSolver.Solve(inv, hw, Ctx4K with { ContextSize = k << 10, MaxBatch = 128 })));
+                }
             }
             Add($"{machine} vision", () => Line(PlacementSolver.Solve(vision, hw, Ctx4K)));
             Add($"{machine} vision-mtp", () => Line(PlacementSolver.Solve(vision, hw, Ctx4K with { Mtp = true })));

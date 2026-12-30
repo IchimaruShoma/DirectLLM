@@ -463,3 +463,38 @@ cpu agent: 65536 Ok mtp=False 0/24 head=False experts=on CPU #964B182FB1599C27
 10G-sata context: 32768
 10G-sata context-batch: 32768 batch 512
 10G-sata agent: 65536 Ok mtp=False 24/24 head=True experts=on CPU #95AB6A0BB697E0E3
+16G-probed ctx4k: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed mtp: 24/24 head=True experts=on CPU #A6190061E161DBE8
+16G-probed ctx32k-b512: 24/24 head=True experts=on CPU #6EE93EFF8D8E4480
+16G-probed sessions3: 24/24 head=True experts=on CPU #4DF69B2CF6151799
+16G-probed half-layers: 12/24 head=True experts=on CPU #1690126142A7CA4B
+16G-probed all-layers: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed experts-cache: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed experts-cpu: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed experts-resident: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed slots64: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed slots3: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed dml-on-16k: 24/24 head=True experts=on CPU #8E366C6288EB01C3
+16G-probed dml-auto-16k: 24/24 head=True experts=on CPU #9FF4878FA44A3B3E
+16G-probed dml-off-16k: 24/24 head=True experts=on CPU #9FF4878FA44A3B3E
+16G-probed stream-on: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed stream-on-half: 12/24 head=True experts=on CPU #1690126142A7CA4B
+16G-probed stream-off: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed arena-2g: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed source-mmap: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed prefill-miss-cpu: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed experts-cpu-miss-cpu: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed decode-miss-upload: 24/24 head=True experts=on CPU #3F84B86694C0C601
+16G-probed speculate-auto: 24/24 head=True experts=on CPU #E95E0E2ACD324335
+16G-probed speculate-on-mtp: 24/24 head=True experts=on CPU #A6190061E161DBE8
+16G-probed mtp-dml-on-16k: 24/24 head=True experts=on CPU #B02A2664528B0569
+16G-probed ctx8k: 24/24 head=True experts=on CPU #78D1B6FA40EBD910
+16G-probed ctx16k: 24/24 head=True experts=on CPU #01F72B11B404733B
+16G-probed ctx32k: 24/24 head=True experts=on CPU #8FF0DEDB6608553D
+16G-probed ctx64k: 24/24 head=True experts=on CPU #1D415831B6BFA874
+16G-probed vision: 24/24 head=True experts=on CPU #A7DBFE9FF820EBA7
+16G-probed vision-mtp: 24/24 head=True experts=on CPU #335D6B8613BCB6C3
+16G-probed batch: 512
+16G-probed context: 32768
+16G-probed context-batch: 32768 batch 512
+16G-probed agent: 65536 Ok mtp=False 24/24 head=True experts=on CPU #DB6EFD87BABC7C66

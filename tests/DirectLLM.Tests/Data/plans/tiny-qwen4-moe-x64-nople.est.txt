@@ -448,3 +448,37 @@ cpu agent: 768.0896868507383 #A02C20016158C410 (auto:64K: the target)
 10G-sata context: auto: the auto ceiling (trained for 1048576); est. decode 391.7 tok/s at 4096, 398.2 empty and 385.5 (98%) with 131072 full
 10G-sata context-batch: auto: the auto ceiling (trained for 1048576); est. decode 391.7 tok/s at 4096, 398.2 empty and 385.5 (98%) with 131072 full
 10G-sata agent: 388.573297714529 #3AD5887D781C84BC (auto:64K: auto's 131072 is past the target)
+16G-probed ctx4k: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed mtp: 391.7353649306294 #7BA5581077A5BF96
+16G-probed ctx32k-b512: 390.93307769348183 #01EC7C875AC099C5
+16G-probed sessions3: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed half-layers: 526.2849329191721 #89D93E935BF3B4E0
+16G-probed all-layers: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed experts-cache: throws
+16G-probed experts-cpu: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed experts-resident: throws
+16G-probed slots64: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed slots3: throws
+16G-probed dml-on-16k: 391.3291637220222 #BA12195B4052DC3B
+16G-probed dml-auto-16k: 391.3291637220222 #BA12195B4052DC3B
+16G-probed dml-off-16k: 391.3291637220222 #BA12195B4052DC3B
+16G-probed stream-on: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed stream-on-half: 526.2849329191721 #89D93E935BF3B4E0
+16G-probed stream-off: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed arena-2g: 391.7353649306294 #34C6A6C38D248FDE
+16G-probed source-mmap: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed prefill-miss-cpu: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed experts-cpu-miss-cpu: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed decode-miss-upload: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed speculate-auto: 391.7353649306294 #7D34F372BD517644
+16G-probed speculate-on-mtp: 391.7353649306294 #C622BDDC5D4E14BD
+16G-probed mtp-dml-on-16k: 391.3291637220222 #14B8CC4B79C0A864
+16G-probed ctx8k: 391.5275078690193 #914F910920DEEB0B
+16G-probed ctx16k: 391.3291637220222 #0504BD8A325F13FF
+16G-probed ctx32k: 390.93307769348183 #64E360364CE5C65F
+16G-probed ctx64k: 390.1433061812481 #62FC4E822742987E
+16G-probed vision: 391.7353649306294 #7E67C26D9FD132F3
+16G-probed vision-mtp: 391.7353649306294 #7BA5581077A5BF96
+16G-probed context: auto: the auto ceiling (trained for 1048576); est. decode 391.7 tok/s at 4096, 398.2 empty and 385.5 (98%) with 131072 full
+16G-probed context-batch: auto: the auto ceiling (trained for 1048576); est. decode 391.7 tok/s at 4096, 398.2 empty and 385.5 (98%) with 131072 full
+16G-probed agent: 388.573297714529 #3AD5887D781C84BC (auto:64K: auto's 131072 is past the target)

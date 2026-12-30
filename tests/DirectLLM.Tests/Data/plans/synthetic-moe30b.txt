@@ -463,3 +463,38 @@ cpu agent: 8192 Unfit mtp=False 0/48 head=False experts=on CPU #7C4ECFD162CF35D8
 10G-sata context: 8192
 10G-sata context-batch: 8192 batch 1024
 10G-sata agent: 32768 Ok mtp=False 48/48 head=True experts=cached (2441 slots) #BE8C6D1A53C3C034
+16G-probed ctx4k: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed mtp: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed ctx32k-b512: 48/48 head=True experts=cached (4194 slots) #3A820C58F1D43753
+16G-probed sessions3: 48/48 head=True experts=cached (3962 slots) #AAE6399DB7FF7E1C
+16G-probed half-layers: 24/48 head=False experts=resident #CEB983DAC25EF3DE
+16G-probed all-layers: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed experts-cache: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed experts-cpu: 48/48 head=True experts=on CPU (prefill: 4218 VRAM slots) #540397078BE612D2
+16G-probed experts-resident: throws OutOfVideoMemoryException: resident experts need 18433 MiB, 12689 MiB are left after the other weights
+16G-probed slots64: 48/48 head=True experts=cached (64 slots) #06C8B694D2F84325
+16G-probed slots3: throws ArgumentOutOfRangeException: expert-slots=3 is below the smallest useful expert cache (16 slots, two tokens' worth of top-8 experts); use 0 (as many as fit), at least 16, or experts=cpu to compute the experts on the CPU (Parameter 'o') Actual value was 3.
+16G-probed dml-on-16k: 48/48 head=True experts=cached (4015 slots) #57CB74B4FBAE95E0
+16G-probed dml-auto-16k: 48/48 head=True experts=cached (4215 slots) #A9DF1741F2508E73
+16G-probed dml-off-16k: 48/48 head=True experts=cached (4215 slots) #A9DF1741F2508E73
+16G-probed stream-on: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed stream-on-half: 24/48 head=False experts=resident #CEB983DAC25EF3DE
+16G-probed stream-off: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed arena-2g: 48/48 head=True experts=cached (4218 slots) #B2F5498F4CE1BAC6
+16G-probed source-mmap: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed prefill-miss-cpu: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed experts-cpu-miss-cpu: 48/48 head=True experts=on CPU #A4DEE9687FAC8CF5
+16G-probed decode-miss-upload: 48/48 head=True experts=cached (4218 slots) #94B76E1628819108
+16G-probed speculate-auto: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed speculate-on-mtp: 48/48 head=True experts=cached (4218 slots) #F0E6DC123CBDBA61
+16G-probed mtp-dml-on-16k: 48/48 head=True experts=cached (4015 slots) #57CB74B4FBAE95E0
+16G-probed ctx8k: 48/48 head=True experts=cached (4226 slots) #901E120750BD0C29
+16G-probed ctx16k: 48/48 head=True experts=cached (4224 slots) #B46BBC5A8E350C4C
+16G-probed ctx32k: 48/48 head=True experts=cached (4222 slots) #9309BB4945599B33
+16G-probed ctx64k: 48/48 head=True experts=cached (4216 slots) #B6C900BA4C8294B6
+16G-probed vision: 48/48 head=True experts=cached (4085 slots) #89DE2D6CF7DCC0E8
+16G-probed vision-mtp: 48/48 head=True experts=cached (4085 slots) #89DE2D6CF7DCC0E8
+16G-probed batch: 2048
+16G-probed context: 16384
+16G-probed context-batch: 16384 batch 2048
+16G-probed agent: 32768 Ok mtp=False 48/48 head=True experts=cached (4213 slots) #E0010983CBC5D598

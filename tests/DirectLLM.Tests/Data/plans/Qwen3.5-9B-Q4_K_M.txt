@@ -463,3 +463,38 @@ cpu agent: 32768 Slow mtp=False 0/32 head=False experts=on CPU #C849407DE666B372
 10G-sata context: 32768
 10G-sata context-batch: 32768 batch 512
 10G-sata agent: 65536 Ok mtp=False 32/32 head=True experts=on CPU #C23C7AC4A0B1F1F6
+16G-probed ctx4k: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed mtp: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed ctx32k-b512: 32/32 head=True experts=on CPU #866FBB32EC2A5FE7
+16G-probed sessions3: 32/32 head=True experts=on CPU #044AEBB67B466680
+16G-probed half-layers: 16/32 head=True experts=on CPU #A088D988E7F1B9DF
+16G-probed all-layers: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed experts-cache: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed experts-cpu: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed experts-resident: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed slots64: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed slots3: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed dml-on-16k: 32/32 head=True experts=on CPU #1EFB83A38B7253BB
+16G-probed dml-auto-16k: 32/32 head=True experts=on CPU #0664EDC8230ABBF5
+16G-probed dml-off-16k: 32/32 head=True experts=on CPU #0664EDC8230ABBF5
+16G-probed stream-on: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed stream-on-half: 16/32 head=True experts=on CPU #A088D988E7F1B9DF
+16G-probed stream-off: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed arena-2g: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed source-mmap: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed prefill-miss-cpu: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed experts-cpu-miss-cpu: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed decode-miss-upload: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed speculate-auto: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed speculate-on-mtp: 32/32 head=True experts=on CPU #894F58C3307DCF93
+16G-probed mtp-dml-on-16k: 32/32 head=True experts=on CPU #1EFB83A38B7253BB
+16G-probed ctx8k: 32/32 head=True experts=on CPU #0C31CE3F127BBE6F
+16G-probed ctx16k: 32/32 head=True experts=on CPU #D56F1790A7E0F3C2
+16G-probed ctx32k: 32/32 head=True experts=on CPU #2A0A060E318A9920
+16G-probed ctx64k: 32/32 head=True experts=on CPU #108C59F01C0720D5
+16G-probed vision: 32/32 head=True experts=on CPU #BA3F1BDA9141437B
+16G-probed vision-mtp: 32/32 head=True experts=on CPU #BA3F1BDA9141437B
+16G-probed batch: 512
+16G-probed context: 32768
+16G-probed context-batch: 32768 batch 512
+16G-probed agent: 65536 Ok mtp=False 32/32 head=True experts=on CPU #3A13C9517316FDFE
