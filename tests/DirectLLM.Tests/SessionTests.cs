@@ -12,10 +12,10 @@ public abstract class SessionModelFixture : IDisposable
 {
     private readonly LazyEngine _engine;
 
-    /// <param name="tolerance">Largest |dlogit| between a resumed and a fresh evaluation (they split the batches
-    /// differently).</param>
-    /// <param name="maxKl">Instead of <paramref name="tolerance"/>, the largest KL between them: on a 35B GPU model a
-    /// prompt batch and decode steps (GEMM vs matvec) can pick other experts, which moves single logits by units.</param>
+    /// <param name="tolerance">Largest |dlogit| between two evaluations that split the batches differently. Null: there is
+    /// none, since on a 35B GPU model a prompt batch and decode steps (GEMM vs matvec) can pick other experts, which moves
+    /// single logits by units; the tests then compare sessions with the same batches bit for bit, or many
+    /// positions.</param>
     /// <param name="trained">A trained model: its greedy replies are text (the random test models give arbitrary
     /// tokens), so the chat tests run.</param>
     /// <param name="longPrompts">Run the prompts past Qwen4's sparse attention start (fast models only).</param>
@@ -33,7 +33,7 @@ public abstract class SessionModelFixture : IDisposable
     /// auto as in a load of dllm): prompts run layer by layer over that many tokens on a GPU build with every layer
     /// on the GPU.</param>
     protected SessionModelFixture(string path, ComputeDevice backend, int contextSize = 4096, int batch = 64,
-        bool slow = false, float tolerance = 1e-3f, bool trained = true, bool longPrompts = false, double? maxKl = null,
+        bool slow = false, float? tolerance = 1e-3f, bool trained = true, bool longPrompts = false,
         bool gpuDecodeMisses = false, bool shared = false, bool fp32Gemm = false, int? superBatch = null)
     {
         ModelPath = path;
@@ -41,7 +41,6 @@ public abstract class SessionModelFixture : IDisposable
         IsShared = shared;
         IsSlow = slow;
         Tolerance = tolerance;
-        MaxKl = maxKl;
         Trained = trained;
         LongPrompts = longPrompts;
         GpuDecodeMisses = gpuDecodeMisses;
@@ -63,8 +62,7 @@ public abstract class SessionModelFixture : IDisposable
     public ComputeDevice Backend { get; }
     public bool IsShared { get; }
     public bool IsSlow { get; }
-    public float Tolerance { get; }
-    public double? MaxKl { get; }
+    public float? Tolerance { get; }
     public bool Trained { get; }
     public bool LongPrompts { get; }
     public bool GpuDecodeMisses { get; }
@@ -103,19 +101,13 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
 
     protected ITestOutputHelper Output { get; } = output;
 
+    /// <summary>Within the fixture's tolerance: for two sessions that split their batches differently.</summary>
     private void AssertClose(float[] expected, float[] actual, string what = "")
     {
         var d = new LogitsDiff(expected.Length);
         d.Add(expected, actual);
         Output.WriteLine($"{what} {d}");
-        if (Fixture.MaxKl is double maxKl)
-        {
-            Assert.True(d.MeanKl < maxKl, $"{what} {d} (KL limit {maxKl})");
-        }
-        else
-        {
-            Assert.True(d.MaxAbs < Fixture.Tolerance, $"{what} {d} (tolerance {Fixture.Tolerance})");
-        }
+        Assert.True(d.MaxAbs < Fixture.Tolerance, $"{what} {d} (tolerance {Fixture.Tolerance})");
     }
 
     /// <summary>Bit for bit: for two sessions that evaluated the same tokens in the same kinds of batches.</summary>
@@ -191,18 +183,18 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
         using Session fresh2 = engine.CreateSession();
         AssertResumed(fresh2.Sync(c, out _), changedLast);
 
-        // On the models compared by KL one position says little (4% of the right ones are over 0.05, over half of those
+        // Without a tolerance one position says little (4% of the right ones are over a KL of 0.05, over half of those
         // resumed from a wrong state under it): ResumedPromptsMatchFreshOnes compares many.
         void AssertResumed(float[] expected, float[] actual)
         {
-            if (Fixture.MaxKl is null)
+            if (Fixture.Tolerance is not null)
             {
                 AssertClose(expected, actual);
             }
         }
     }
 
-    /// <summary>The models compared by KL: 32 prompts of real text, resumed from a checkpoint 5 or 12 tokens before
+    /// <summary>The models without a tolerance: 32 prompts of real text, resumed from a checkpoint 5 or 12 tokens before
     /// their end, against fresh evaluations. The same prompts resumed from recurrent states one token too old must fail
     /// the limit, so the test shows on every run that it can tell. The limit is on the mean: over 32 positions of
     /// Qwen4-35B it is 6e-3 (99.9% of the resampled means under 1.6e-2), and 0.19 (99.9% over 4.9e-2) from the old
@@ -213,7 +205,7 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
         const double maxMeanKl = 0.02;
         const int windows = 4, stride = 300;
         Engine engine = Fixture.Require();
-        Skip.If(Fixture.MaxKl is null, "compared within a tolerance (SyncResumesFromACheckpoint)");
+        Skip.If(Fixture.Tolerance is not null, "compared within a tolerance (SyncResumesFromACheckpoint)");
         int[] text = [.. engine.Tokenizer.Encode(File.ReadAllText(TestModels.DataFile("parity_corpus_long.txt")))];
         LogitsDiff right = new(engine.Config.VocabSize), wrong = new(engine.Config.VocabSize);
         using Session resumed = engine.CreateSession(), old = engine.CreateSession(), fresh = engine.CreateSession();
@@ -272,7 +264,8 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
     };
 
     /// <summary>A prompt of six batches keeps only the newest checkpoints: a rewind into the first batches goes back to
-    /// the oldest one left at or before the common prefix, or to 0.</summary>
+    /// the oldest one left at or before the common prefix, or to 0. That is a batch end, so a fresh evaluation runs the
+    /// same batches and gives the same bits.</summary>
     [SkippableFact]
     public void RewindPastEvictedCheckpointsFallsBack()
     {
@@ -289,13 +282,14 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
             float[] resumed = s.Sync(b, out int reused);
             Output.WriteLine($"common prefix {lcp}, reused {reused}, checkpoints {string.Join(",", kept)}");
             Assert.Equal(kept.Append(0).Where(p => p <= lcp).Max(), reused);
+            Assert.Equal(0, reused % batch);
             using Session fresh = engine.CreateSession();
-            AssertClose(fresh.Sync(b, out _), resumed, $"lcp {lcp}");
+            AssertSame(fresh.Sync(b, out _), resumed, $"lcp {lcp}");
         }
     }
 
     /// <summary>Generated tokens leave no checkpoint: a prompt that keeps the original prompt and changes the reply
-    /// resumes at the end of the prompt, with the logits of a fresh evaluation.</summary>
+    /// resumes at the end of the prompt, with the bits of a session that went on from there without the reply.</summary>
     [SkippableFact]
     public void RewindAfterDecodeResumesAtThePrompt()
     {
@@ -309,8 +303,14 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
         List<int> next = [.. prompt, reply.Count > 0 && reply[0] == 11 ? 12 : 11, 13];
         float[] resumed = s.Sync(next, out int reused);
         Assert.Equal(prompt.Count, reused);
-        using Session fresh = engine.CreateSession();
-        AssertClose(fresh.Sync(next, out _), resumed);
+        using Session replay = engine.CreateSession();
+        replay.Sync(prompt, out _);
+        AssertSame(replay.Sync(next, out _), resumed, "the changed reply");
+        if (Fixture.Tolerance is not null)
+        {
+            using Session fresh = engine.CreateSession();
+            AssertClose(fresh.Sync(next, out _), resumed);
+        }
     }
 
     /// <summary>A KV cache that grows as the context fills (and shrinks for a shorter prompt) gives the logits and the
@@ -393,7 +393,7 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
     }
 
     /// <summary>A prefill cancelled in its second batch keeps the first batch: the layers that ran part of the second
-    /// batch go back to the first batch's checkpoint, and continuing gives the logits of an uninterrupted run. In
+    /// batch go back to the first batch's checkpoint, and continuing gives the bits of an uninterrupted run. In
     /// super-batches the first two batches are one step, which commits nothing until it ends: the cache goes back to
     /// its start.</summary>
     [SkippableFact]
@@ -427,12 +427,17 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
         Assert.Equal(prompt.Take(committed), s.Tokens);
 
         float[] resumed = s.Eval(prompt.Skip(committed).ToArray());
-        using Session fresh = engine.CreateSession();
-        AssertClose(fresh.Sync(prompt, out _), resumed);
+        using Session whole = engine.CreateSession();
+        AssertSame(whole.Eval(prompt.ToArray()), resumed, "the continued prompt");
+        if (Fixture.Tolerance is not null)
+        {
+            using Session fresh = engine.CreateSession();
+            AssertClose(fresh.Sync(prompt, out _), resumed);
+        }
     }
 
     /// <summary>A super-batch cancelled after the first layers ran all of its sub-batches (more checkpoints than the
-    /// ring keeps) goes back to its start, whose checkpoint the recurrent layers kept, and continuing gives the logits
+    /// ring keeps) goes back to its start, whose checkpoint the recurrent layers kept, and continuing gives the bits
     /// of an uninterrupted run. An engine with longer super-batches (the big models' auto 4096 tokens, as long as
     /// their test context) runs this one with super-batches of <see cref="CancelledSuperBatches"/> batches.</summary>
     [SkippableFact]
@@ -472,7 +477,7 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
             float[] resumed = s.Eval(prompt[batch..]);
             using Session fresh = engine.CreateSession();
             fresh.Eval(prompt[..batch]);
-            AssertClose(fresh.Eval(prompt[batch..]), resumed);
+            AssertSame(fresh.Eval(prompt[batch..]), resumed, "the continued prompt");
         }
         finally
         {
@@ -535,14 +540,14 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
         using Session replay = engine.CreateSession();
         Replay(replay, prompt, yielded);
         AssertSame(replay.Sync(next, out _), resumed, "the continued reply");
-        if (Fixture.MaxKl is null)
+        if (Fixture.Tolerance is not null)
         {
             using Session fresh = engine.CreateSession();
             AssertClose(fresh.Sync(next, out _), resumed);
         }
     }
 
-    /// <summary>A reply evaluated in one prompt batch and in decode steps. On the models compared by KL the two round
+    /// <summary>A reply evaluated in one prompt batch and in decode steps. On the models without a tolerance the two round
     /// differently (int8 GEMMs quantize a batch's activations, a matvec does not) and may route to other experts, so
     /// single positions differ by KLs up to about 1: the median over the positions and the share of far ones are
     /// what stays small.</summary>
@@ -573,7 +578,7 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
                 var d = new LogitsDiff(vocab);
                 d.Add(rows.AsSpan(i * vocab, vocab), logits[i]);
                 kls.Add(d.MeanKl);
-                Assert.True(Fixture.MaxKl is not null || d.MaxAbs < Fixture.Tolerance,
+                Assert.True(Fixture.Tolerance is null || d.MaxAbs < Fixture.Tolerance,
                     $"'{question}' step {i}: {d} (tolerance {Fixture.Tolerance})");
             }
         }
@@ -589,7 +594,7 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
 
     /// <summary>Every prompt batch leaves a checkpoint, also a batch of one token: a prompt of 5 tokens (its first
     /// part is one token) and one whose first part ends in a one-token batch (MaxBatch + 1 tokens) can both be resumed
-    /// 4 tokens before their end.</summary>
+    /// 4 tokens before their end, where a fresh evaluation starts a batch too: the bits are the same.</summary>
     [SkippableTheory]
     [InlineData(false)]
     [InlineData(true)] // batch + 1 + the 4-token tail
@@ -605,7 +610,7 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
         float[] incremental = s.Sync(b, out int reused);
         Assert.Equal(length - Session.RecurrentCheckpointTail, reused);
         using Session fresh = engine.CreateSession();
-        AssertClose(fresh.Sync(b, out _), incremental);
+        AssertSame(fresh.Sync(b, out _), incremental, "the changed last token");
     }
 
     /// <summary>Qwen4: a prompt past the start of the sparse attention, rewound to a checkpoint in the sparse range
@@ -760,7 +765,7 @@ public abstract class SessionTests(SessionModelFixture fixture, ITestOutputHelpe
             using Session replay = engine.CreateSession();
             Replay(replay, prompt, batch.Take(1 + keep));
             AssertSame(replay.Eval([next]), resumed, $"accepted {keep}");
-            if (Fixture.MaxKl is null)
+            if (Fixture.Tolerance is not null)
             {
                 using Session fresh = engine.CreateSession();
                 fresh.Sync([.. prompt, .. batch.Take(1 + keep)], out _);

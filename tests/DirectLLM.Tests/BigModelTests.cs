@@ -17,7 +17,7 @@ public sealed class Qwen35BigCpuFixture() : SessionModelFixture(TestModels.Qwen3
 }
 
 public sealed class Qwen35BigGpuFixture() : SessionModelFixture(TestModels.Qwen35_35B_A3B, ComputeDevice.Gpu,
-    slow: true, shared: true, maxKl: 0.05, gpuDecodeMisses: true)
+    slow: true, shared: true, tolerance: null, gpuDecodeMisses: true)
 {
 }
 
@@ -27,7 +27,7 @@ public sealed class Qwen4BigCpuFixture() : SessionModelFixture(TestModels.Qwen4_
 }
 
 public sealed class Qwen4BigGpuFixture() : SessionModelFixture(TestModels.Qwen4_35B_A3B, ComputeDevice.Gpu,
-    slow: true, shared: true, maxKl: 0.05, gpuDecodeMisses: true)
+    slow: true, shared: true, tolerance: null, gpuDecodeMisses: true)
 {
 }
 
