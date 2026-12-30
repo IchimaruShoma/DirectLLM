@@ -55,7 +55,7 @@ internal abstract class DenseArchitecture : QwenArchitecture
             context => GpuDenseAttention.SessionBytes(c, context), StreamedLayer.TryCreate(f, c, layer));
 
     public override IEnumerable<ScratchBuffer> GpuScratch(ModelConfig c) =>
-        GpuDenseAttention.Scratch(c).Concat(FfnScratch(c));
+        GpuDenseAttention.Scratch(c).Concat(FfnScratch(c)).Concat(GpuPreNormBlock.Scratch(c));
 }
 
 /// <summary>Qwen2 and Qwen2.5 (<c>qwen2</c>): Qwen3's dense graph with q/k/v biases and no QK norm.</summary>

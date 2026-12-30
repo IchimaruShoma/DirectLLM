@@ -62,9 +62,6 @@ internal sealed class MuseGlimmerArchitecture : DenseArchitecture
     public override IEmbedding CreateEmbedding(BlockBuild b) =>
         new CpuNormedEmbedding(base.CreateEmbedding(b), b.Config.RmsEps);
 
-    public override IEnumerable<ScratchBuffer> GpuScratch(ModelConfig c) =>
-        base.GpuScratch(c).Concat(GpuPreNormBlock.Scratch(c));
-
     /// <summary>A sliding layer reads the rows of its window.</summary>
     public override double DecodeAttentionBytes(ModelConfig c, int layer, int keys, double rowBytes) =>
         base.DecodeAttentionBytes(c, layer, c.WindowOf(layer) is > 0 and int window ? Math.Min(keys, window) : keys, rowBytes);

@@ -1,3 +1,4 @@
+using DirectLLM.Gpu;
 using DirectLLM.Runtime;
 using DirectLLM.Tokenizer;
 
@@ -20,6 +21,17 @@ public class ArchitectureTests
         Assert.Equal(
             "Architecture 'gemma4' is not supported (supported: qwen3, qwen3moe, qwen35, qwen35moe, qwen4exp, qwen2, llama, granite, muse-glimmer)",
             e.Message);
+    }
+
+    /// <summary>The blocks take the post norm's scratch by <see cref="Model.ModelConfig.PostNormEps"/>, so every dense family
+    /// declares it by that too.</summary>
+    [Fact]
+    public void ADenseFamilyDeclaresThePostNormsScratch()
+    {
+        Model.ModelConfig c = TestSupport.PlannerInputs.Dense8B().Config with { Architecture = "llama" };
+        IModelArchitecture arch = ModelArchitectures.Of(c);
+        Assert.DoesNotContain(arch.GpuScratch(c), s => s.Name == ScratchNames.PostNorm);
+        Assert.Single(arch.GpuScratch(c with { PostNormEps = 1e-6f }), s => s.Name == ScratchNames.PostNorm);
     }
 
     [Fact]
