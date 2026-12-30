@@ -152,6 +152,12 @@ internal static class CtxBenchCommand
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                         $"| {Fmt(point)} | {s.PromptTokens - s.ReusedTokens} | {s.PrefillTokensPerSecond:F0} | {prefillTokens / prefillTotal:F0} | {F0(estPrefill)} / {F0(estPrefillAll)} | {s.DecodeTokensPerSecond:F1} | {F1(estimate)} | {F1(estimateAtHit)} | {decoded} | {hits}{(engine.Placement is { ExpertMode: ExpertMode.Cache } pl ? $" ({pl.EstimatedHitRate:P1})" : "")}{(s.DecodeExperts is { Syncs: > 0 } z ? $", CPU layers {z.CpuLayerRate:P0}" : "")} |"));
                 }
+                if (engine.MemoryStatus?.Snapshot is { VramBudget: > 0 } mem)
+                {
+                    static string M(ulong? b) => b is { } x ? $"{x >> 20}" : "?";
+                    Console.Error.WriteLine($"memory at {Fmt(point)}: demoted {M(mem.KmtDemoted)} MiB ({M(mem.KmtDemotedCritical)} high " +
+                        $"priority), physically free {M(mem.PhysicalFree)} MiB, DXGI {M(mem.VramUsage)}/{M(mem.VramBudget)} MiB");
+                }
                 if (CpuProfiler.Enabled)
                 {
                     Console.Error.WriteLine($"profile at {Fmt(point)}, prefill:");

@@ -235,6 +235,15 @@ internal static class DevCommand
         return cmd;
     }
 
+    /// <summary>How much of the hog's own VRAM Windows keeps in system memory: that part is no pressure on others.</summary>
+    private static void PrintHeld(GpuDevice device, string when)
+    {
+        using var probe = new WindowsMemoryProbe(device, background: false);
+        MemorySnapshot s = probe.Sample();
+        Console.WriteLine($"{when}: {(s.KmtDemoted is { } d ? $"{d >> 20} MiB" : "unknown")} of it demoted, " +
+                          $"{(s.PhysicalFree is { } f ? $"{f >> 20} MiB" : "unknown")} physically free");
+    }
+
     private static void PrintSegments(GpuDevice device)
     {
         static string M(ulong b) => $"{b >> 20}";
@@ -265,11 +274,12 @@ internal static class DevCommand
     private static Command Hog()
     {
         var gib = new Option<double>("--gib") { Description = "GiB of VRAM to hold" };
+        var chunkMib = new Option<int>("--chunk-mib") { Description = "Size of a VRAM buffer: near a full card Windows places only small ones in VRAM", DefaultValueFactory = _ => 1024 };
         var ramGib = new Option<double>("--ram-gib") { Description = "GiB of RAM to commit and touch (capped so 4 GiB stay available)" };
         var seconds = new Option<int>("--seconds") { Description = "Release after this many seconds (0 = until killed or Enter)" };
         var cmd = new Command("hog", "Hold VRAM (at maximum residency priority, used every 0.5 s so it stays resident) and/or RAM in this process (the other-process pressure test)")
         {
-            CliOptions.Device, gib, ramGib, seconds,
+            CliOptions.Device, gib, chunkMib, ramGib, seconds,
         };
         cmd.SetAction(r =>
         {
@@ -281,10 +291,11 @@ internal static class DevCommand
                 if (r.GetValue(gib) > 0)
                 {
                     device = new GpuDevice(new GpuDeviceOptions { AdapterIndex = CliOptions.ParseDevice(r.GetValue(CliOptions.Device)).Adapter ?? -1 });
-                    held = device.HoldVideoMemory((ulong)(r.GetValue(gib) * (1UL << 30)));
+                    held = device.HoldVideoMemory((ulong)(r.GetValue(gib) * (1UL << 30)), (ulong)Math.Max(1, r.GetValue(chunkMib)) << 20);
                     VideoMemoryInfo v = device.QueryVideoMemory();
                     Console.WriteLine($"holding {r.GetValue(gib):F1} GiB of VRAM (pid {Environment.ProcessId}; DXGI usage " +
                                       $"{v.LocalUsage >> 20}/{v.LocalBudget >> 20} MiB)");
+                    PrintHeld(device, "at allocation");
                 }
                 if (r.GetValue(ramGib) > 0)
                 {
@@ -321,9 +332,13 @@ internal static class DevCommand
                     }) { IsBackground = true }.Start();
                 }
                 DateTime end = r.GetValue(seconds) > 0 ? DateTime.UtcNow.AddSeconds(r.GetValue(seconds)) : DateTime.MaxValue;
-                while (!stop.Wait(500) && DateTime.UtcNow < end)
+                for (int touches = 1; !stop.Wait(500) && DateTime.UtcNow < end; touches++)
                 {
                     held?.Touch();
+                    if (device is not null && touches == 10)
+                    {
+                        PrintHeld(device, "after 5 s"); // its use may have pulled it into VRAM
+                    }
                 }
             }
             finally

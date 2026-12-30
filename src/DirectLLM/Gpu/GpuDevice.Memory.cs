@@ -107,11 +107,10 @@ internal sealed unsafe partial class GpuDevice
     }
 
     /// <summary>Occupy <paramref name="bytes"/> of VRAM at maximum residency
-    /// priority until disposed, to simulate a smaller card.</summary>
-    public HeldVideoMemory HoldVideoMemory(ulong bytes)
+    /// priority until disposed, in buffers of <paramref name="chunk"/>, to simulate a smaller card.</summary>
+    public HeldVideoMemory HoldVideoMemory(ulong bytes, ulong chunk = 1UL << 30)
     {
         ThrowIfLost();
-        const ulong chunk = 1UL << 30;
         var buffers = new List<ID3D12Resource>();
         try
         {
