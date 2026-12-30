@@ -86,6 +86,22 @@ internal static class PlannerInputs
         };
     }
 
+    public const int Windowed8BWindow = 2048;
+
+    /// <summary><see cref="Dense8B"/> with a window on three layers of four; the last layer reads everything.</summary>
+    public static ModelInventory Windowed8B()
+    {
+        ModelInventory inv = Dense8B();
+        return inv with
+        {
+            Config = inv.Config with
+            {
+                SlidingWindow = Windowed8BWindow,
+                SlidingLayers = Enumerable.Range(0, inv.Layers).Select(l => l % 4 != 3).ToArray(),
+            },
+        };
+    }
+
     /// <summary>Qwen3-30B-A3B-shaped: 48 layers x 128 experts of 3 MiB (18 GiB of experts).</summary>
     public static ModelInventory Moe30B()
     {

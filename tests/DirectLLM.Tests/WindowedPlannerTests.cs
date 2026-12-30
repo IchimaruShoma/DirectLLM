@@ -9,28 +9,14 @@ namespace DirectLLM.Tests;
 /// context.</summary>
 public class WindowedPlannerTests
 {
-    private const int Window = 2048, Context = 32768;
-
-    /// <summary>The 8B inventory with a window on three layers of four; the last layer reads everything.</summary>
-    private static ModelInventory Windowed()
-    {
-        ModelInventory inv = Dense8B();
-        return inv with
-        {
-            Config = inv.Config with
-            {
-                SlidingWindow = Window,
-                SlidingLayers = Enumerable.Range(0, inv.Layers).Select(l => l % 4 != 3).ToArray(),
-            },
-        };
-    }
+    private const int Window = Windowed8BWindow, Context = 32768;
 
     private static PlanOptions Options => Ctx4K with { ContextSize = Context, MaxBatch = 256 };
 
     [Fact]
     public void ASlidingLayerCountsItsRows()
     {
-        ModelInventory inv = Windowed();
+        ModelInventory inv = Windowed8B();
         int kv = inv.Config.KvDim;
         int rows = Window + KvWindow.DefaultReserve + KvWindow.Gap;
         Assert.Equal(GpuKvLayer.BytesFor(rows, kv), inv.SessionBytes(0, Context));
@@ -52,7 +38,7 @@ public class WindowedPlannerTests
     [Fact]
     public void TheReserveShrinksWhereALayerIsWorthIt()
     {
-        ModelInventory inv = Windowed(), small = inv with { WindowReserve = KvWindow.SmallReserve };
+        ModelInventory inv = Windowed8B(), small = inv with { WindowReserve = KvWindow.SmallReserve };
         int shrunk = 0, kept = 0, tooLittle = 0;
         for (double vram = 2; vram < 8; vram += 0.05)
         {
@@ -91,7 +77,7 @@ public class WindowedPlannerTests
     [InlineData(KvWindow.SmallReserve, 2046)]
     public void TheBatchFitsTheRows(int reserve, int most)
     {
-        ModelInventory inv = Windowed() with { WindowReserve = reserve };
+        ModelInventory inv = Windowed8B() with { WindowReserve = reserve };
         PlacementPlan Plan(int batch, int context) =>
             PlacementSolver.Solve(inv, Machine(0, cost: Measured), Options with { ContextSize = context, MaxBatch = batch });
         Assert.Equal(most, new KvWindow(Context, Window, reserve).MaxBatch);

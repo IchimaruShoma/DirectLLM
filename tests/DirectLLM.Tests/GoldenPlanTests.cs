@@ -10,8 +10,10 @@ namespace DirectLLM.Tests;
 
 /// <summary>The solver's plans for every test model (and the synthetic inventories) on a matrix of machines and
 /// options, compared with the plans recorded in <c>tests/DirectLLM.Tests/Data/plans</c>: a refactoring of the solver
-/// must not change any plan: its decisions, byte totals and estimates as printed (<see cref="Fields"/>),
-/// and the headline decode estimate down to the last bit. A model that is not on this machine is skipped.
+/// must not change any plan: its decisions and byte totals (<see cref="Decisions"/>, in <c>model.txt</c>), its estimates
+/// as printed (<see cref="Estimates"/>) and the headline decode estimate down to the last bit (both in
+/// <c>model.est.txt</c>, so that a change of the cost model that moves no plan leaves the first file alone). A model that
+/// is not on this machine is skipped.
 /// After an intended change, set DLLM_UPDATE_GOLDEN_PLANS=1 to rewrite the files.</summary>
 [Trait("Category", "Model")]
 public class GoldenPlanTests
@@ -20,7 +22,7 @@ public class GoldenPlanTests
 
     public static TheoryData<string> Models() =>
     [
-        "synthetic-dense8b", "synthetic-moe30b", "synthetic-moe-small",
+        "synthetic-dense8b", "synthetic-windowed8b", "synthetic-moe30b", "synthetic-moe-small",
         .. new[]
         {
             TestModels.Qwen3_06B, TestModels.Qwen35_08B, TestModels.Qwen3_8B, TestModels.Qwen35_9B,
@@ -35,13 +37,20 @@ public class GoldenPlanTests
     public void PlansMatchTheRecordedOnes(string model)
     {
         ModelInventory inv = Load(model);
-        string actual = Render(inv);
-        string file = Path.Combine(TestModels.RepoRoot(), "tests", "DirectLLM.Tests", "Data", "plans", model + ".txt");
+        (string decisions, string estimates) = Render(inv);
+        string changed = Compare(model + ".txt", decisions) + Compare(model + ".est.txt", estimates);
+        Assert.True(changed.Length == 0, changed);
+    }
+
+    /// <summary>How <paramref name="actual"/> differs from the recorded file, or "" (also after rewriting the file).</summary>
+    private static string Compare(string name, string actual)
+    {
+        string file = Path.Combine(TestModels.RepoRoot(), "tests", "DirectLLM.Tests", "Data", "plans", name);
         if (Environment.GetEnvironmentVariable(UpdateVariable) == "1")
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, actual);
-            return;
+            return "";
         }
         Assert.True(File.Exists(file), $"{file} not found: run with {UpdateVariable}=1 to record it");
         string[] expected = File.ReadAllLines(file), lines = actual.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -54,7 +63,7 @@ public class GoldenPlanTests
                 diff.Add($"- {e}\n+ {a}");
             }
         }
-        Assert.True(diff.Count == 0, $"{diff.Count} plan(s) changed:\n" + string.Join("\n", diff.Take(20)));
+        return diff.Count == 0 ? "" : $"{name}: {diff.Count} plan(s) changed:\n{string.Join("\n", diff.Take(20))}\n";
     }
 
     private static ModelInventory Load(string model)
@@ -63,6 +72,8 @@ public class GoldenPlanTests
         {
             case "synthetic-dense8b":
                 return Dense8B();
+            case "synthetic-windowed8b":
+                return Windowed8B();
             case "synthetic-moe30b":
                 return Moe30B();
             case "synthetic-moe-small":
@@ -129,45 +140,55 @@ public class GoldenPlanTests
         yield return ("mtp-dml-on-16k", o with { Mtp = true, ContextSize = 16384 }, PrefillAttentionPath.Dml);
     }
 
-    /// <summary>One line per case: the plan's headline and a hash of its <see cref="Fields"/>.</summary>
-    private static string Render(ModelInventory inv)
+    /// <summary>One line per case in each text: the plan's headline and a hash of its <see cref="Decisions"/>, and its decode
+    /// estimate, a hash of its <see cref="Estimates"/> and the notes, which quote estimates.</summary>
+    private static (string Decisions, string Estimates) Render(ModelInventory inv)
     {
         ModelInventory vision = inv with { VisionBytes = 300UL << 20, VisionVramBytes = 400UL << 20 };
-        var s = new StringBuilder();
+        int ceiling = Math.Min(inv.Config.ContextLength, ContextSize.AutoCeiling);
+        var decisions = new StringBuilder();
+        var estimates = new StringBuilder();
+        void Add(string name, Func<(string Decision, string Estimate)> f)
+        {
+            (string decision, string estimate) = Run(f);
+            decisions.Append($"{name}: {decision}\n");
+            if (estimate.Length > 0)
+            {
+                estimates.Append($"{name}: {estimate}\n");
+            }
+        }
         foreach ((string machine, HardwareInfo hw) in Machines)
         {
             foreach ((string option, PlanOptions o, PrefillAttentionPath? attention) in Options(inv.Layers))
             {
                 HardwareInfo h = attention is { } path ? hw.WithPrefillAttention(path) : hw;
-                s.Append($"{machine} {option}: ").Append(Run(() => PlacementSolver.Solve(inv, h, o))).Append('\n');
+                Add($"{machine} {option}", () => Line(PlacementSolver.Solve(inv, h, o)));
             }
-            s.Append($"{machine} vision: ").Append(Run(() => PlacementSolver.Solve(vision, hw, Ctx4K))).Append('\n');
-            s.Append($"{machine} vision-mtp: ").Append(Run(() => PlacementSolver.Solve(vision, hw, Ctx4K with { Mtp = true }))).Append('\n');
-            s.Append($"{machine} batch: ").Append(Run(() => PlacementSolver.ChooseBatch(inv, hw, Ctx4K).ToString(CultureInfo.InvariantCulture))).Append('\n');
-            s.Append($"{machine} context: ").Append(Run(() =>
+            Add($"{machine} vision", () => Line(PlacementSolver.Solve(vision, hw, Ctx4K)));
+            Add($"{machine} vision-mtp", () => Line(PlacementSolver.Solve(vision, hw, Ctx4K with { Mtp = true })));
+            Add($"{machine} batch", () => ($"{PlacementSolver.ChooseBatch(inv, hw, Ctx4K)}", ""));
+            Add($"{machine} context", () =>
             {
-                (int ctx, string note) = PlacementSolver.ChooseContext(inv, _ => hw, Ctx4K,
-                    Math.Min(inv.Config.ContextLength, ContextSize.AutoCeiling));
-                return $"{ctx} ({note})";
-            })).Append('\n');
-            s.Append($"{machine} context-batch: ").Append(Run(() =>
+                (int ctx, string note) = PlacementSolver.ChooseContext(inv, _ => hw, Ctx4K, ceiling);
+                return ($"{ctx}", note);
+            });
+            Add($"{machine} context-batch", () =>
             {
-                (int ctx, int batch, string note) = PlacementSolver.ChooseContextAndBatch(inv, _ => hw, Ctx4K,
-                    Math.Min(inv.Config.ContextLength, ContextSize.AutoCeiling));
-                return $"{ctx} batch {batch} ({note})";
-            })).Append('\n');
-            s.Append($"{machine} agent: ").Append(Run(() =>
+                (int ctx, int batch, string note) = PlacementSolver.ChooseContextAndBatch(inv, _ => hw, Ctx4K, ceiling);
+                return ($"{ctx} batch {batch}", note);
+            });
+            Add($"{machine} agent", () =>
             {
-                PlanOptions a = PlacementSolver.ChooseAgentContext(inv, _ => hw, Ctx4K,
-                    Math.Min(inv.Config.ContextLength, ContextSize.AutoCeiling), ContextSize.AgentTarget);
+                PlanOptions a = PlacementSolver.ChooseAgentContext(inv, _ => hw, Ctx4K, ceiling, ContextSize.AgentTarget);
                 PlacementPlan p = PlacementSolver.Solve(inv, hw, a);
-                return $"{a.ContextSize} {a.AgentFit} mtp={a.Mtp} {Run(() => p)} ({a.ContextNote})";
-            })).Append('\n');
+                (string decision, string estimate) = Run(() => Line(p));
+                return ($"{a.ContextSize} {a.AgentFit} mtp={a.Mtp} {decision}", $"{estimate} ({a.ContextNote})");
+            });
         }
-        return s.ToString();
+        return (decisions.ToString(), estimates.ToString());
     }
 
-    private static string Run(Func<string> f)
+    private static (string Decision, string Estimate) Run(Func<(string, string)> f)
     {
         try
         {
@@ -175,25 +196,20 @@ public class GoldenPlanTests
         }
         catch (Exception e)
         {
-            return $"throws {e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")}";
+            return ($"throws {e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")}", "throws");
         }
     }
 
-    private static string Run(Func<PlacementPlan> f) => Run(() =>
-    {
-        PlacementPlan p = f();
-        string full = Fingerprint(p);
-        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(full)))[..16];
-        return $"{p.GpuLayers}/{p.LayerCount} head={p.HeadOnGpu} experts={p.ExpertModeText} " +
-               $"est={p.EstimatedTokensPerSecond.ToString("R", CultureInfo.InvariantCulture)} #{hash}";
-    });
+    private static (string Decision, string Estimate) Line(PlacementPlan p) =>
+        ($"{p.GpuLayers}/{p.LayerCount} head={p.HeadOnGpu} experts={p.ExpertModeText} #{Hash(p, Decisions)}",
+            $"{p.EstimatedTokensPerSecond.ToString("R", CultureInfo.InvariantCulture)} #{Hash(p, Estimates)}");
 
-    /// <summary>The fields a plan is compared by: every decision and byte total of the plan, and its estimates at the
-    /// precision <c>dllm plan</c> prints them. Inputs (the cost model, the adapter name, the stream cost model) and
+    /// <summary>The fields a plan is compared by: every decision and byte total of the plan, and (<see cref="Estimates"/>) its
+    /// estimates at the precision <c>dllm plan</c> prints them. Inputs (the cost model, the adapter name, the stream cost model) and
     /// texts (notes, <see cref="PlacementPlan.Describe"/>) are left out, so a new plan property or a reworded line does
     /// not rewrite every golden file. A new decision field belongs on this list (in the commit that adds it, which
     /// then rewrites the goldens it changes).</summary>
-    private static readonly (string Name, Func<PlacementPlan, object?> Value)[] Fields =
+    private static readonly (string Name, Func<PlacementPlan, object?> Value)[] Decisions =
     [
         // Layers, head and experts.
         ("GpuLayers", p => p.GpuLayers),
@@ -214,6 +230,8 @@ public class GoldenPlanTests
         ("SuperBatchTokens", p => p.SuperBatchTokens),
         ("ContextSize", p => p.ContextSize),
         ("KvStartContext", p => p.KvStartContext),
+        ("Window", p => p.Window),
+        ("WindowReserve", p => p.WindowReserve),
         ("AgentTarget", p => p.AgentTarget),
         ("AgentFit", p => p.AgentFit),
         ("BelowAgentFloors", p => p.BelowAgentFloors),
@@ -252,7 +270,10 @@ public class GoldenPlanTests
         ("GpuBeatsCpu", p => p.GpuBeatsCpu),
         ("CpuClearlyBeatsGpu", p => p.CpuClearlyBeatsGpu),
         ("AutoUsesGpu", p => p.AutoUsesGpu),
-        // Estimates, as printed.
+    ];
+
+    private static readonly (string Name, Func<PlacementPlan, object?> Value)[] Estimates =
+    [
         ("EstimatedTokensPerSecond", p => F1(p.EstimatedTokensPerSecond)),
         ("EstimatedEmptyTokensPerSecond", p => F1(p.EstimatedEmptyTokensPerSecond)),
         ("EstimatedFullTokensPerSecond", p => F1(p.EstimatedFullTokensPerSecond)),
@@ -282,10 +303,10 @@ public class GoldenPlanTests
 
     private static string P0(double v) => v.ToString("P0", CultureInfo.InvariantCulture);
 
-    private static string Fingerprint(PlacementPlan p)
+    private static string Hash(PlacementPlan p, (string Name, Func<PlacementPlan, object?> Value)[] fields)
     {
         var s = new StringBuilder();
-        foreach ((string name, Func<PlacementPlan, object?> value) in Fields)
+        foreach ((string name, Func<PlacementPlan, object?> value) in fields)
         {
             s.Append(name).Append(" = ").Append(value(p) switch
             {
@@ -294,6 +315,6 @@ public class GoldenPlanTests
                 object o => o.ToString(),
             }).Append('\n');
         }
-        return s.ToString();
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s.ToString())))[..16];
     }
 }
