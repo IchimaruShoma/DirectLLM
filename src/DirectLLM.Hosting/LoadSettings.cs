@@ -309,7 +309,7 @@ public sealed record LoadSettings
 
     public static ReasoningEffort ParseEffort(string? s) =>
         string.IsNullOrWhiteSpace(s) ? Runtime.ReasoningEffort.Default
-        : ReasoningEfforts.Names.Contains(s.Trim().ToLowerInvariant()) ? ReasoningEfforts.Parse(s)
+        : ReasoningEfforts.TryParse(s, out ReasoningEffort effort) ? effort
         : throw new ArgumentException($"expected {string.Join(", ", ReasoningEfforts.Names)}, got '{s}'");
 
     private static int? Positive(int? v, string what, int min) =>

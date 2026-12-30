@@ -18,7 +18,8 @@ internal abstract class ChatTemplateBase : IChatTemplate
 
     public virtual bool SupportsImages => false;
     public virtual bool Thinks => true;
-    public virtual bool SupportsReasoningEffort => false;
+    public virtual IReadOnlyList<ReasoningEffort> Efforts => [];
+    public virtual ReasoningEffort DefaultEffort => ReasoningEffort.High;
     public virtual bool PreservesThinking => false;
     public virtual ReplyFraming ReplyFraming => ThinkTagFraming.Default;
     public virtual IReadOnlyList<string> ToolCallTags { get; } = [ToolCallOpen, ToolCallClose];
@@ -31,16 +32,23 @@ internal abstract class ChatTemplateBase : IChatTemplate
     /// syntaxes.</summary>
     public const string ToolCallOpen = "<tool_call>", ToolCallClose = "</tool_call>";
 
-    public virtual (bool EnableThinking, string? TemplateEffort) Reasoning(ReasoningEffort effort) =>
-        (effort.Thinks(), SupportsReasoningEffort ? Level(effort.Name()) : null);
-
-    /// <summary>Qwen4's rules for every family, whether or not its template takes the effort
-    /// (<see cref="Qwen4ChatTemplate.Effort"/>), with medium as high.</summary>
-    public virtual string SettleEffort(bool enableThinking, string? reasoningEffort) => Qwen4ChatTemplate.Effort(enableThinking, Level(reasoningEffort));
-
-    /// <summary>The template's own level for an effort of <see cref="ReasoningEfforts.Names"/>: Qwen4 has no medium, and
-    /// its high is the default.</summary>
-    protected virtual string? Level(string? effort) => effort == "medium" ? "high" : effort;
+    public ReasoningEffort SettleEffort(bool enableThinking, ReasoningEffort effort)
+    {
+        if (!enableThinking && effort is not (ReasoningEffort.Default or ReasoningEffort.Off))
+        {
+            throw new ArgumentException(
+                $"Conflicting thinking settings: enable_thinking=false with reasoning_effort={effort.Name()}.", nameof(effort));
+        }
+        if (!enableThinking || effort == ReasoningEffort.Off)
+        {
+            return ReasoningEffort.Off;
+        }
+        if (effort == ReasoningEffort.Default)
+        {
+            return DefaultEffort;
+        }
+        return Efforts.Count == 0 ? effort : Efforts.FirstOrDefault(e => e >= effort, Efforts[^1]);
+    }
 
     public abstract string GenerationPrompt(ChatTemplateOptions o);
 

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DirectLLM.Runtime;
 
 namespace DirectLLM.Tokenizer;
 
@@ -12,7 +13,6 @@ internal sealed class MuseGlimmer10ChatTemplate : MuseGlimmerChatTemplate
     public static MuseGlimmer10ChatTemplate Instance { get; } = new();
 
     public override ChatTemplateKind Kind => ChatTemplateKind.MuseGlimmer10;
-    protected override string DefaultEffort => "high";
 
     public override bool LooksLike(string? ggufTemplate) =>
         LooksLikeMuse(ggufTemplate) && !ggufTemplate!.Contains(EffortMap, StringComparison.Ordinal);
@@ -73,7 +73,7 @@ internal sealed class MuseGlimmer10ChatTemplate : MuseGlimmerChatTemplate
     {
         if (stateStrength)
         {
-            w.Template("\n\nReasoning strength: " + StatedEffort(o) + ".");
+            w.Template("\n\nReasoning strength: " + StatedEffort(o).Name() + ".");
         }
         List<JsonObject> functions = (o.Tools ?? []).Select(Function).ToList();
         List<string> namespaces = functions.Select(f => NameOf(f).Split('.')[0]).Distinct().ToList();

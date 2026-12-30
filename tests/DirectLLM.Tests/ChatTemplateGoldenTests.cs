@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DirectLLM.Runtime;
 using DirectLLM.Tokenizer;
 
 namespace DirectLLM.Tests;
@@ -34,6 +35,13 @@ public class ChatTemplateGoldenTests
         return new ChatMessage(role, content, reasoning) { ToolCalls = calls, ToolCallId = (string?)m["tool_call_id"] };
     }
 
+    private static ReasoningEffort Effort(string? name)
+    {
+        ReasoningEffort effort = ReasoningEffort.Default;
+        Assert.True(name is null || ReasoningEfforts.TryParse(name, out effort));
+        return effort;
+    }
+
     [Theory]
     [MemberData(nameof(Cases))]
     public void RendersLikeTheGgufTemplate(string family, string name, int index)
@@ -60,7 +68,7 @@ public class ChatTemplateGoldenTests
                 : o["current_date"] is JsonNode iso ? DateOnly.ParseExact((string)iso!, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
             AddGenerationPrompt = (bool)o["add_generation_prompt"]!,
             EnableThinking = (bool)o["enable_thinking"]!,
-            ReasoningEffort = (string?)o["reasoning_effort"],
+            ReasoningEffort = Effort((string?)o["reasoning_effort"]),
             PreserveThinking = (bool?)o["preserve_thinking"] ?? true,
             ResponseSchema = o["response_format"]?["json_schema"]?["schema"]?.DeepClone(),
             Tools = c["tools"]?.AsArray().Select(t => t!.DeepClone()).ToList(),

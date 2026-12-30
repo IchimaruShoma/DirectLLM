@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DirectLLM.Runtime;
 
 namespace DirectLLM.Tokenizer;
 
@@ -16,12 +17,15 @@ internal sealed class MuseGlimmer15ChatTemplate : MuseGlimmerChatTemplate
     public static MuseGlimmer15ChatTemplate Instance { get; } = new();
 
     public override ChatTemplateKind Kind => ChatTemplateKind.MuseGlimmer15;
-    protected override string DefaultEffort => "xhigh";
+    public override ReasoningEffort DefaultEffort => ReasoningEffort.XHigh;
 
     public override bool LooksLike(string? ggufTemplate) =>
         LooksLikeMuse(ggufTemplate) && ggufTemplate!.Contains(EffortMap, StringComparison.Ordinal);
 
-    private static int Strength(string effort) => effort switch { "low" => 8, "medium" => 32, "high" => 256, _ => 512 };
+    private static int Strength(ReasoningEffort effort) => effort switch
+    {
+        ReasoningEffort.Low => 8, ReasoningEffort.Medium => 32, ReasoningEffort.High => 256, _ => 512,
+    };
 
     protected override string Escape(string value) => value
         .Replace("<|", "< |", StringComparison.Ordinal)

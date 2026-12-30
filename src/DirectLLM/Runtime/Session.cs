@@ -814,13 +814,12 @@ public sealed partial class Session : IDisposable
 
     /// <summary>The prompt of a chat with the engine's template: the template's tags as special tokens, the message
     /// contents as plain text, each image as its tokens (<see cref="Engine.TokenizePrompt"/>).
-    /// <paramref name="reasoningEffort"/>: thinking off, or on at the default or a given effort (effort levels are
-    /// Qwen4's; the other templates only think or not).</summary>
+    /// <paramref name="reasoningEffort"/>: thinking off, or on at the default or a given effort
+    /// (<see cref="IChatTemplate.SettleEffort"/>).</summary>
     public Prompt BuildChatPrompt(IEnumerable<ChatMessage> messages, ReasoningEffort reasoningEffort = ReasoningEffort.Default)
     {
         IChatTemplate template = _engine.Template;
-        (bool thinking, string? effort) = template.Reasoning(reasoningEffort);
-        var options = new ChatTemplateOptions { EnableThinking = thinking, ReasoningEffort = effort };
+        var options = new ChatTemplateOptions { EnableThinking = reasoningEffort.Thinks(), ReasoningEffort = reasoningEffort };
         return _engine.TokenizePrompt(template.RenderSegments(messages.ToList(), options));
     }
 

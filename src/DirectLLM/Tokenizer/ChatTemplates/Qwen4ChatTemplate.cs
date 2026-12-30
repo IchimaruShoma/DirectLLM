@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DirectLLM.Runtime;
 
 namespace DirectLLM.Tokenizer;
 
@@ -18,44 +19,20 @@ internal sealed class Qwen4ChatTemplate : ChatTemplateBase
 
     public override ChatTemplateKind Kind => ChatTemplateKind.Qwen4;
     public override bool SupportsImages => true;
-    public override bool SupportsReasoningEffort => true;
+    public override IReadOnlyList<ReasoningEffort> Efforts { get; } = [ReasoningEffort.Low, ReasoningEffort.High, ReasoningEffort.XHigh];
     public override bool PreservesThinking => true;
     public override ToolCallSyntax ToolCallSyntax => ToolCallSyntax.Xml;
 
     /// <summary>Calls follow the closed think block directly.</summary>
     public override string AfterThink => "";
 
-    /// <summary>The reasoning efforts (<c>reasoning_effort</c>); thinking on defaults to high, off is off.</summary>
-    public static IReadOnlyList<string> Efforts { get; } = ["xhigh", "high", "low", "off"];
-
     public override string GenerationPrompt(ChatTemplateOptions o) =>
-        Effort(o.EnableThinking, o.ReasoningEffort) == "off" ? "<|im_start|>assistant\n<think></think>" : "<|im_start|>assistant\n<think>";
-
-    /// <summary>The effort the template settles on, raising where it raises.</summary>
-    public static string Effort(bool enableThinking, string? reasoningEffort)
-    {
-        if (reasoningEffort is not null && !Efforts.Contains(reasoningEffort))
-        {
-            throw new ArgumentException(
-                $"Unexpected reasoning effort {reasoningEffort}. Supported efforts are xhigh, high, low and off.", nameof(reasoningEffort));
-        }
-        if (enableThinking)
-        {
-            // The template's default (enable_thinking unset) behaves like true here, but also accepts "off".
-            return reasoningEffort ?? "high";
-        }
-        if (reasoningEffort is not null && reasoningEffort != "off")
-        {
-            throw new ArgumentException(
-                $"Conflicting thinking settings: enable_thinking=false with reasoning_effort={reasoningEffort}.", nameof(reasoningEffort));
-        }
-        return "off";
-    }
+        SettleEffort(o.EnableThinking, o.ReasoningEffort).Thinks() ? "<|im_start|>assistant\n<think>" : "<|im_start|>assistant\n<think></think>";
 
     protected override void Render(ChatTemplateWriter w, IReadOnlyList<ChatMessage> messages, ChatTemplateOptions o)
     {
-        string effort = Effort(o.EnableThinking, o.ReasoningEffort);
-        w.Template("<|im_start|>system\nReasoning effort is set to " + effort + ".");
+        ReasoningEffort effort = SettleEffort(o.EnableThinking, o.ReasoningEffort);
+        w.Template("<|im_start|>system\nReasoning effort is set to " + effort.Name() + ".");
         if (o.Tools is { Count: > 0 } tools)
         {
             w.Template("\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n");

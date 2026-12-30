@@ -65,10 +65,9 @@ public sealed record ChatTurn
     public ToolChoice Choice { get; init; } = new(ToolChoiceMode.Auto);
     public bool ParallelToolCalls { get; init; } = true;
 
-    /// <summary>enable_thinking and the reasoning effort's name as the client gave them (null: not set; when neither
-    /// is set, <see cref="ChatDefaults.ReasoningEffort"/> applies).</summary>
+    /// <summary>enable_thinking and the reasoning effort as the client gave them (null: not set; when neither is set, <see cref="ChatDefaults.ReasoningEffort"/> applies).</summary>
     public bool? EnableThinking { get; init; }
-    public string? ReasoningEffort { get; init; }
+    public ReasoningEffort? ReasoningEffort { get; init; }
 
     /// <summary>Keep earlier replies' reasoning in the prompt (templates that take preserve_thinking; null: true).</summary>
     public bool? PreserveThinking { get; init; }

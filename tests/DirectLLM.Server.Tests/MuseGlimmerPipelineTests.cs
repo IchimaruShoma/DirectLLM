@@ -36,13 +36,15 @@ public class MuseGlimmerPipelineTests
         return (await ChatRunner.RunAsync(generator, Build(turn), _ => ValueTask.CompletedTask, CancellationToken.None), generator);
     }
 
+    private static JsonElement Body(string json) => JsonDocument.Parse(json).RootElement;
+
     private static string CallText(ChatReply r) => string.Join(" ", r.ToolCalls.Select(c => c.Name + c.Arguments));
 
     [Fact]
     public async Task ReasoningAnswerAndHistory()
     {
         const string Text = " to=self<|message|>Hm.\n<|eom|><|start|>assistant to=user<|message|> Mild. ";
-        var turn = new ChatTurn { Messages = [Question], ReasoningEffort = "medium" };
+        var turn = new ChatTurn { Messages = [Question], ReasoningEffort = ReasoningEffort.Medium };
         (ChatReply reply, ScriptedGenerator generator) = await Run(turn, Text);
         Assert.Equal(("Hm.\n", " Mild. ", "stop"), (reply.Reasoning, reply.Content, reply.FinishReason));
         string prompt = generator.Calls.Single().PromptText;
@@ -280,7 +282,6 @@ public class MuseGlimmerPipelineTests
     public void EachApiPassesTheResponseSchemaOn()
     {
         const string Schema = """{"type": "object", "properties": {"n": {"type": "integer"}}}""";
-        static JsonElement Body(string json) => JsonDocument.Parse(json).RootElement;
         ChatTurn Chat(string format) => OpenAiRequest.ReadChat(Body($$"""{"messages": [{"role": "user", "content": "q"}], {{format}}}"""), ImageInput.DataOnly).Turn;
         ChatTurn[] turns =
         [
@@ -294,11 +295,32 @@ public class MuseGlimmerPipelineTests
         Assert.Null(Chat("""  "response_format": {"type": "json_object"}  """).ResponseSchema);
     }
 
-    [Fact]
-    public void TheResponsesApiPassesMediumOn()
+    [Theory]
+    [InlineData("medium", 32)]
+    [InlineData("minimal", 8)]
+    [InlineData("High", 256)]
+    [InlineData("none", 8)]
+    public void BothOpenAiApisTakeEveryEffort(string effort, int strength)
     {
-        ChatTurn turn = ResponsesRequest.Parse(JsonDocument.Parse("""{"input": "q", "reasoning": {"effort": "medium"}}""").RootElement, new ResponseStore(1)).Chat.Turn;
-        Assert.Contains("Reasoning strength: 32.", Engine.Tokenizer.Decode(Build(turn).Prompt));
+        ChatTurn[] turns =
+        [
+            OpenAiRequest.ReadChat(Body($$"""{"messages": [{"role": "user", "content": "q"}], "reasoning_effort": "{{effort}}"}"""), ImageInput.DataOnly).Turn,
+            ResponsesRequest.Parse(Body($$"""{"input": "q", "reasoning": {"effort": "{{effort}}"} }"""), new ResponseStore(1)).Chat.Turn,
+        ];
+        Assert.All(turns, turn => Assert.Contains($"Reasoning strength: {strength}.", Engine.Tokenizer.Decode(Build(turn).Prompt)));
+        Assert.All(turns, turn => Assert.Equal(effort != "none", Build(turn).Thinking));
+    }
+
+    [Theory]
+    [InlineData(1024, 8)]
+    [InlineData(5000, 32)]
+    [InlineData(8192, 256)]
+    [InlineData(16384, 512)]
+    public void TheMessagesApisBudgetIsALevel(int budget, int strength)
+    {
+        ChatTurn turn = MessagesRequest.Parse(Body(
+            $$"""{"max_tokens": 9, "messages": [{"role": "user", "content": "q"}], "thinking": {"type": "enabled", "budget_tokens": {{budget}}} }""")).Turn;
+        Assert.Contains($"Reasoning strength: {strength}.", Engine.Tokenizer.Decode(Build(turn).Prompt));
     }
 
     [Fact]

@@ -44,46 +44,20 @@ internal abstract class MuseGlimmerChatTemplate : ChatTemplateBase
     public override ToolCallSyntax ToolCallSyntax => ToolCallSyntax.Atem;
     public override IReadOnlyList<string> ToolCallTags => [];
     public override IReadOnlyList<string> StopTags { get; } = ["<|eot|>"];
-    public override bool SupportsReasoningEffort => true;
+    public override IReadOnlyList<ReasoningEffort> Efforts { get; } =
+        [ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High, ReasoningEffort.XHigh];
 
     /// <summary>A call after the reasoning is a message of its own.</summary>
     public override string AfterThink => AssistantOpen;
 
-    /// <summary>The reasoning efforts, and off (see the class).</summary>
-    public static IReadOnlyList<string> Efforts { get; } = ["xhigh", "high", "medium", "low", "off"];
-
-    /// <summary>The template's effort when a request sets none.</summary>
-    protected abstract string DefaultEffort { get; }
-
-    protected override string? Level(string? effort) => effort;
-
-    public override string SettleEffort(bool enableThinking, string? reasoningEffort)
-    {
-        if (reasoningEffort is not null && !Efforts.Contains(reasoningEffort))
-        {
-            throw new ArgumentException(
-                $"Unexpected reasoning effort {reasoningEffort}. Supported efforts are xhigh, high, medium, low and off.", nameof(reasoningEffort));
-        }
-        if (enableThinking)
-        {
-            return reasoningEffort ?? DefaultEffort;
-        }
-        if (reasoningEffort is not null and not "off")
-        {
-            throw new ArgumentException(
-                $"Conflicting thinking settings: enable_thinking=false with reasoning_effort={reasoningEffort}.", nameof(reasoningEffort));
-        }
-        return "off";
-    }
-
     /// <summary>The effort the system turn states: off is written as low.</summary>
-    protected string StatedEffort(ChatTemplateOptions o) =>
-        SettleEffort(o.EnableThinking, o.ReasoningEffort) is var effort && effort == "off" ? "low" : effort;
+    protected ReasoningEffort StatedEffort(ChatTemplateOptions o) =>
+        SettleEffort(o.EnableThinking, o.ReasoningEffort) is var effort && effort.Thinks() ? effort : ReasoningEffort.Low;
 
     /// <summary>Opens the reply's first message. With reasoning off and no tools it also addresses it to the user; with
     /// tools the model must stay free to address one.</summary>
     public override string GenerationPrompt(ChatTemplateOptions o) =>
-        SettleEffort(o.EnableThinking, o.ReasoningEffort) == "off" && o.Tools is not { Count: > 0 }
+        !SettleEffort(o.EnableThinking, o.ReasoningEffort).Thinks() && o.Tools is not { Count: > 0 }
             ? AssistantOpen + " to=user<|message|>"
             : AssistantOpen;
 

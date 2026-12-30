@@ -55,8 +55,7 @@ internal static class OpenAiRequest
         {
             thinkingSet = t2;
         }
-        // The reasoning effort (off, low, medium, high or xhigh), top level or in chat_template_kwargs, for every family:
-        // Qwen4's template takes the level, Qwen3 and Qwen3.5 only think or not. enable_thinking is the older switch.
+        // The reasoning effort, top level or in chat_template_kwargs; enable_thinking is the older switch.
         string? effort = GetString(body, "reasoning_effort");
         if (kwargs is { } k2 && GetString(k2, "reasoning_effort") is string e2)
         {
@@ -76,7 +75,7 @@ internal static class OpenAiRequest
                 Choice = choice,
                 ParallelToolCalls = GetBool(body, "parallel_tool_calls") ?? true,
                 EnableThinking = thinkingSet,
-                ReasoningEffort = effort,
+                ReasoningEffort = ParseEffort(effort, "reasoning_effort"),
                 PreserveThinking = preserveThinking,
                 ResponseSchema = ParseResponseFormat(body).Schema,
                 Knobs = ReadKnobs(body),
@@ -85,6 +84,12 @@ internal static class OpenAiRequest
             IncludeUsage = ReadIncludeUsage(body),
         };
     }
+
+    /// <summary>The effort <paramref name="field"/> names (<see cref="ReasoningEfforts.TryParse"/>), null when not set.</summary>
+    internal static ReasoningEffort? ParseEffort(string? name, string field) =>
+        name is null ? null
+        : ReasoningEfforts.TryParse(name, out ReasoningEffort effort) ? effort
+        : throw ApiException.BadRequest($"'{field}' must be off (or none), minimal, low, medium, high or xhigh", field);
 
     /// <summary>A generation request from a chat in any of the APIs (<see cref="ChatTurnBuilder.Build"/> with the server's
     /// defaults); its problems are 400s naming the API's fields.</summary>

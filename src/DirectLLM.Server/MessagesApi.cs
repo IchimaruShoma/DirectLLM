@@ -39,7 +39,7 @@ internal static class MessagesRequest
 
         List<JsonNode> tools = Tools(body);
         (ToolChoice choice, bool parallel) = Choice(body);
-        (bool? thinking, string? effort) = Thinking(body);
+        (bool? thinking, ReasoningEffort? effort) = Thinking(body);
         OutputFormat answer = default;
         if (body.TryGetProperty("output_format", out JsonElement of) && of.ValueKind == JsonValueKind.Object)
         {
@@ -339,11 +339,11 @@ internal static class MessagesRequest
         return (choice, parallel);
     }
 
-    /// <summary><c>thinking</c>: enabled (with budget_tokens: under 4096 low, under 16384 high, else xhigh; only Qwen4
-    /// has levels), disabled or absent (off, as on Anthropic's API), adaptive (the server's default). Claude Code
+    /// <summary><c>thinking</c>: enabled (with budget_tokens: under 4096 low, under 8192 medium, under
+    /// 16384 high, else xhigh), disabled or absent (off, as on Anthropic's API), adaptive (the server's default). Claude Code
     /// sends <c>adaptive</c> on its main requests and nothing on its background ones (the session title, the auto-mode
     /// classifier), which a thinking model would otherwise think about for thousands of tokens.</summary>
-    private static (bool? Thinking, string? Effort) Thinking(JsonElement body)
+    private static (bool? Thinking, ReasoningEffort? Effort) Thinking(JsonElement body)
     {
         if (!body.TryGetProperty("thinking", out JsonElement t) || t.ValueKind == JsonValueKind.Null)
         {
@@ -361,7 +361,14 @@ internal static class MessagesRequest
                 return (null, null);
             case "enabled":
                 int? budget = GetInt(t, "budget_tokens");
-                return (true, budget switch { null => null, < 4096 => "low", < 16384 => "high", _ => "xhigh" });
+                return (true, budget switch
+                {
+                    null => null,
+                    < 4096 => ReasoningEffort.Low,
+                    < 8192 => ReasoningEffort.Medium,
+                    < 16384 => ReasoningEffort.High,
+                    _ => ReasoningEffort.XHigh,
+                });
             default:
                 throw ApiException.BadRequest("'thinking.type' must be enabled, disabled or adaptive", "thinking");
         }

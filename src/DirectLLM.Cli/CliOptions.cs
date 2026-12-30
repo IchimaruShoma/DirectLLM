@@ -119,7 +119,9 @@ internal static class CliOptions
 
     static CliOptions()
     {
-        ReasoningEffort.AcceptOnlyFromAmong([.. ReasoningEfforts.Names]);
+        ReasoningEffort.HelpName = string.Join("|", ReasoningEfforts.Names);
+        ReasoningEffort.CompletionSources.Add([.. ReasoningEfforts.Names]);
+        Check(ReasoningEffort, v => LoadSettings.Default with { ReasoningEffort = v }, nameof(LoadSettings.ReasoningEffort));
         HotExperts.AcceptOnlyFromAmong("on", "off");
         Check(Threads, v => LoadSettings.Default with { Threads = v }, nameof(LoadSettings.Threads));
         Check(SpeculativeDepth,v => LoadSettings.Default with { SpeculativeDepth = v }, nameof(LoadSettings.SpeculativeDepth));

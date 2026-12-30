@@ -58,10 +58,11 @@ internal static class ChatTurnBuilder
             // Refused before tokenizing: the count is an estimate (4 bytes a token), and above the context.
             throw TooLong(engine.ContextSize, (int)Math.Clamp(bytes / 4, engine.ContextSize + 1L, int.MaxValue), names.Messages);
         }
-        (bool thinking, string settled) = Reasoning(turn, template, defaults, names);
+        ReasoningEffort effort = Effort(turn, template, defaults, names);
+        bool thinking = effort.Thinks();
         var templateOptions = new ChatTemplateOptions
         {
-            EnableThinking = thinking, ReasoningEffort = template.SupportsReasoningEffort ? settled : null, Tools = tools,
+            EnableThinking = thinking, ReasoningEffort = effort, Tools = tools,
             // Only templates that take preserve_thinking read it (default true).
             PreserveThinking = !template.PreservesThinking || (turn.PreserveThinking ?? true),
             ResponseSchema = turn.ResponseSchema,
@@ -85,21 +86,14 @@ internal static class ChatTurnBuilder
         };
     }
 
-    /// <summary>The turn's thinking and the effort the template settles on: the turn's enable_thinking and effort,
-    /// else the host's default effort, by the template's rules (<see cref="IChatTemplate.SettleEffort"/>: an effort the
-    /// family does not take, or enable_thinking false with an effort other than off, is an error).</summary>
-    private static (bool Thinking, string Settled) Reasoning(ChatTurn turn, IChatTemplate template, ChatDefaults defaults, ChatFieldNames names)
+    /// <summary>The effort the turn settles on (<see cref="IChatTemplate.SettleEffort"/>): by its enable_thinking and
+    /// effort, else by the host's default effort.</summary>
+    private static ReasoningEffort Effort(ChatTurn turn, IChatTemplate template, ChatDefaults defaults, ChatFieldNames names)
     {
-        string? effort = turn.ReasoningEffort;
-        bool? thinkingSet = turn.EnableThinking;
-        if (effort is null && thinkingSet is null)
-        {
-            effort = defaults.ReasoningEffort.Name();
-        }
+        ReasoningEffort effort = turn.ReasoningEffort ?? (turn.EnableThinking is null ? defaults.ReasoningEffort : ReasoningEffort.Default);
         try
         {
-            string settled = template.SettleEffort(thinkingSet ?? true, effort);
-            return (settled != "off", settled);
+            return template.SettleEffort(turn.EnableThinking ?? true, effort);
         }
         catch (ArgumentException e)
         {

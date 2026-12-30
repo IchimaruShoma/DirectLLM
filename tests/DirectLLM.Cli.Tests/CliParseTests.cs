@@ -242,6 +242,7 @@ public class CliParseTests
 
         DirectLlmServerOptions none = ServeCommand.ToServerOptions(Parse("serve -m model.gguf"));
         Assert.Equal(ReasoningEffort.Default, none.ReasoningEffort);
+        Assert.Equal(ReasoningEffort.Off, CliOptions.Effort(Parse("run -m model.gguf --reasoning-effort None")));
         Assert.Equal(new SamplingOverrides(), none.Sampling);
     }
 

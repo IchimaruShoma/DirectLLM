@@ -92,16 +92,6 @@ internal sealed record ResponsesRequest
     /// name the namespace.</summary>
     public IReadOnlyDictionary<string, string> Namespaces { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>OpenAI's reasoning efforts mapped to the server's levels.</summary>
-    private static string? Effort(string? effort) => effort switch
-    {
-        null => null,
-        "none" => "off",
-        "minimal" or "low" => "low",
-        "medium" or "high" or "xhigh" => effort,
-        _ => throw ApiException.BadRequest("'reasoning.effort' must be none, minimal, low, medium, high or xhigh", "reasoning.effort"),
-    };
-
     /// <param name="vision">The model reads images: the images of tool outputs go to it (else each is a placeholder).</param>
     public static ResponsesRequest Parse(JsonElement body, ResponseStore store, ImageInput? images = null, bool vision = false)
     {
@@ -136,11 +126,11 @@ internal sealed record ResponsesRequest
 
         (List<JsonNode> tools, JsonNode? toolsEcho, HashSet<string> custom, Dictionary<string, string> namespaces) = Tools(body);
         ToolChoice choice = Choice(body);
-        string? effort = null;
+        ReasoningEffort? effort = null;
         bool summary = false;
         if (body.TryGetProperty("reasoning", out JsonElement reasoning) && reasoning.ValueKind == JsonValueKind.Object)
         {
-            effort = Effort(GetString(reasoning, "effort"));
+            effort = ParseEffort(GetString(reasoning, "effort"), "reasoning.effort");
             summary = GetString(reasoning, "summary") is "auto" or "concise" or "detailed";
         }
         OutputFormat answer = default;

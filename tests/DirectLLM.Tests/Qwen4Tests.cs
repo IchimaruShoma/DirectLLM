@@ -31,19 +31,17 @@ public class Qwen4TemplateTests
         Assert.Equal("<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n<|im_start|>user\nq<|im_end|>\n<|im_start|>assistant\n<think></think>",
             ChatTemplate.Render(q, enableThinking: false, kind: Kind));
         Assert.Equal("<|im_start|>system\nReasoning effort is set to low.<|im_end|>\n<|im_start|>user\nq<|im_end|>\n<|im_start|>assistant\n<think>",
-            ChatTemplate.Render(q, kind: Kind, reasoningEffort: "low"));
-        Assert.Equal("off", ChatTemplate.Qwen4Effort(true, "off"));
-        Assert.Equal("<|im_start|>assistant\n<think></think>", ChatTemplate.GenerationPrompt(true, Kind, "off"));
+            ChatTemplate.Render(q, kind: Kind, reasoningEffort: ReasoningEffort.Low));
+        Assert.EndsWith("<think></think>", ChatTemplate.Render(q, kind: Kind, reasoningEffort: ReasoningEffort.Off));
+        Assert.Equal("<|im_start|>assistant\n<think></think>", ChatTemplate.GenerationPrompt(true, Kind, ReasoningEffort.Off));
     }
 
     [Fact]
-    public void BadEffortsThrowLikeTheTemplate()
+    public void ConflictingEffortsThrowLikeTheTemplate()
     {
         ChatMessage[] q = [ChatMessage.User("q")];
-        var e = Assert.Throws<ArgumentException>(() => ChatTemplate.Render(q, enableThinking: false, kind: Kind, reasoningEffort: "high"));
+        var e = Assert.Throws<ArgumentException>(() => ChatTemplate.Render(q, enableThinking: false, kind: Kind, reasoningEffort: ReasoningEffort.High));
         Assert.StartsWith("Conflicting thinking settings: enable_thinking=false with reasoning_effort=high.", e.Message);
-        e = Assert.Throws<ArgumentException>(() => ChatTemplate.Render(q, kind: Kind, reasoningEffort: "medium"));
-        Assert.StartsWith("Unexpected reasoning effort medium. Supported efforts are xhigh, high, low and off.", e.Message);
     }
 
     /// <summary>Compact think blocks kept in every turn, untrimmed system/user content, the tool turn, developer as

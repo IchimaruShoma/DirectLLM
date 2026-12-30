@@ -44,12 +44,12 @@ public class ChatPipelineTests
         Assert.Equal("max_output_tokens", e.Field);
         Assert.Equal("'max_output_tokens' must be at least 1", e.Message);
         e = Assert.Throws<ChatTurnException>(() => ChatTurnBuilder.Build(
-            new ChatTurn { Messages = Hi, ReasoningEffort = "extreme" }, Engine, names: names));
+            new ChatTurn { Messages = Hi, EnableThinking = false, ReasoningEffort = ReasoningEffort.Low }, Engine, names: names));
         Assert.Equal("reasoning.effort", e.Field);
         // Every family takes every level of the APIs; Qwen4's own has no medium.
         IChatTemplate qwen4 = ChatTemplate.For(ChatTemplateKind.Qwen4);
         Assert.Contains("Reasoning effort is set to high.", Engine.Tokenizer.Decode(
-            ChatTurnBuilder.Build(new ChatTurn { Messages = Hi, ReasoningEffort = "medium" }, Engine, template: qwen4).Prompt));
+            ChatTurnBuilder.Build(new ChatTurn { Messages = Hi, ReasoningEffort = ReasoningEffort.Medium }, Engine, template: qwen4).Prompt));
         e = Assert.Throws<ChatTurnException>(() => ChatTurnBuilder.Build(
             new ChatTurn { Messages = [ChatMessage.User(new string('x', TinyModel.Context))] }, Engine));
         Assert.Equal("context_length_exceeded", e.Code);

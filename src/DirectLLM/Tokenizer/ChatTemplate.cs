@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DirectLLM.Runtime;
 using DirectLLM.Vision;
 
 namespace DirectLLM.Tokenizer;
@@ -102,9 +103,9 @@ internal sealed record ChatTemplateOptions
     public bool AddGenerationPrompt { get; init; } = true;
     public bool EnableThinking { get; init; } = true;
 
-    /// <summary>Templates with <see cref="IChatTemplate.SupportsReasoningEffort"/> only: one of the efforts
-    /// <see cref="IChatTemplate.SettleEffort"/> takes, null for the default of <see cref="EnableThinking"/>.</summary>
-    public string? ReasoningEffort { get; init; }
+    /// <summary>Templates with <see cref="IChatTemplate.Efforts"/> only: how much to think
+    /// (<see cref="IChatTemplate.SettleEffort"/>).</summary>
+    public ReasoningEffort ReasoningEffort { get; init; }
 
     /// <summary>Tool definitions as the request gives them (OpenAI's <c>{"type": "function", "function": {...}}</c>);
     /// null or empty renders none.</summary>
@@ -180,18 +181,11 @@ internal static class ChatTemplate
     public static bool OpensThinkBlock(string? template) =>
         template?.Contains("enable_thinking is defined and enable_thinking is true", StringComparison.Ordinal) == true;
 
-    /// <summary>The Qwen4 reasoning efforts (<see cref="Qwen4ChatTemplate.Efforts"/>).</summary>
-    public static IReadOnlyList<string> Qwen4Efforts => Qwen4ChatTemplate.Efforts;
-
-    /// <summary>The effort the Qwen4 template settles on, raising where it raises (<see cref="Qwen4ChatTemplate.Effort"/>).</summary>
-    public static string Qwen4Effort(bool enableThinking, string? reasoningEffort) => Qwen4ChatTemplate.Effort(enableThinking, reasoningEffort);
-
     /// <summary>Renders <paramref name="messages"/> with the template <paramref name="kind"/>.
-    /// <paramref name="reasoningEffort"/> (Qwen4 only): one of <see cref="Qwen4Efforts"/>, null for the default of
-    /// <paramref name="enableThinking"/>; a conflicting combination throws <see cref="ArgumentException"/> as the
-    /// template raises.</summary>
+    /// A <paramref name="reasoningEffort"/> in conflict with <paramref name="enableThinking"/> throws
+    /// <see cref="ArgumentException"/> (<see cref="IChatTemplate.SettleEffort"/>).</summary>
     public static string Render(IEnumerable<ChatMessage> messages, bool addGenerationPrompt = true, bool enableThinking = true,
-        ChatTemplateKind kind = ChatTemplateKind.Qwen3, string? reasoningEffort = null) =>
+        ChatTemplateKind kind = ChatTemplateKind.Qwen3, ReasoningEffort reasoningEffort = ReasoningEffort.Default) =>
         Render(messages.ToList(), new ChatTemplateOptions
         {
             Kind = kind, AddGenerationPrompt = addGenerationPrompt, EnableThinking = enableThinking, ReasoningEffort = reasoningEffort,
@@ -206,7 +200,7 @@ internal static class ChatTemplate
         For(options.Kind).RenderSegments(messages, options);
 
     /// <summary><see cref="IChatTemplate.GenerationPrompt"/> of the template <paramref name="kind"/>.</summary>
-    public static string GenerationPrompt(bool enableThinking, ChatTemplateKind kind, string? reasoningEffort = null) =>
+    public static string GenerationPrompt(bool enableThinking, ChatTemplateKind kind, ReasoningEffort reasoningEffort = ReasoningEffort.Default) =>
         For(kind).GenerationPrompt(new ChatTemplateOptions { Kind = kind, EnableThinking = enableThinking, ReasoningEffort = reasoningEffort });
 
     /// <summary>Replaces each image marker in the text segments by the image's tags, as the templates render an

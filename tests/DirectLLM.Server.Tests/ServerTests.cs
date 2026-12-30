@@ -16,7 +16,7 @@ public class ServerTests
 {
     /// <summary>The chat pipeline's prompt encoding (<see cref="ChatTurnBuilder.Encode(IReadOnlyList{DirectLLM.Tokenizer.ChatMessage}, DirectLLM.Tokenizer.ChatTemplateOptions, DirectLLM.Tokenizer.BpeTokenizer, out string)"/>).</summary>
     private static List<int> EncodeChat(IReadOnlyList<DirectLLM.Tokenizer.ChatMessage> messages, bool thinking, DirectLLM.Tokenizer.BpeTokenizer tok,
-        out string generationPrompt, DirectLLM.Tokenizer.ChatTemplateKind kind = DirectLLM.Tokenizer.ChatTemplateKind.Qwen3, string? effort = null) =>
+        out string generationPrompt, DirectLLM.Tokenizer.ChatTemplateKind kind = DirectLLM.Tokenizer.ChatTemplateKind.Qwen3, ReasoningEffort effort = ReasoningEffort.Default) =>
         ChatTurnBuilder.Encode(messages, new DirectLLM.Tokenizer.ChatTemplateOptions { Kind = kind, EnableThinking = thinking, ReasoningEffort = effort },
             tok, out generationPrompt);
 
@@ -502,7 +502,7 @@ public class ServerTests
         {
             new("user", "What is 2 + 2?"), new("assistant", "4", "add them"), new("user", "And 3 + 3?"),
         };
-        foreach ((bool thinking, string? effort) in new[] { (true, (string?)null), (true, "low"), (false, null) })
+        foreach ((bool thinking, ReasoningEffort effort) in new[] { (true, ReasoningEffort.Default), (true, ReasoningEffort.Low), (false, ReasoningEffort.Default) })
         {
             string rendered = DirectLLM.Tokenizer.ChatTemplate.Render(msgs, true, thinking, kind, effort);
             Assert.Equal(tok.Encode(rendered, parseSpecial: true),

@@ -73,7 +73,8 @@ public class ServeDefaultsTests
         ApiException conflict = Assert.Throws<ApiException>(() => Chat(options, """ "enable_thinking": false, "reasoning_effort": "high" """));
         Assert.Equal(400, conflict.Status);
         Assert.Equal("reasoning_effort", conflict.Param);
-        Assert.Equal(400, Assert.Throws<ApiException>(() => Chat(options, """ "reasoning_effort": "extreme" """)).Status);
+        ApiException unknown = Assert.Throws<ApiException>(() => Chat(options, """ "reasoning_effort": "extreme" """));
+        Assert.Equal((400, "reasoning_effort"), (unknown.Status, unknown.Param));
     }
 
     [Fact]

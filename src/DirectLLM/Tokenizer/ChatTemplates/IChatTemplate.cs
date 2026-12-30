@@ -21,9 +21,12 @@ internal interface IChatTemplate
     /// <summary>True if the template has a thinking mode: a think block the generation prompt opens or closes.</summary>
     bool Thinks { get; }
 
-    /// <summary>True if the template takes a reasoning effort (<see cref="ChatTemplateOptions.ReasoningEffort"/>), not
-    /// only thinking on or off.</summary>
-    bool SupportsReasoningEffort { get; }
+    /// <summary>The levels of thinking the template takes, lowest first, without off; empty if it only thinks or
+    /// not.</summary>
+    IReadOnlyList<ReasoningEffort> Efforts { get; }
+
+    /// <summary>The level <see cref="ReasoningEffort.Default"/> stands for.</summary>
+    ReasoningEffort DefaultEffort { get; }
 
     /// <summary>True if the template takes preserve_thinking (<see cref="ChatTemplateOptions.PreserveThinking"/>).</summary>
     bool PreservesThinking { get; }
@@ -31,14 +34,10 @@ internal interface IChatTemplate
     /// <summary>How a reply separates its reasoning, answer and calls.</summary>
     ReplyFraming ReplyFraming { get; }
 
-    /// <summary>The template options for <paramref name="effort"/>: thinking on or off, and the effort name where the
-    /// template takes one.</summary>
-    (bool EnableThinking, string? TemplateEffort) Reasoning(ReasoningEffort effort);
-
-    /// <summary>The effort a request settles on ("off" for no thinking): <paramref name="reasoningEffort"/>, or the
-    /// default for <paramref name="enableThinking"/> when null. An effort the family does not take, or one that
-    /// contradicts <paramref name="enableThinking"/>, throws <see cref="ArgumentException"/>.</summary>
-    string SettleEffort(bool enableThinking, string? reasoningEffort);
+    /// <summary>The effort a request settles on, never <see cref="ReasoningEffort.Default"/>: off when
+    /// <paramref name="enableThinking"/> is false (with another <paramref name="effort"/> that throws
+    /// <see cref="ArgumentException"/>), else <paramref name="effort"/>, raised to the next of <see cref="Efforts"/>.</summary>
+    ReasoningEffort SettleEffort(bool enableThinking, ReasoningEffort effort);
 
     /// <summary>The rendered conversation as text and tags (<see cref="ChatSegment"/>); throws
     /// <see cref="ArgumentException"/> where the template raises, <see cref="NotSupportedException"/> for images the

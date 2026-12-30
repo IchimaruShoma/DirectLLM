@@ -42,14 +42,34 @@ public class ChatTemplateFormatTests
         Assert.Equal(tag is null ? [new ChatSegment(text, false)] : [new ChatSegment(tag, true), new ChatSegment(text, false)], segments);
     }
 
+    [Theory]
+    [InlineData("off", ReasoningEffort.Off)]
+    [InlineData("none", ReasoningEffort.Off)]
+    [InlineData("minimal", ReasoningEffort.Low)]
+    [InlineData("low", ReasoningEffort.Low)]
+    [InlineData("medium", ReasoningEffort.Medium)]
+    [InlineData(" High ", ReasoningEffort.High)]
+    [InlineData("XHIGH", ReasoningEffort.XHigh)]
+    [InlineData("default", null)]
+    [InlineData("", null)]
+    public void EffortNames(string name, ReasoningEffort? expected) =>
+        Assert.Equal(expected, ReasoningEfforts.TryParse(name, out ReasoningEffort effort) ? effort : null);
+
     [Fact]
-    public void ReasoningMapsToTheTemplatesOptions()
+    public void EffortsSettleOnTheTemplatesLevels()
     {
-        Assert.Equal((true, "low"), ChatTemplate.For(ChatTemplateKind.Qwen4).Reasoning(ReasoningEffort.Low));
-        Assert.Equal((false, "off"), ChatTemplate.For(ChatTemplateKind.Qwen4).Reasoning(ReasoningEffort.Off));
-        Assert.Equal((true, null), ChatTemplate.For(ChatTemplateKind.Qwen4).Reasoning(ReasoningEffort.Default));
-        Assert.Equal((true, null), ChatTemplate.For(ChatTemplateKind.Qwen35).Reasoning(ReasoningEffort.XHigh));
-        Assert.Equal((false, null), ChatTemplate.For(ChatTemplateKind.Qwen3).Reasoning(ReasoningEffort.Off));
+        foreach (IChatTemplate t in ChatTemplate.All)
+        {
+            Assert.Equal(t.DefaultEffort, t.SettleEffort(true, ReasoningEffort.Default));
+            Assert.Equal(ReasoningEffort.Off, t.SettleEffort(true, ReasoningEffort.Off));
+            Assert.Equal(ReasoningEffort.Off, t.SettleEffort(false, ReasoningEffort.Off));
+            Assert.Equal(ReasoningEffort.Off, t.SettleEffort(false, ReasoningEffort.Default));
+            Assert.Throws<ArgumentException>(() => t.SettleEffort(false, ReasoningEffort.Low));
+            Assert.All(t.Efforts, e => Assert.Equal(e, t.SettleEffort(true, e)));
+            Assert.Equal(t.Efforts.Order(), t.Efforts);
+        }
+        Assert.Equal(ReasoningEffort.High, ChatTemplate.For(ChatTemplateKind.Qwen4).SettleEffort(true, ReasoningEffort.Medium));
+        Assert.Equal(ReasoningEffort.High, ChatTemplate.For(ChatTemplateKind.Qwen4).DefaultEffort);
         Assert.False(ChatTemplate.For(ChatTemplateKind.Llama3).Thinks);
         Assert.True(ChatTemplate.For(ChatTemplateKind.Granite).Thinks);
     }
@@ -64,10 +84,9 @@ public class ChatTemplateFormatTests
         IChatTemplate muse = ChatTemplate.For((ChatTemplateKind)kindArg);
         string Render(ReasoningEffort effort, bool tools = false)
         {
-            (bool thinking, string? name) = muse.Reasoning(effort);
             var options = new ChatTemplateOptions
             {
-                EnableThinking = thinking, ReasoningEffort = name,
+                ReasoningEffort = effort,
                 Tools = tools ? [System.Text.Json.Nodes.JsonNode.Parse("""{"type": "function", "function": {"name": "f"}}""")!] : null,
             };
             string text = string.Concat(muse.RenderSegments([ChatMessage.User("q")], options).Select(s => s.Text));
@@ -87,16 +106,6 @@ public class ChatTemplateFormatTests
         Assert.EndsWith("<|start|>assistant to=user<|message|>", Render(ReasoningEffort.Off));
         Assert.Contains($"Reasoning strength: {low}.", Render(ReasoningEffort.Off, tools: true));
         Assert.EndsWith("<|eot|><|start|>assistant", Render(ReasoningEffort.Off, tools: true));
-
-        Assert.Equal("off", muse.SettleEffort(false, null));
-        Assert.Throws<ArgumentException>(() => muse.SettleEffort(false, "low"));
-        Assert.StartsWith("Unexpected reasoning effort max.", Assert.Throws<ArgumentException>(() => muse.SettleEffort(true, "max")).Message);
-        // The other families take medium as high.
-        foreach (IChatTemplate other in ChatTemplate.All.Where(t => t is not MuseGlimmerChatTemplate))
-        {
-            Assert.Equal("high", other.SettleEffort(true, "medium"));
-            Assert.Equal((true, other.SupportsReasoningEffort ? "high" : null), other.Reasoning(ReasoningEffort.Medium));
-        }
     }
 
     [Fact]

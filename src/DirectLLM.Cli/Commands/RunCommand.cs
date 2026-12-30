@@ -550,17 +550,16 @@ internal static class RunCommand
 
         private void SetEffort(string arg)
         {
-            string a = arg.Trim().ToLowerInvariant();
-            try
+            string word = arg.Trim().ToLowerInvariant();
+            if (word is "on" or "default")
             {
-                _effort = a switch
-                {
-                    "on" => _lastThinkingEffort,
-                    "default" => ReasoningEffort.Default,
-                    _ => ReasoningEfforts.Parse(a),
-                };
+                _effort = word == "on" ? _lastThinkingEffort : ReasoningEffort.Default;
             }
-            catch (ArgumentException)
+            else if (ReasoningEfforts.TryParse(arg, out ReasoningEffort effort))
+            {
+                _effort = effort;
+            }
+            else
             {
                 _renderer.Error($"Unexpected reasoning '{arg}': expected on, off, low, medium, high, xhigh or default.");
                 return;
@@ -570,7 +569,7 @@ internal static class RunCommand
                 _lastThinkingEffort = _effort;
             }
             string levels = !_engine.Template.Thinks ? "; this model does not think"
-                : _engine.Template.SupportsReasoningEffort || _effort is ReasoningEffort.Off or ReasoningEffort.Default ? ""
+                : _engine.Template.Efforts.Count > 0 || _effort is ReasoningEffort.Off or ReasoningEffort.Default ? ""
                 : "; this model only thinks or not";
             _renderer.Note($"(reasoning: {EffortName(_effort)}{levels})");
         }
