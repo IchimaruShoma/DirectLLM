@@ -662,6 +662,11 @@ public sealed partial class Engine : IDisposable
                 if (model is not null)
                 {
                     _build = _build.WithPlan(plan);
+                    if (model.Hardware?.BudgetShare is { } share)
+                    {
+                        // The key's, or the smaller one a demoted load ended with: later builds do not try the larger again.
+                        _build = _build with { Debug = _build.Debug with { VramBudgetShare = share } };
+                    }
                     placement = plan.GpuLayers > 0 ? plan : null;
                     _plannedPrefixCache ??= plan.PrefixCacheBytes;
                 }

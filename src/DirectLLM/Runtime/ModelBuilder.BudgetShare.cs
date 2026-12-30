@@ -17,9 +17,18 @@ internal static partial class ModelBuilder
     internal static void CheckPlacedInVram(PlanReport report, Options options, MemorySnapshot loaded)
     {
         HardwareInfo hw = report.Hardware;
+        if (hw.EffectiveBudgetShare <= PlacementSolver.BudgetFraction)
+        {
+            return;
+        }
+        if (loaded.KmtDemotedCritical is not { } now)
+        {
+            options.Log?.Invoke($"GPU: the plan may fill {hw.EffectiveBudgetShare * 100:F0}% of the VRAM budget, and whether " +
+                                "Windows moved part of the model to system memory could not be read");
+            return;
+        }
         ulong before = hw.DemotedCritical ?? 0;
-        if (hw.EffectiveBudgetShare <= PlacementSolver.BudgetFraction ||
-            loaded.KmtDemotedCritical is not { } now || now < before + DemotedAtLoadBytes)
+        if (now < before + DemotedAtLoadBytes)
         {
             return;
         }

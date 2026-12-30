@@ -100,7 +100,9 @@ public class MemoryGovernorPlannerTests(ITestOutputHelper output)
         Assert.Contains("64 MiB", e.Message);
 
         ModelBuilder.CheckPlacedInVram(report, options, Demoted(31));
-        ModelBuilder.CheckPlacedInVram(report, options, Demoted(null));
+        var log = new List<string>();
+        ModelBuilder.CheckPlacedInVram(report, options with { Log = log.Add }, Demoted(null));
+        Assert.Contains("could not be read", Assert.Single(log));
         ModelBuilder.CheckPlacedInVram(new PlanReport(inv, tight with { DemotedCritical = 64 * MiB }, o), options, Demoted(64));
         ModelBuilder.CheckPlacedInVram(new PlanReport(inv, tight with { BudgetShare = 0.92 }, o), options, Demoted(64));
         ModelBuilder.CheckPlacedInVram(new PlanReport(inv, roomy, o), options, Demoted(64));

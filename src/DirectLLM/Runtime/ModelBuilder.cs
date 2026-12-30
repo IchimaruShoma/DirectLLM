@@ -27,8 +27,8 @@ internal static partial class ModelBuilder
     /// An allocation that fails for lack of video memory while building (another program took memory after the
     /// probe, or the free figure was stale) is a size hint, not a fatal error: everything is released, and the build
     /// is planned again with one step less (<see cref="BackOff"/>: an expert-cache page, then DirectML attention, then
-    /// GPU layers), up to <see cref="MaxLoadRetries"/> times. A retry always asks for less than the build that failed
-    /// (<see cref="PlanBelow"/>). Weights that Windows put in system memory are planned once more with a smaller share of
+    /// GPU layers), up to <see cref="MaxLoadRetries"/> times. Such a retry always asks for less than the build that
+    /// failed (<see cref="PlanBelow"/>). Weights that Windows put in system memory are planned once more with a smaller share of
     /// the budget (<see cref="CheckPlacedInVram"/>).</summary>
     internal static Transformer? CreateGpu(GgufFile file, ModelConfig config, Options options, out PlacementPlan placement,
         bool onlyIfFaster = false)
@@ -44,10 +44,12 @@ internal static partial class ModelBuilder
             catch (BuildOutOfMemoryException e)
             {
                 // The context the first plan chose stays: a smaller build gives up memory, not context.
-                current = e.Options.WithPlan(e.Plan) with { BelowVram = e.Plan.TotalBytes };
+                current = e.Options.WithPlan(e.Plan);
+                // The smaller share is a bound of its own and is not checked again: it may hold as much as the plan that
+                // was demoted when more memory is free by now.
                 (Options Options, string What)? next = e.InnerException is OutOfVideoMemoryException { Demoted: true }
                     ? SmallerBudgetShare(current)
-                    : retry < MaxLoadRetries ? BackOff(e.Plan, current, config) : null;
+                    : retry < MaxLoadRetries ? BackOff(e.Plan, current with { BelowVram = e.Plan.TotalBytes }, config) : null;
                 if (next is null)
                 {
                     ExceptionDispatchInfo.Throw(e.InnerException!);

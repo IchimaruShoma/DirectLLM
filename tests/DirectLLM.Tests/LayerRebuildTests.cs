@@ -171,10 +171,13 @@ public class LayerRebuildTests(GpuFixture gpu, ITestOutputHelper output)
     }
 
     /// <summary>High-priority buffers in system memory after a load at 95% of the budget: one more build at 92%, which
-    /// is kept although the scripted probe still reports them. Prints what the second probe saw in use: PDH may lag the
-    /// release of the first build.</summary>
-    [SkippableFact]
-    public void DemotedWeightsAtLoadPlanOnceMoreWithTheSmallerShare()
+    /// is kept although the scripted probe still reports them, and whose share a later rebuild keeps. With 1 GiB more free
+    /// at the second probe (<paramref name="freed"/>) the smaller share holds the whole model too, and no layer is given
+    /// up. Prints what the second probe saw in use: PDH may lag the release of the first build.</summary>
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DemotedWeightsAtLoadPlanOnceMoreWithTheSmallerShare(bool freed)
     {
         Skip.If(gpu.Require().IsUma, "the larger share needs the physically free VRAM");
         string path = TestModels.Require(TestModels.Qwen3_06B);
@@ -196,7 +199,7 @@ public class LayerRebuildTests(GpuFixture gpu, ITestOutputHelper output)
             used.Add(live.AdapterDedicatedUsed);
             HardwareInfo hw = live with
             {
-                DedicatedVram = 16 * GiB, VramBudget = 14 * GiB, VramUsage = 0, AdapterDedicatedUsed = 0, DemotedCritical = 0,
+                DedicatedVram = 17 * GiB, VramBudget = (freed && used.Count > 1 ? 15UL : 14UL) * GiB, VramUsage = 0, AdapterDedicatedUsed = 0, DemotedCritical = 0,
             };
             // Leaves the model 16 MiB to spare at 95%, so 92% takes layers off.
             return hw with { DmlGemmBytes = (ulong)(14 * GiB * 0.95) - need - (16UL << 20) };
@@ -210,7 +213,22 @@ public class LayerRebuildTests(GpuFixture gpu, ITestOutputHelper output)
             Assert.Equal(2, used.Count);
             Assert.Single(log, l => l.Contains("planning again with 92% of the VRAM budget"));
             Assert.Equal(PlacementSolver.BudgetFraction, engine.Model.Hardware!.EffectiveBudgetShare);
-            Assert.InRange(engine.Placement!.TotalBytes, 1UL, need - 1);
+            if (freed)
+            {
+                Assert.Equal(need, engine.Placement!.TotalBytes);
+            }
+            else
+            {
+                Assert.InRange(engine.Placement!.TotalBytes, 1UL, need - 1);
+            }
+            ulong placed = engine.Placement.TotalBytes;
+            using (engine.Gate.Enter())
+            {
+                engine.RebuildLayers(false, 0, "test");
+            }
+            Assert.Equal(PlacementSolver.BudgetFraction, engine.Model.Hardware!.EffectiveBudgetShare);
+            Assert.Equal(placed, engine.Placement!.TotalBytes);
+            Assert.Equal(3, used.Count);
             using Session s = engine.CreateSession();
             Assert.Equal(engine.Config.VocabSize, s.Eval([1, 2, 3]).Length);
         }
