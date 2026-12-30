@@ -24,6 +24,7 @@ internal sealed class AtemCallParser(ToolSchemas? schemas, bool parallel, Func<s
         Pending.Clear();
         _lead.Clear();
         _plain = false;
+        AfterCall = false;
         return output;
     }
 

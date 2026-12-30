@@ -68,8 +68,8 @@ public abstract class ToolCallParser
     /// <summary>The text not resolved yet.</summary>
     private protected StringBuilder Pending { get; } = new();
 
-    /// <summary>A call was the last thing read.</summary>
-    private protected bool AfterCall { get; private set; }
+    /// <summary>A call was the last thing read (of the message, where calls are messages to tools).</summary>
+    private protected bool AfterCall { get; set; }
 
     /// <summary>A call is open (<see cref="BeginCall"/>).</summary>
     private protected bool InCall => _open is not null;

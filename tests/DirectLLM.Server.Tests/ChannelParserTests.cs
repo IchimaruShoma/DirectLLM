@@ -237,6 +237,8 @@ public class ChannelParserTests
     {
         Check(" to=special_function<|message|>{\"arg1\": 1}" + Next + " to=special_function<|message|>" + Call,
             content: "{\"arg1\": 1}", calls: "special_function{\"arg1\": 1}");
+        // As written, also after a message that was one.
+        Check(" to=special_function<|message|>" + Call + Next + " to=special_function<|message|> \nHi", content: " \nHi", calls: "special_function{\"arg1\": 1}");
         Check(" to=special_function<|message|><atem:function_calls>\nnothing", content: "<atem:function_calls>\nnothing");
         // Without tools nothing is a call.
         Check(" to=special_function<|message|>" + Call, content: Call, tools: false);
