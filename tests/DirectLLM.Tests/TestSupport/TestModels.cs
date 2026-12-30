@@ -119,7 +119,7 @@ public static class TestModels
         [.. Small, Qwen3_8B, Qwen35_9B, Qwen3_30B_A3B, Qwen35_35B_A3B, Qwen4_35B_A3B, Qwen4Mmproj, MuseGlimmer_30B];
 
     /// <summary>The llama.cpp tools the reference tests run.</summary>
-    public static IReadOnlyList<string> Tools => ["llama-perplexity.exe", "llama-mtmd-cli.exe"];
+    public static IReadOnlyList<string> Tools => ["llama-perplexity.exe", "llama-simple.exe", "llama-mtmd-cli.exe"];
 
     /// <summary>The smallest tier <paramref name="path"/> belongs to (<see cref="ModelTier.All"/> for a file not
     /// listed).</summary>

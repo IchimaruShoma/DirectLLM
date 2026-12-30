@@ -7,7 +7,6 @@ namespace DirectLLM.Tests;
 
 /// <summary>Plans of models whose layers read a sliding window (<see cref="KvWindow"/>), and of the output head at long
 /// context.</summary>
-[Trait("Category", "Unit")]
 public class WindowedPlannerTests
 {
     private const int Window = 2048, Context = 32768;
